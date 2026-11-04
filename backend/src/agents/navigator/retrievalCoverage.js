@@ -11,7 +11,7 @@ const knownLevels = ['Class 10', 'Class 12', 'Diploma', 'UG', 'PG', 'PhD'];
 const knownStates = [...new Set([...Object.keys(STATE_ALIASES), ...Object.values(STATE_ALIASES), 'all india'])];
 const values = value => Array.isArray(value) ? value : [value];
 const normalize = (field, value) => field === 'state' ? normalizeState(value) : String(value).normalize('NFKC').trim().toLowerCase();
-const fieldLabels = { educationLevel: 'Education level', state: 'Scheme region', incomeCeiling: 'Annual family income', studyYear: 'Study year', academicYear: 'Academic year', applicationType: 'Application type', category: 'Category', gender: 'Gender', stream: 'Course subject', other: 'Funding need' };
+const fieldLabels = { educationLevel: 'Education level', state: 'Scheme region', incomeCeiling: 'Annual family income', studyYear: 'Study year', academicYear: 'Academic year', applicationType: 'Application type', category: 'Category', religion: 'Religion', gender: 'Gender', stream: 'Course subject', other: 'Funding need' };
 const ruleFields = { category: 'casteCategory', gender: 'gender', stream: 'stream', state: 'state', incomeCeiling: 'familyIncome', educationLevel: 'educationLevel' };
 
 /** Information-only questions do not require personal eligibility inputs.
@@ -23,6 +23,7 @@ export function needsEligibilityClarification(plan) {
   return !questions.every(item => {
     const text = `${item.text} ${item.source?.quote ?? ''}`;
     if (personal.test(text)) return false;
+    if (item.topic) return true; // Derived policy question, never a new personal input.
     return policyTopics(item.text).some(topic => ['deadline', 'documents', 'renewal', 'income', 'eligibility', 'application'].includes(topic))
       || /\b(?:sources?|guidelines?|policy|policies|requirements?|conditions?|how long|how many years)\b/iu.test(item.text);
   });
@@ -40,6 +41,59 @@ const stateLabels = { applicant_domicile: 'Domicile', applicant_schooling: 'Scho
 const operatorLabels = { include: '', exclude: 'Exclude ', lt: 'below ', lte: 'at most ', gt: 'above ', gte: 'at least ' };
 export const requirementLabel = item => `${item.operator === 'exclude' ? 'Exclude ' : ''}${item.field === 'state' ? '' : item.role === 'applicant_current' ? 'Current enrollment / context — ' : item.role === 'applicant_qualification' ? 'Previous qualification — ' : item.role === 'scholarship' ? 'Check scholarship requirement — ' : item.role === 'preference' ? 'Preference — ' : ''}${(item.field === 'state' && stateLabels[item.role]) || fieldLabels[item.field]}: ${item.operator === 'exclude' ? '' : operatorLabels[item.operator]}${values(item.value).join(' or ')}`;
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const renewalParts = {
+  duration: 'Does the recorded funding duration cover the requested year?',
+  progression: 'What academic progression or forfeiture conditions apply to renewal?',
+  documents: 'Which documents must be submitted for renewal?',
+};
+
+/** Expand only identifiable renewal subquestions in the EXISTING six-question
+ * ledger. These are questions, never inferred applicant facts or policy claims.
+ * Keep original IDs/source anchors so historical answers cannot change meaning. */
+function trackQuestionParts(requirements) {
+  const questions = requirements.filter(r => r.field === 'question');
+  const renewalContext = requirements.some(r => r.field === 'applicationType' && r.role === 'applicant_current' && r.operator === 'include' && values(r.value).includes('renewal'));
+  const studyYear = requirements.find(r => r.field === 'studyYear' && r.operator === 'include' && (!r.role || ['funding', 'applicant_current'].includes(r.role)));
+  const aspects = text => {
+    if (!renewalContext && !/\b(?:renew\w*|continue|continuation)\b/iu.test(text)) return [];
+    if (/\b(?:break|gap|part[ -]time|distance|interrupt\w*)\b/iu.test(text)) return [];
+    const continuation = /\b(?:can|may|will|could)\b[^?;]{0,80}\b(?:renew\w*|continue)\b/iu.test(text);
+    const yearScope = /\b(?:duration|how long|how many years)\b/iu.test(text) || continuation && (/\byear\b/iu.test(text) || renewalContext && studyYear);
+    const parts = [
+      yearScope ? 'duration' : null,
+      /\b(?:academic\s+(?:conditions?|requirements?|performance)|progress\w*|promot\w*|forfeit\w*)\b/iu.test(text) || continuation && yearScope ? 'progression' : null,
+      /\b(?:documents?|submit|marksheets?|certificates?)\b/iu.test(text) ? 'documents' : null,
+    ].filter(Boolean);
+    // Do not narrow a mixed question (for example documents PLUS a deadline or
+    // income) to these renewal parts. Keep the original general-question path.
+    return policyTopics(text).some(topic => !['renewal', 'application', 'eligibility', ...parts].includes(topic)) ? [] : parts;
+  };
+  for (const question of questions) {
+    const topics = aspects(question.text);
+    if (topics.length === 1) question.topic = topics[0];
+  }
+  for (const question of questions) {
+    const topics = aspects(question.text);
+    if (topics.length < 2) continue;
+    question.parts = [];
+    for (const topic of topics) {
+      // Study-year scope already has its own independently checked condition.
+      let part = topic === 'duration' ? studyYear : null;
+      part ??= requirements.find(r => r.field === 'question' && r.topic === topic
+        && r.source?.messageIndex === question.source?.messageIndex
+        && (r.source?.quote === question.source?.quote || renewalContext));
+      if (!part && requirements.filter(r => r.field === 'question').length < 6) {
+        const text = renewalParts[topic];
+        part = { id: `q${requirements.filter(r => r.field === 'question').length}`, field: 'question', text, label: text,
+          source: question.source, stage: 'evidence', topic };
+        requirements.push(part);
+      }
+      if (part) question.parts.push(part.id);
+      else (question.untrackedParts ??= []).push(topic);
+    }
+  }
+}
 
 /** Reject only recorded contradictions. Missing/conflicting metadata stays researchable. */
 export function discoveryFilters(plan) {
@@ -69,6 +123,7 @@ export function retrievalPlan(intent) {
         || ['category', 'gender', 'stream'].includes(item.field) && (!item.role || ['funding', 'applicant_current'].includes(item.role)) && (item.operator === 'include' || item.field !== 'stream')) ? 'rules'
         : item.role && item.role !== 'funding' ? 'evidence' : metadata[item.field] && ['include', 'exclude'].includes(item.operator) ? 'metadata' : item.field === 'incomeCeiling' ? 'ranking' : 'evidence' })).filter(item => item.field !== 'scheme');
   requirements.push(...intent.questions.map((item, index) => ({ ...item, id: `q${index}`, label: item.text, field: 'question', stage: 'evidence' })));
+  trackQuestionParts(requirements);
   if (intent.searchQuery && !targets.some(target => target.operator === 'include')) requirements.push({ id: 't0', label: `Looking for: ${intent.searchQuery}`, field: 'other', operator: 'include', value: intent.searchQuery, stage: 'evidence' });
   // A name-only research request still deserves a source-based explanation.
   // This is a research question, never a newly asserted applicant condition.
@@ -77,7 +132,7 @@ export function retrievalPlan(intent) {
     requirements.push({ id: 't0', field: 'question', text, label: text, stage: 'evidence' });
   }
   // Do not turn exclusions into positive discovery terms. Each requirement gets its own evidence query.
-  const topics = requirements.filter(item => ['other', 'stream', 'category'].includes(item.field) && item.operator === 'include' && (!item.role || ['funding', 'applicant_current'].includes(item.role))).flatMap(item => values(item.value));
+  const topics = requirements.filter(item => ['other', 'stream', 'category', 'religion'].includes(item.field) && item.operator === 'include' && (!item.role || ['funding', 'applicant_current'].includes(item.role))).flatMap(item => values(item.value));
   const discovery = [intent.searchQuery, ...topics, ...intent.questions.map(item => item.text)].filter(Boolean);
   return { version: 1, requirements, discovery, ...(targets.length ? { targets } : {}),
     queries: [...new Set([intent.searchQuery, ...requirements.map(item => item.field === 'question' ? item.text : `${item.field} ${values(item.value).join(' ')}`)].filter(Boolean))] };
@@ -154,15 +209,20 @@ export function evidenceTargets(scheme, plan, conditions = assessRetrieval(schem
   // Catalogue field names are not how guidelines phrase conditions. This is a
   // shared domain vocabulary for locating clauses, never an eligibility rule.
   const vocabulary = { educationLevel: 'eligibility qualification admission enrolled course', state: 'domicile resident state', incomeCeiling: 'annual family income limit', gender: 'eligible gender applicants',
-    studyYear: 'year semester admission duration', applicationType: 'fresh renewal renew continuation', academicYear: 'academic year session validity', category: 'eligible category caste', stream: 'eligible course discipline' };
+    studyYear: 'year semester admission duration', applicationType: 'fresh renewal renew continuation', academicYear: 'academic year session validity', category: 'eligible category caste', religion: 'eligible religious community minority applicants', stream: 'eligible course discipline' };
   const stateVocabulary = { applicant_schooling: 'school qualifying examination board state admission', applicant_residence: 'residence permanent domicile eligibility', funding_location: 'institution college study location eligibility', applicant_current: 'location residence domicile eligibility' };
   const topics = { educationLevel: ['education'], studyYear: ['duration'], stream: ['education'], state: ['residence'],
     incomeCeiling: ['income'], category: ['category'], gender: ['gender'], academicYear: ['academicYear'] };
-  return plan.requirements.filter(item => (conditions.find(c => c.id === item.id)?.status ?? 'unknown') === 'unknown').map(item => {
+  return plan.requirements.filter(item => (!item.parts?.length || item.untrackedParts?.length) && (conditions.find(c => c.id === item.id)?.status ?? 'unknown') === 'unknown').map(item => {
     const query = item.field === 'question' ? item.text : `${item.field === 'state' ? stateVocabulary[item.role] ?? vocabulary.state : vocabulary[item.field] ?? ''} ${values(item.value).join(' ')}`.trim();
-    const specificTopics = item.field === 'applicationType' ? item.value === 'renewal' ? ['renewal'] : item.value === 'fresh' ? ['application'] : ['renewal', 'application']
+    const specificTopics = item.topic ? [item.topic] : item.field === 'applicationType' ? item.value === 'renewal' ? ['renewal'] : item.value === 'fresh' ? ['application'] : ['renewal', 'application']
       : topics[item.field] ?? policyTopics(query).filter(topic => topic !== 'eligibility');
-    return { id: item.id, query, terms: queryTerms(item.field === 'question' ? item.text : values(item.value).join(' ')), topics: specificTopics, ...(item.field === 'studyYear' ? { topicOnly: true } : {}) };
+    // A deadline is not located by a generic application paragraph. Compound
+    // renewal parts likewise need their own topic, not a shared word like year.
+    const strict = item.topic || item.field === 'studyYear' || item.field === 'question' && specificTopics.includes('deadline');
+    return { id: item.id, query, terms: queryTerms(item.field === 'question' ? item.text : values(item.value).join(' ')),
+      topics: strict && specificTopics.includes('deadline') ? ['deadline'] : specificTopics,
+      ...(strict ? { topicOnly: true } : {}), ...(item.field === 'question' ? { question: true } : {}) };
   });
 }
 

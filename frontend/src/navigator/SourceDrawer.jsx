@@ -24,6 +24,8 @@ export default function SourceDrawer({ source, onClose }) {
 	if (!open) return null;
 	const evidence = source.evidence,
 		url = safeSourceUrl(citationLink(evidence, { title: source.title }).href);
+	const highlight = source.highlightQuote;
+	const matchAt = highlight ? evidence.quote.indexOf(highlight) : -1;
 	return createPortal(
 		<div
 			className="nv-drawer-backdrop"
@@ -42,7 +44,7 @@ export default function SourceDrawer({ source, onClose }) {
 				<div className="nv-drawer-top">
 					<span>
 						<BookOpen size={17} />
-						SOURCE NOTE
+						Source citation
 					</span>
 					<button
 						type="button"
@@ -54,33 +56,26 @@ export default function SourceDrawer({ source, onClose }) {
 				</div>
 				<div className="nv-drawer-body">
 					<span className="nv-preview-pill">
-						Saved official source excerpt
+						Official source excerpt
 					</span>
 					<h2 id="nv-source-title">{source.title}</h2>
 					<p className="nv-source-meta">
-						{evidence.page ? `Page ${evidence.page}` : "Page not recorded"} ·{" "}
+						{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Page not recorded")} ·{" "}
 						{url ? new URL(url).hostname : "Source link unavailable"}
 					</p>
 					<div className="nv-document-page">
 						<div>
 							<FileText size={18} />
-							<span>RECORDED SOURCE EXCERPT</span>
-							<strong>{evidence.page || "—"}</strong>
+							<span>{matchAt >= 0 ? "Matched clause" : "Source passage"}</span>
+							<strong>{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Excerpt")}</strong>
 						</div>
-						<span className="nv-document-lines" aria-hidden="true" />
-						<blockquote>“{evidence.quote}”</blockquote>
-						<span
-							className="nv-document-lines nv-lines-short"
-							aria-hidden="true"
-						/>
+						<blockquote>“{matchAt >= 0 ? <>{evidence.quote.slice(0, matchAt)}<mark>{highlight}</mark>{evidence.quote.slice(matchAt + highlight.length)}</> : evidence.quote}”</blockquote>
 					</div>
 					<div className="nv-margin-note">
 						<BookOpen size={22} />
 						<p>
 							{source.relevance === "scheme_context" && <strong>Supporting scheme context. This excerpt did not match your question directly. </strong>}
-							<strong>A quote is a starting point.</strong>Exact text was
-							checked against the saved document. Interpretation and present-day
-							applicability are not verified.
+							Exact text from the saved document. Current-year applicability is unconfirmed.
 							{source.extractionNeedsReview
 								? " The source extraction also requires manual review."
 								: ""}
@@ -134,10 +129,6 @@ export default function SourceDrawer({ source, onClose }) {
 							Open original source <ArrowUpRight size={16} />
 						</a>
 					)}
-					<p className="nv-drawer-footnote">
-						A scheme’s recorded academic year is not automatically the year of
-						this source document. Always check the current instructions.
-					</p>
 				</div>
 			</section>
 		</div>,

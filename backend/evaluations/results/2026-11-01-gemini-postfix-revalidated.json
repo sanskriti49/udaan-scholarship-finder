@@ -1,0 +1,1253 @@
+{
+  "notice": "Local revalidation of the unchanged fresh Gemini response after the documented-unknown dependency fix; no new model call or regenerated wording.",
+  "run": {
+    "runId": "3f02f914-a3dd-4983-a1f1-68414c0af577",
+    "revision": 20,
+    "status": "completed",
+    "createdAt": "2026-11-01T17:34:40.199Z",
+    "expiresAt": "2026-11-08T17:34:40.199Z",
+    "goal": "I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving the scholarship? What academic conditions must I satisfy, and what documents are needed for renewal?",
+    "limits": {
+      "maxModelCalls": 3,
+      "maxToolCalls": 8
+    },
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "collectedPassageCount": 8,
+    "workflow": "adaptive_v2",
+    "catalogueNoAI": false,
+    "usage": {
+      "modelCalls": 2,
+      "toolCalls": 5,
+      "reportedModelCalls": 2,
+      "inputTokens": 4355,
+      "outputTokens": 1845,
+      "tokenUsageIncomplete": false
+    },
+    "events": [
+      {
+        "sequence": 1,
+        "type": "model_started"
+      },
+      {
+        "sequence": 2,
+        "type": "model_completed"
+      },
+      {
+        "sequence": 3,
+        "type": "tool_started",
+        "tool": "searchScholarships"
+      },
+      {
+        "sequence": 4,
+        "type": "tool_completed",
+        "tool": "searchScholarships"
+      },
+      {
+        "sequence": 5,
+        "type": "tool_started",
+        "tool": "findGuidelinePassages",
+        "actionId": "aa609bb7f6cda9ab43be10cb"
+      },
+      {
+        "sequence": 6,
+        "type": "tool_completed",
+        "tool": "findGuidelinePassages",
+        "resultCount": 4
+      },
+      {
+        "sequence": 7,
+        "type": "tool_started",
+        "tool": "findGuidelinePassages",
+        "actionId": "0625bfe8679377788a8a903d"
+      },
+      {
+        "sequence": 8,
+        "type": "tool_completed",
+        "tool": "findGuidelinePassages",
+        "resultCount": 4
+      },
+      {
+        "sequence": 9,
+        "type": "tool_started",
+        "tool": "evaluateMatches",
+        "actionId": "0625bfe8679377788a8a903d"
+      },
+      {
+        "sequence": 10,
+        "type": "tool_completed",
+        "tool": "evaluateMatches"
+      },
+      {
+        "sequence": 11,
+        "type": "tool_started",
+        "tool": "finishInvestigation",
+        "actionId": "0625bfe8679377788a8a903d"
+      },
+      {
+        "sequence": 12,
+        "type": "tool_completed",
+        "tool": "finishInvestigation"
+      },
+      {
+        "sequence": 13,
+        "type": "model_started",
+        "action": "answer_evidence"
+      },
+      {
+        "sequence": 14,
+        "type": "model_completed",
+        "action": "answer_evidence",
+        "validation": {
+          "accepted": 4,
+          "rejected": 1,
+          "codes": [
+            "DEPENDENCY_UNRESOLVED"
+          ]
+        }
+      }
+    ],
+    "clarification": null,
+    "plan": {
+      "kind": "plan",
+      "generatedAt": "2026-10-27T05:57:59.623Z",
+      "entries": [
+        {
+          "schemeId": "6aa58e923d52461bb6eb9ea4",
+          "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Diploma)",
+          "organization": "All India Council For Technical Education",
+          "region": "All India",
+          "academicYear": "2026-27",
+          "applicationType": "general",
+          "deadline": "2026-10-31T18:29:59.999Z",
+          "applicationLink": "https://scholarships.gov.in/ApplicationForm/",
+          "status": "closing_soon",
+          "statusReason": "Applications for AY 2026-27 close on 31-10-2026.",
+          "stale": true,
+          "lastVerifiedAt": "2026-10-23T03:59:13.952Z",
+          "targetIds": [
+            "s0"
+          ],
+          "matching": {
+            "schemeId": "6aa58e923d52461bb6eb9ea4",
+            "status": "unknown",
+            "missingFields": [
+              "familyIncome",
+              "gender"
+            ],
+            "policyVersion": 4,
+            "passedCount": 0,
+            "failedCount": 0,
+            "unknownCount": 2,
+            "requiresManualReview": false,
+            "reasons": {
+              "supported": [],
+              "excluded": [],
+              "unresolved": [
+                "Annual family income ≤ ₹8,00,000",
+                "Restricted to Female candidates only"
+              ]
+            }
+          },
+          "citations": [
+            {
+              "id": "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81",
+              "schemeId": "6aa58e923d52461bb6eb9ea4",
+              "evidence": {
+                "quote": "10.0 RENEWALS\n1) The scholarship will be renewed for the next year of study on receipt of renewal\nthrough National Scholarship Portal by submitting passing certificate/ marksheet along\nwith letter from the Head of the Institution on the online portal.\n2) Student failing to get promoted to the next class/ level would forfeit the scholarship.\n",
+                "snapshotId": "6aab6c417bb4a9b75421023e",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2011_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:45.385Z",
+                "contentSha256": "b08078fff7f6f35f67422ebe5314e13ac2fcdaba3d3b5b5ad68f6d618eb57dd2",
+                "textHash": "01d45a4f1e39cd623d690074dfeaee53645768cc1e923d40026486d81c5791ac",
+                "charStart": 4225,
+                "charEnd": 4568,
+                "page": 4,
+                "locator": null,
+                "authorityTier": null,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "renewal",
+                "education",
+                "progression",
+                "documents"
+              ],
+              "policyRole": "renewal",
+              "policyPriority": 6,
+              "sectionTitle": "RENEWALS",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_a3c5aac8d78f13778fb354964f5e69f689740ea3",
+              "schemeId": "6aa58e923d52461bb6eb9ea4",
+              "evidence": {
+                "quote": "4.0 AMOUNT OF SCHOLARSHIP:\n1) Rs. 50,000/- per annum for every year of study i.e. maximum 3 years for first year\nadmitted students and maximum 2 years for second year admitted students through\nlateral entry as lump sum amount towards payment of college fee, purchase of\ncomputer, stationeries, books, equipments, softwares etc. No other additional grant\nwill be payable in lieu of hostel charges and medical charges etc.\n2) No documentary proof need to be attached for the above while availing benefits.\n",
+                "snapshotId": "6aab6c417bb4a9b75421023e",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2011_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:45.385Z",
+                "contentSha256": "b08078fff7f6f35f67422ebe5314e13ac2fcdaba3d3b5b5ad68f6d618eb57dd2",
+                "textHash": "01d45a4f1e39cd623d690074dfeaee53645768cc1e923d40026486d81c5791ac",
+                "charStart": 2087,
+                "charEnd": 2591,
+                "page": 3,
+                "locator": null,
+                "authorityTier": null,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "duration",
+                "documents",
+                "benefits"
+              ],
+              "policyRole": "benefits",
+              "policyPriority": 2,
+              "sectionTitle": "AMOUNT OF SCHOLARSHIP",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_d78e235a8f527a64fe541a9842004cb67917227c",
+              "schemeId": "6aa58e923d52461bb6eb9ea4",
+              "evidence": {
+                "quote": "2.0 ELIGIBILITY FOR SCHOLARSHIP:\n1) The girl candidate should be admitted to First year of Diploma level course\nOR\nSecond year of Diploma level course through lateral entry in any of the AICTE\napproved Institution of respective year.\n2) Maximum two girls child per family are eligible.\n3) Family income from all sources should not be more than Rs. 8 lakh per annum during\nthe current financial year. A valid income certificate issued by State/ UT Government\nneed to be enclosed.\n",
+                "snapshotId": "6aab6c417bb4a9b75421023e",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2011_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:45.385Z",
+                "contentSha256": "b08078fff7f6f35f67422ebe5314e13ac2fcdaba3d3b5b5ad68f6d618eb57dd2",
+                "textHash": "01d45a4f1e39cd623d690074dfeaee53645768cc1e923d40026486d81c5791ac",
+                "charStart": 662,
+                "charEnd": 1141,
+                "page": 2,
+                "locator": null,
+                "authorityTier": null,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "eligibility",
+                "residence",
+                "education",
+                "income",
+                "gender",
+                "documents"
+              ],
+              "policyRole": "eligibility",
+              "policyPriority": 7,
+              "sectionTitle": "ELIGIBILITY FOR SCHOLARSHIP",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e",
+              "schemeId": "6aa58e923d52461bb6eb9ea4",
+              "evidence": {
+                "quote": "11.0 TERMS AND CONDITIONS\n1) The gap period between the year of passing the qualifying examination and the session\nof admission in diploma course should not be more than two years.\n2) Applications will be invited once in a year through National e-Scholarship Portal of the\nGovernment of India.\n3) If a student is in reserved category and also qualified in general category merit list of\nscholarship, then she will be counted under the General Category.\n4) Incomplete applications will be summarily rejected. Only verified online applications\nwill be considered for the award of scholarship.\n5) If a candidate failed/ drop out in subsequent year, she will not be eligible for further\nscholarship.\n6) The grant of scholarship is subject to the condition that the student does not receive any\nfinancial assistance in shape of scholarship/any emoluments, salary, stipend etc. from\nany other source during her course of study in the Institute. In case of receipt of any\nfinancial assistance from any other sources, the scholarship shall be discontinued and\nthe entire amount of scholarship will have to be refunded to AICTE by D/Draft drawn\nin favour of “Member Secretary, AICTE” payable at New Delhi.\n7) Scheme will be implemented and monitored by the AICTE.\n8) For converting Cumulative Grade Point Average (CGPA) to percentage, multiplying",
+                "snapshotId": "6aab6c417bb4a9b75421023e",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2011_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:45.385Z",
+                "contentSha256": "b08078fff7f6f35f67422ebe5314e13ac2fcdaba3d3b5b5ad68f6d618eb57dd2",
+                "textHash": "01d45a4f1e39cd623d690074dfeaee53645768cc1e923d40026486d81c5791ac",
+                "charStart": 4568,
+                "charEnd": 5905,
+                "page": 4,
+                "locator": null,
+                "authorityTier": null,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "eligibility",
+                "category",
+                "education",
+                "income",
+                "progression",
+                "benefits"
+              ],
+              "policyRole": "conditions",
+              "policyPriority": 5,
+              "sectionTitle": "TERMS AND CONDITIONS",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            }
+          ],
+          "sourceChecks": [],
+          "retrieval": {
+            "status": "unknown",
+            "conditions": [
+              {
+                "id": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "stage": "rules",
+                "status": "unknown",
+                "reason": "recorded_rules",
+                "evidenceIds": []
+              },
+              {
+                "id": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_a3c5aac8d78f13778fb354964f5e69f689740ea3",
+                  "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e"
+                ]
+              },
+              {
+                "id": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81"
+                ]
+              },
+              {
+                "id": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e"
+                ]
+              },
+              {
+                "id": "q2",
+                "label": "What documents are needed for renewal?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81"
+                ]
+              }
+            ]
+          },
+          "qualification": {
+            "status": "needs_verification",
+            "supported": [],
+            "unresolved": [
+              "Confirm: Current enrollment / context — Education level: UG",
+              "Confirm: Current enrollment / context — Study year: 4",
+              "Confirm: Current enrollment / context — Application type: renewal",
+              "Confirm: Can I continue receiving the scholarship?",
+              "Confirm: What academic conditions must I satisfy?",
+              "Confirm: What documents are needed for renewal?",
+              "Annual family income ≤ ₹8,00,000",
+              "Restricted to Female candidates only",
+              "Some requested conditions could not be established from the available evidence.",
+              "Some requested conditions could not be established from the available evidence."
+            ],
+            "reasons": []
+          },
+          "nextSteps": [
+            "Review the cited official instructions and any unresolved conditions.",
+            "Prepare documents explicitly required by the current provider instructions.",
+            "Confirm the current application window on the official portal before applying."
+          ],
+          "sourceRevision": "92f0ff7c5cf51cb89cba78a82430a1e54bf8b99b6506c77c006b8eaf589d1ca5",
+          "answer": {
+            "conditions": [
+              {
+                "requirementId": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "The available guidance may be outdated or has changed. Confirm the current condition with the provider.",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "The available guidance may be outdated or has changed. Confirm the current condition with the provider.",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "The available guidance may be outdated or has changed. Confirm the current condition with the provider.",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "Full answer not established: funding duration; academic progression/forfeiture.",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "The available guidance may be outdated or has changed. Confirm the current condition with the provider.",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "q2",
+                "label": "What documents are needed for renewal?",
+                "status": "unknown",
+                "basis": "unresolved",
+                "explanation": "The available guidance may be outdated or has changed. Confirm the current condition with the provider.",
+                "evidence": [],
+                "dependsOn": []
+              }
+            ],
+            "concern": false,
+            "limitation": "Source interpretations are AI-assisted and may be mistaken. Only the quoted text and recorded checks are established here; full current eligibility is not certified."
+          }
+        },
+        {
+          "schemeId": "6aa58e923d52461bb6eb9e9a",
+          "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Degree)",
+          "organization": "All India Council For Technical Education",
+          "region": "All India",
+          "academicYear": "2026-27",
+          "applicationType": "general",
+          "deadline": "2026-10-31T18:29:59.999Z",
+          "applicationLink": "https://scholarships.gov.in/ApplicationForm/",
+          "status": "closing_soon",
+          "statusReason": "Applications for AY 2026-27 close on 31-10-2026.",
+          "stale": false,
+          "lastVerifiedAt": "2026-10-26T15:09:03.216Z",
+          "targetIds": [
+            "s0"
+          ],
+          "matching": {
+            "schemeId": "6aa58e923d52461bb6eb9e9a",
+            "status": "unknown",
+            "missingFields": [
+              "familyIncome",
+              "gender",
+              "educationLevel"
+            ],
+            "policyVersion": 4,
+            "passedCount": 0,
+            "failedCount": 0,
+            "unknownCount": 3,
+            "requiresManualReview": false,
+            "reasons": {
+              "supported": [],
+              "excluded": [],
+              "unresolved": [
+                "Annual family income ≤ ₹8,00,000",
+                "Restricted to Female candidates only",
+                "UG degree required"
+              ]
+            }
+          },
+          "citations": [
+            {
+              "id": "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+              "schemeId": "6aa58e923d52461bb6eb9e9a",
+              "evidence": {
+                "quote": "10.0 RENEWALS:\n1) The scholarship will be renewed for the next year of study on receipt of renewal\nthrough National Scholarship Portal by submitting passing certificate/ marksheet\nalong with letter from the Head of the Institution on the online portal.\n\n",
+                "snapshotId": "6aab6c3e7bb4a9b75421023d",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2010_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:42.035Z",
+                "contentSha256": "1e493333bc25f9adf9192624a0f92104845f5c5e3b3a00e1ec52af5302a4b10f",
+                "textHash": "07d069913f897a24091fd3c8a066fa63dfad5831766066356fd9314d21b7e002",
+                "charStart": 4237,
+                "charEnd": 4491,
+                "page": 3,
+                "locator": null,
+                "authorityTier": 1,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "renewal",
+                "documents"
+              ],
+              "policyRole": "renewal",
+              "policyPriority": 6,
+              "sectionTitle": "RENEWALS",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_4aaa58b34aa5556257b349185314749664667218",
+              "schemeId": "6aa58e923d52461bb6eb9e9a",
+              "evidence": {
+                "quote": "2) Student failing to get promoted to the next class/ level would forfeit the scholarship.\n",
+                "snapshotId": "6aab6c3e7bb4a9b75421023d",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2010_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:42.035Z",
+                "contentSha256": "1e493333bc25f9adf9192624a0f92104845f5c5e3b3a00e1ec52af5302a4b10f",
+                "textHash": "07d069913f897a24091fd3c8a066fa63dfad5831766066356fd9314d21b7e002",
+                "charStart": 4491,
+                "charEnd": 4582,
+                "page": 4,
+                "locator": null,
+                "authorityTier": 1,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "renewal",
+                "education",
+                "progression"
+              ],
+              "policyRole": "renewal",
+              "policyPriority": 6,
+              "sectionTitle": "RENEWALS",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "scheme_context",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_0d4b3e14aab097122f1f0b5a2ced451de0f83a2b",
+              "schemeId": "6aa58e923d52461bb6eb9e9a",
+              "evidence": {
+                "quote": "4.0 AMOUNT OF SCHOLARSHIP:\n1) Rs. 50,000/- per annum for every year of study i.e. maximum 4 years for first year\nadmitted students and maximum 3 years for second year admitted students through\n\nlateral entry as lump sum amount towards payment of college fee, purchase of\ncomputer, stationeries, books, equipments, softwares etc. No other additional grant\nwill be payable in lieu of hostel charges and medical charges etc.\n2) No documentary proof need to be attached for the above while availing benefits.\n",
+                "snapshotId": "6aab6c3e7bb4a9b75421023d",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2010_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:42.035Z",
+                "contentSha256": "1e493333bc25f9adf9192624a0f92104845f5c5e3b3a00e1ec52af5302a4b10f",
+                "textHash": "07d069913f897a24091fd3c8a066fa63dfad5831766066356fd9314d21b7e002",
+                "charStart": 2080,
+                "charEnd": 2585,
+                "page": 2,
+                "locator": "Pages 2–3",
+                "authorityTier": 1,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "duration",
+                "documents",
+                "benefits"
+              ],
+              "policyRole": "benefits",
+              "policyPriority": 2,
+              "sectionTitle": "AMOUNT OF SCHOLARSHIP",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            },
+            {
+              "id": "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+              "schemeId": "6aa58e923d52461bb6eb9e9a",
+              "evidence": {
+                "quote": "2.0 ELIGIBILITY FOR SCHOLARSHIP:\n1) The girl candidate should be admitted to First year of Degree level course\nOR\nSecond year of Degree level course through lateral entry in any of the AICTE\napproved Institution of respective year.\n2) Maximum two girl child per family are eligible.\n3) Family income from all sources should not be more than Rs. 8 lakh per annum during\nthe current financial year. A valid income certificate issued by State/ UT Government\nneed to be enclosed.\n",
+                "snapshotId": "6aab6c3e7bb4a9b75421023d",
+                "field": "navigator.excerpt",
+                "sourceId": "nsp_central_sector",
+                "url": "https://scholarships.gov.in/public/schemeGuidelines/AICTE/AICTE_2010_G.pdf",
+                "fetchedAt": "2026-09-17T04:27:42.035Z",
+                "contentSha256": "1e493333bc25f9adf9192624a0f92104845f5c5e3b3a00e1ec52af5302a4b10f",
+                "textHash": "07d069913f897a24091fd3c8a066fa63dfad5831766066356fd9314d21b7e002",
+                "charStart": 660,
+                "charEnd": 1136,
+                "page": 2,
+                "locator": null,
+                "authorityTier": 1,
+                "documentDate": "July 2020"
+              },
+              "scope": "linked_guideline",
+              "sourceFields": [],
+              "policyTopics": [
+                "eligibility",
+                "residence",
+                "education",
+                "income",
+                "gender",
+                "documents"
+              ],
+              "policyRole": "eligibility",
+              "policyPriority": 7,
+              "sectionTitle": "ELIGIBILITY FOR SCHOLARSHIP",
+              "portalHelp": false,
+              "contextOnly": false,
+              "relevance": "query_match",
+              "interpretationVerified": false,
+              "extractionNeedsReview": false,
+              "documentDate": "July 2020",
+              "sourceEdges": {
+                "startComplete": true,
+                "endComplete": true
+              }
+            }
+          ],
+          "sourceChecks": [],
+          "retrieval": {
+            "status": "unknown",
+            "conditions": [
+              {
+                "id": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "stage": "rules",
+                "status": "match",
+                "reason": "recorded_rules",
+                "evidenceIds": [],
+                "ruleRequirements": [
+                  "UG degree required"
+                ],
+                "explanation": "This condition meets the recorded requirement: UG degree required"
+              },
+              {
+                "id": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_0d4b3e14aab097122f1f0b5a2ced451de0f83a2b"
+                ]
+              },
+              {
+                "id": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011"
+                ]
+              },
+              {
+                "id": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q2",
+                "label": "What documents are needed for renewal?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011"
+                ]
+              }
+            ]
+          },
+          "qualification": {
+            "status": "needs_verification",
+            "supported": [
+              "Current enrollment / context — Education level: UG"
+            ],
+            "unresolved": [
+              "Confirm: Current enrollment / context — Study year: 4",
+              "Confirm: Current enrollment / context — Application type: renewal",
+              "Confirm: Can I continue receiving the scholarship?",
+              "Confirm: What academic conditions must I satisfy?",
+              "Confirm: What documents are needed for renewal?",
+              "Annual family income ≤ ₹8,00,000",
+              "Restricted to Female candidates only",
+              "UG degree required",
+              "Some requested conditions could not be established from the available evidence.",
+              "Some requested conditions could not be established from the available evidence."
+            ],
+            "reasons": []
+          },
+          "nextSteps": [
+            "Review the cited official instructions and any unresolved conditions.",
+            "Prepare documents explicitly required by the current provider instructions.",
+            "Confirm the current application window on the official portal before applying."
+          ],
+          "sourceRevision": "fbc97e4d0ffcfc9e13fca970485e71ec241f71d1be63ddef2cbf62102a988904",
+          "answer": {
+            "conditions": [
+              {
+                "requirementId": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "status": "supported",
+                "basis": "recorded_check",
+                "explanation": "This condition meets the recorded requirement: UG degree required",
+                "evidence": [],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "status": "unknown",
+                "basis": "source_interpretation",
+                "explanation": "Your current study year is fourth year, but scholarship duration rules specify a maximum of 4 years for first-year admitted students or 3 years for lateral entry. You must check whether your admission category allows renewal into the fourth year. Cite: 4.0 AMOUNT OF SCHOLARSHIP: 1) Rs. 50,000/- per annum for every year of study i.e. maximum 4 years for first year admitted students and maximum 3 years for second year admitted students through lateral entry as lump sum amount towards payment of college fee, purchase of computer, stationeries, books, equipments, softwares etc.",
+                "evidence": [
+                  {
+                    "evidenceId": "ev_0d4b3e14aab097122f1f0b5a2ced451de0f83a2b",
+                    "quote": "4.0 AMOUNT OF SCHOLARSHIP:\n1) Rs. 50,000/- per annum for every year of study i.e. maximum 4 years for first year\nadmitted students and maximum 3 years for second year admitted students through\n\nlateral entry as lump sum amount towards payment of college fee, purchase of\ncomputer, stationeries, books, equipments, softwares etc. No other additional grant\nwill be payable in lieu of hostel charges and medical charges etc.",
+                    "relation": "supports",
+                    "span": {
+                      "charStart": 2080,
+                      "charEnd": 2501
+                    }
+                  }
+                ],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "status": "supported",
+                "basis": "source_interpretation",
+                "explanation": "Renewal applications are processed through the National Scholarship Portal. Cite: 10.0 RENEWALS: 1) The scholarship will be renewed for the next year of study on receipt of renewal through National Scholarship Portal by submitting passing certificate/ marksheet along with letter from the Head of the Institution on the online portal.",
+                "evidence": [
+                  {
+                    "evidenceId": "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+                    "quote": "10.0 RENEWALS:\n1) The scholarship will be renewed for the next year of study on receipt of renewal\nthrough National Scholarship Portal by submitting passing certificate/ marksheet\nalong with letter from the Head of the Institution on the online portal.",
+                    "relation": "supports",
+                    "span": {
+                      "charStart": 4237,
+                      "charEnd": 4489
+                    }
+                  }
+                ],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "status": "unknown",
+                "basis": "source_interpretation",
+                "explanation": "Continuation depends on your promotion to the fourth year and the applicable maximum duration limit, which remains uncertain for this current year. Cite: 2) Student failing to get promoted to the next class/ level would forfeit the scholarship. Full answer not established: funding duration.",
+                "evidence": [
+                  {
+                    "evidenceId": "ev_4aaa58b34aa5556257b349185314749664667218",
+                    "quote": "2) Student failing to get promoted to the next class/ level would forfeit the scholarship.",
+                    "relation": "supports",
+                    "span": {
+                      "charStart": 4491,
+                      "charEnd": 4581
+                    }
+                  }
+                ],
+                "dependsOn": [
+                  "c2",
+                  "q1"
+                ]
+              },
+              {
+                "requirementId": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "status": "supported",
+                "basis": "source_interpretation",
+                "explanation": "You must successfully get promoted to the next class or level to avoid forfeiting the scholarship. Cite: 2) Student failing to get promoted to the next class/ level would forfeit the scholarship.",
+                "evidence": [
+                  {
+                    "evidenceId": "ev_4aaa58b34aa5556257b349185314749664667218",
+                    "quote": "2) Student failing to get promoted to the next class/ level would forfeit the scholarship.",
+                    "relation": "supports",
+                    "span": {
+                      "charStart": 4491,
+                      "charEnd": 4581
+                    }
+                  }
+                ],
+                "dependsOn": []
+              },
+              {
+                "requirementId": "q2",
+                "label": "What documents are needed for renewal?",
+                "status": "supported",
+                "basis": "source_interpretation",
+                "explanation": "Renewal requires submitting a passing certificate or marksheet along with a letter from the Head of the Institution on the online portal. Cite: 10.0 RENEWALS: 1) The scholarship will be renewed for the next year of study on receipt of renewal through National Scholarship Portal by submitting passing certificate/ marksheet along with letter from the Head of the Institution on the online portal.",
+                "evidence": [
+                  {
+                    "evidenceId": "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+                    "quote": "10.0 RENEWALS:\n1) The scholarship will be renewed for the next year of study on receipt of renewal\nthrough National Scholarship Portal by submitting passing certificate/ marksheet\nalong with letter from the Head of the Institution on the online portal.",
+                    "relation": "supports",
+                    "span": {
+                      "charStart": 4237,
+                      "charEnd": 4489
+                    }
+                  }
+                ],
+                "dependsOn": []
+              }
+            ],
+            "concern": false,
+            "scopeNotice": "These findings interpret recorded guidance. Confirm current-year applicability and your full eligibility with the scholarship provider.",
+            "limitation": "Source interpretations are AI-assisted and may be mistaken. Only the quoted text and recorded checks are established here; full current eligibility is not certified."
+          }
+        }
+      ],
+      "outcome": "review_required",
+      "caveat": "This is a research shortlist, not an eligibility certificate, application submission or award guarantee. No profile, bookmark or notification was changed.",
+      "preparation": "catalogue",
+      "aiAssistance": "search_planning",
+      "intent": {
+        "status": "interpreted",
+        "reason": null,
+        "constraints": [
+          "AICTE Pragati scholarship",
+          "B.Tech",
+          "fourth year",
+          "continue receiving the scholarship"
+        ],
+        "questions": [
+          "Can I continue receiving the scholarship?",
+          "What academic conditions must I satisfy?",
+          "What documents are needed for renewal?"
+        ],
+        "unresolved": [
+          "B.Tech",
+          "fourth year",
+          "continue receiving the scholarship"
+        ],
+        "ambiguities": [],
+        "requirements": [
+          {
+            "field": "educationLevel",
+            "role": "applicant_current",
+            "operator": "include",
+            "value": "UG",
+            "source": {
+              "messageIndex": 0,
+              "quote": "B.Tech"
+            },
+            "id": "c1",
+            "label": "Current enrollment / context — Education level: UG",
+            "stage": "rules"
+          },
+          {
+            "field": "studyYear",
+            "role": "applicant_current",
+            "operator": "include",
+            "value": 4,
+            "source": {
+              "messageIndex": 0,
+              "quote": "fourth year"
+            },
+            "id": "c2",
+            "label": "Current enrollment / context — Study year: 4",
+            "stage": "evidence"
+          },
+          {
+            "field": "applicationType",
+            "role": "applicant_current",
+            "operator": "include",
+            "value": "renewal",
+            "source": {
+              "messageIndex": 0,
+              "quote": "continue receiving the scholarship"
+            },
+            "id": "c3",
+            "label": "Current enrollment / context — Application type: renewal",
+            "stage": "evidence"
+          },
+          {
+            "text": "Can I continue receiving the scholarship?",
+            "source": {
+              "messageIndex": 0,
+              "quote": "Can I continue receiving the scholarship?"
+            },
+            "id": "q0",
+            "label": "Can I continue receiving the scholarship?",
+            "field": "question",
+            "stage": "evidence",
+            "parts": [
+              "c2",
+              "q1"
+            ]
+          },
+          {
+            "text": "What academic conditions must I satisfy?",
+            "source": {
+              "messageIndex": 0,
+              "quote": "What academic conditions must I satisfy"
+            },
+            "id": "q1",
+            "label": "What academic conditions must I satisfy?",
+            "field": "question",
+            "stage": "evidence",
+            "topic": "progression"
+          },
+          {
+            "text": "What documents are needed for renewal?",
+            "source": {
+              "messageIndex": 0,
+              "quote": "what documents are needed for renewal?"
+            },
+            "id": "q2",
+            "label": "What documents are needed for renewal?",
+            "field": "question",
+            "stage": "evidence",
+            "topic": "documents"
+          }
+        ],
+        "targets": [
+          {
+            "id": "s0",
+            "name": "AICTE Pragati scholarship",
+            "operator": "include",
+            "source": {
+              "messageIndex": 0,
+              "quote": "AICTE Pragati scholarship"
+            }
+          }
+        ]
+      },
+      "research": {
+        "version": 1,
+        "stopReason": "available_actions_exhausted",
+        "decisions": 0,
+        "actions": [
+          {
+            "tool": "searchScholarships",
+            "status": "completed",
+            "resultCount": null
+          },
+          {
+            "tool": "findGuidelinePassages",
+            "schemeId": "6aa58e923d52461bb6eb9ea4",
+            "status": "completed",
+            "resultCount": 4
+          },
+          {
+            "tool": "findGuidelinePassages",
+            "schemeId": "6aa58e923d52461bb6eb9e9a",
+            "status": "completed",
+            "resultCount": 4
+          },
+          {
+            "tool": "evaluateMatches",
+            "status": "completed",
+            "resultCount": null
+          }
+        ],
+        "gaps": [
+          {
+            "schemeId": "6aa58e923d52461bb6eb9ea4",
+            "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Diploma)",
+            "requirementIds": [],
+            "kind": "outdated_source",
+            "missingFields": [
+              "familyIncome",
+              "gender"
+            ],
+            "attemptedOfficialSource": false,
+            "message": "The available guidance needs confirmation against the current instructions."
+          },
+          {
+            "schemeId": "6aa58e923d52461bb6eb9e9a",
+            "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Degree)",
+            "requirementIds": [],
+            "kind": "missing_student",
+            "missingFields": [
+              "familyIncome",
+              "gender"
+            ],
+            "attemptedOfficialSource": false,
+            "message": "Some conditions still need interpretation or additional information."
+          }
+        ]
+      },
+      "targets": [
+        {
+          "id": "s0",
+          "name": "AICTE Pragati scholarship",
+          "status": "reviewed",
+          "candidateIds": [
+            "6aa58e923d52461bb6eb9ea4",
+            "6aa58e923d52461bb6eb9e9a"
+          ],
+          "excludedIds": []
+        }
+      ],
+      "coverage": {
+        "reviewed": [
+          {
+            "schemeId": "6aa58e923d52461bb6eb9ea4",
+            "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Diploma)",
+            "status": "unknown",
+            "conditions": [
+              {
+                "id": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "stage": "rules",
+                "status": "unknown",
+                "reason": "recorded_rules",
+                "evidenceIds": []
+              },
+              {
+                "id": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_a3c5aac8d78f13778fb354964f5e69f689740ea3",
+                  "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e"
+                ]
+              },
+              {
+                "id": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81"
+                ]
+              },
+              {
+                "id": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e"
+                ]
+              },
+              {
+                "id": "q2",
+                "label": "What documents are needed for renewal?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81"
+                ]
+              }
+            ],
+            "qualification": {
+              "status": "needs_verification",
+              "supported": [],
+              "unresolved": [
+                "Confirm: Current enrollment / context — Education level: UG",
+                "Confirm: Current enrollment / context — Study year: 4",
+                "Confirm: Current enrollment / context — Application type: renewal",
+                "Confirm: Can I continue receiving the scholarship?",
+                "Confirm: What academic conditions must I satisfy?",
+                "Confirm: What documents are needed for renewal?",
+                "Annual family income ≤ ₹8,00,000",
+                "Restricted to Female candidates only"
+              ],
+              "reasons": []
+            },
+            "examined": true
+          },
+          {
+            "schemeId": "6aa58e923d52461bb6eb9e9a",
+            "title": "AICTE - Pragati Scholarship Scheme For Girl Students (Technical Degree)",
+            "status": "unknown",
+            "conditions": [
+              {
+                "id": "c1",
+                "label": "Current enrollment / context — Education level: UG",
+                "stage": "rules",
+                "status": "match",
+                "reason": "recorded_rules",
+                "evidenceIds": [],
+                "ruleRequirements": [
+                  "UG degree required"
+                ],
+                "explanation": "This condition meets the recorded requirement: UG degree required"
+              },
+              {
+                "id": "c2",
+                "label": "Current enrollment / context — Study year: 4",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_0d4b3e14aab097122f1f0b5a2ced451de0f83a2b"
+                ]
+              },
+              {
+                "id": "c3",
+                "label": "Current enrollment / context — Application type: renewal",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011"
+                ]
+              },
+              {
+                "id": "q0",
+                "label": "Can I continue receiving the scholarship?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q1",
+                "label": "What academic conditions must I satisfy?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": []
+              },
+              {
+                "id": "q2",
+                "label": "What documents are needed for renewal?",
+                "stage": "evidence",
+                "status": "unknown",
+                "reason": "requires_evidence_review",
+                "evidenceIds": [
+                  "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011"
+                ]
+              }
+            ],
+            "qualification": {
+              "status": "needs_verification",
+              "supported": [
+                "Current enrollment / context — Education level: UG"
+              ],
+              "unresolved": [
+                "Confirm: Current enrollment / context — Study year: 4",
+                "Confirm: Current enrollment / context — Application type: renewal",
+                "Confirm: Can I continue receiving the scholarship?",
+                "Confirm: What academic conditions must I satisfy?",
+                "Confirm: What documents are needed for renewal?",
+                "Annual family income ≤ ₹8,00,000",
+                "Restricted to Female candidates only",
+                "UG degree required"
+              ],
+              "reasons": []
+            },
+            "examined": true
+          }
+        ],
+        "deferred": [],
+        "excluded": [],
+        "discovery": {
+          "candidates": 2,
+          "snapshots": 4,
+          "characters": 67174,
+          "sourceLimitReached": false
+        }
+      },
+      "answer": {
+        "version": 2,
+        "status": "partial",
+        "reason": "EVIDENCE_GAPS",
+        "fingerprint": "99cc856061f6bfa65865d243e74700e161a76be86a077ad781ec1184d48d58da",
+        "assessedConditions": 5,
+        "acceptedAssessments": 5,
+        "rejectedAssessments": 0,
+        "diagnostics": [],
+        "recoverable": true,
+        "inputCharacters": 14158,
+        "message": "Some source interpretations were retained below. Other parts remain open and have not been used to recommend eligibility."
+      },
+      "providedFields": [
+        "educationLevel"
+      ]
+    },
+    "error": null
+  }
+}

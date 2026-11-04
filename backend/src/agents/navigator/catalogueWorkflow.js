@@ -2,10 +2,11 @@ import { Annotation, StateGraph, START, END, interrupt } from "@langchain/langgr
 import { z } from "zod";
 import { NavigatorError, CLARIFICATION_FIELDS } from "./contracts.js";
 import { createResearchTools } from "./researchTools.js";
-import { INTENT_PROMPT, intentMessages, parseResearchIntent, validateResearchIntent, compileResearchIntent, uninterpretedRequest, intentFailureMessage } from "./researchIntent.js";
+import { INTENT_PROMPT, INTENT_CORRECTION_PROMPT, intentMessages, parseResearchIntent, validateResearchIntent, compileResearchIntent, uninterpretedRequest, intentFailureMessage } from "./researchIntent.js";
 import { answerContext, applyEvidenceAnswer, cachedAnswerResponse } from './evidenceAnswer.js';
 import { answerablePassage } from './passages.js';
 import { providedApplicantFields, needsEligibilityClarification } from './retrievalCoverage.js';
+import { relatedQuery } from './relatedResearch.js';
 import { balanceTargets } from './researchTargets.js';
 import { initialResearch, observeResearch, researchActions, researchSelections, decisionMessages, parseDecision, researchReport, canPrepareFindings } from './adaptiveResearch.js';
 
@@ -17,30 +18,41 @@ const call = (name, args) => ({ name, args });
 export const initialCatalogueSession = (goal, conversation = [], intent = null) => ({ goal, conversation, intent, intentReport: null, context: { version: 1, evaluations: [], passages: [] },
 	status: "ready", plan: null, clarification: null, pending: null, candidates: [], selections: [], cursor: 0, searches: 0, planner: "not_requested" });
 
-/** One semantic extraction attempt; the existing bounded executor remains separate. */
+/** One extraction plus at most one checkpointed correction of a received invalid response. */
 export function createCatalogueGraph({ store, lease, provider, repository, sourceChecker, checkpointer, signal, allowances, noAI = false, adaptive = false, maxResearchDecisions = 1, maxResearchCandidates = 5, answerContextChars = 16000, now = () => new Date() }) {
 	const active = async () => { if (signal.aborted) throw new NavigatorError("CANCELLED", "This execution stopped."); return store.readControl ? store.readControl(lease) : store.readLease(lease); };
 	const event = async (type, extra = {}) => { await active(); await store.appendEvent(lease, type, extra); };
 	const model = async ({ session }) => {
 		const run = await active(), messages = intentMessages(session.goal, session.conversation ?? []);
 		let interpreted = uninterpretedRequest(session.goal, noAI ? "NOT_REQUESTED" : "ATTEMPT_NOT_REPEATED", session.conversation), intent = null, planner = "not_requested";
-		// Ambiguous/crashed attempts stay charged and are never repeated for this workflow.
+		// Only a completed, locally rejected response gets ONE correction. A
+		// reserved/crashed correction is never repeated after reconstruction.
+		const correcting = session.intentCorrection?.pending === true && run.usage.modelCalls === session.intentCorrection.afterModelCalls;
 		if (session.intent) {
 			intent = validateResearchIntent(session.intent, messages); interpreted = compileResearchIntent(intent); planner = "search_planning";
-		} else if (!noAI && run.usage.modelCalls === 0) {
-			let reserved = false;
+		} else if (!noAI && (run.usage.modelCalls === 0 || correcting)) {
+			let reserved = false, received = false;
 			const reserveCall = async () => { await active(); if (!reserved) { await store.reserveModel(lease, allowances); reserved = true; } };
 			try {
-				await reserveCall(); await event("model_started");
-				const result = await provider.complete({ messages: [{ role: "system", content: INTENT_PROMPT }, ...messages], mode: "research_intent", reserveCall, signal });
+				await reserveCall(); await event("model_started", correcting ? { action: 'correct_intent' } : {});
+				const correction = correcting ? [{ role: 'system', content: `${INTENT_CORRECTION_PROMPT}\n${JSON.stringify(session.intentCorrection.diagnostics)}` }] : [];
+				const result = await provider.complete({ messages: [{ role: "system", content: INTENT_PROMPT }, ...correction, ...messages], mode: "research_intent", reserveCall, signal });
+				received = true;
 				await active(); await store.recordUsage(lease, result.usage ?? null);
 				intent = parseResearchIntent(result, messages);
 				interpreted = compileResearchIntent(intent);
-				planner = "search_planning"; await event("model_completed");
+				planner = "search_planning"; await event("model_completed", correcting ? { action: 'correct_intent' } : {});
 			} catch (error) {
 				await active();
 				if (!(error instanceof NavigatorError) || !recoverable.has(error.code)) throw error;
-				await event("model_failed", { code: error.code, ...(error.intentDiagnostics ? { validation: error.intentDiagnostics } : {}), ...(error.providerDiagnostics ? { provider: error.providerDiagnostics } : {}) });
+				const current = await active();
+				const correctionScheduled = received && !correcting && error.code === 'INVALID_RESEARCH_INTENT' && current.usage.modelCalls < current.limits.maxModelCalls;
+				await event("model_failed", { ...(correcting ? { action: 'correct_intent' } : {}), ...(correctionScheduled ? { correctionScheduled: true } : {}), code: error.code, ...(error.intentDiagnostics ? { validation: error.intentDiagnostics } : {}), ...(error.providerDiagnostics ? { provider: error.providerDiagnostics } : {}) });
+				if (correctionScheduled) {
+					// No invalid filters, claims or provider text enter the next stage.
+					// interruptAfter(model) persists this state before another request.
+					return { session: { ...session, pending: null, intentCorrection: { pending: true, afterModelCalls: current.usage.modelCalls, diagnostics: error.intentDiagnostics ?? [] } } };
+				}
                 // An uninterpreted literal search cannot honor the request's exclusions
                 // or audience. Stop; only the explicit catalogue action may bypass AI.
                 const message = error.code === 'INVALID_RESEARCH_INTENT' ? intentFailureMessage(error) : ['MODEL_PROTOCOL', 'INVALID_TOOL_ARGUMENTS', 'PROVIDER_RESPONSE_INVALID'].includes(error.code) ? 'AI could not produce a usable interpretation.' : error.message;
@@ -51,14 +63,14 @@ export function createCatalogueGraph({ store, lease, provider, repository, sourc
                     error.retryAfterSeconds != null ? { retryAfterSeconds: error.retryAfterSeconds } : {});
 			}
 		} else if (!noAI) throw new NavigatorError('INVALID_RESEARCH_INTENT', 'The previous AI attempt did not produce a usable interpretation. Choose catalogue browsing without AI, or cancel and start a revised brief.');
-		return { session: { ...session, planner, intent, intentReport: interpreted.report, retrieval: interpreted.retrieval ?? null,
+		return { session: { ...session, intentCorrection: null, planner, intent, intentReport: interpreted.report, retrieval: interpreted.retrieval ?? null,
 			pending: interpreted.report.status === "needs_clarification" ? call("finishInvestigation", { selections: [] }) : call("searchScholarships", interpreted.search) } };
 	};
 	const tool = async ({ session }) => {
 		const run = await active(), { name, args } = session.pending;
 		const interruptedAcquisition = adaptive && name === 'retrieveOfficialGuideline' && run.events.some(event => event.type === 'tool_started' && event.tool === name && event.actionId === session.actionKey);
 		if (!noAI && !interruptedAcquisition) await store.reserveTool(lease);
-		await event("tool_started", { tool: name, ...(adaptive && session.actionKey ? { actionId: session.actionKey } : {}) });
+		await event("tool_started", { tool: name, ...(name === 'searchScholarships' && args.scope === 'alternatives' ? { action: 'find_alternatives' } : {}), ...(adaptive && session.actionKey ? { actionId: session.actionKey } : {}) });
 		const tools = createResearchTools({ repository, profile: run.privateProfile, checkpoint: session.context, includeContext: true, retrieval: session.retrieval, signal, now,
 			sourceChecker, reserveSourceCheck: () => store.reserveSourceCheck(lease) });
 		let output;
@@ -68,16 +80,16 @@ export function createCatalogueGraph({ store, lease, provider, repository, sourc
 			else {
 			await event("tool_failed", { tool: name });
 			if (error instanceof NavigatorError) throw error;
-			throw new NavigatorError("TOOL_UNAVAILABLE", "A catalogue tool could not finish. Saved progress can be refreshed.");
+			throw new NavigatorError("TOOL_UNAVAILABLE", "A catalogue tool could not finish. Saved progress can be refreshed.", { cause: error });
 			}
 		}
 		await active();
-		await event(output.kind === 'tool_error' ? 'tool_failed' : "tool_completed", { tool: name, ...(name === "findGuidelinePassages" && output.passages ? { resultCount: output.passages.length } : {}) });
-		const next = { ...session, context: tools.exportState() };
+		await event(output.kind === 'tool_error' ? 'tool_failed' : "tool_completed", { tool: name, ...(name === 'searchScholarships' && args.scope === 'alternatives' ? { action: 'find_alternatives' } : {}), ...(name === "findGuidelinePassages" && output.passages ? { resultCount: output.passages.length } : {}) });
+		const next = { ...session, context: tools.exportState(), ...(name === 'searchScholarships' && args.scope === 'alternatives' ? { alternativesSearched: true } : {}) };
 		if (name === "finishInvestigation") return { session: { ...next, status: "ready", pending: null,
-				plan: { ...output, preparation: "catalogue", aiAssistance: session.planner, intent: session.intentReport ?? null,
+				plan: { ...output, ...(session.alternativesSearched ? { alternativesSearched: true } : {}), preparation: "catalogue", aiAssistance: session.planner, intent: session.intentReport ?? null,
 					...(adaptive && session.research ? { research: researchReport(session, await active()) } : {}),
-					...(session.targetResults ? { targets: session.targetResults.map(target => ({ ...target, status: target.candidateIds.some(id => output.entries.some(entry => entry.schemeId === id)) ? 'reviewed' : target.status })) } : {}),
+					...(session.targetResults ? { targets: session.targetResults.map(target => ({ ...target, status: target.candidateIds.some(id => output.entries.some(entry => entry.schemeId === id && entry.relationship !== 'alternative')) ? 'reviewed' : target.status })) } : {}),
 					...(session.coverage ? { coverage: session.coverage } : {}) } } };
 		if (adaptive && session.retrieval) {
 			next.research = observeResearch({ ...next, research: session.research ?? initialResearch() }, name, args, output);
@@ -85,7 +97,7 @@ export function createCatalogueGraph({ store, lease, provider, repository, sourc
 				if (output.targets) next.targetResults = output.targets;
 				next.coverage = { reviewed: next.research.cards.filter(card => next.context.passages.some(([, p]) => p.schemeId === card.schemeId)).map(card => ({ schemeId: card.schemeId, title: card.title, ...card.retrieval, qualification: card.qualification, examined: true })),
 					deferred: next.research.cards.filter(card => !next.context.passages.some(([, p]) => p.schemeId === card.schemeId)).map(card => ({ schemeId: card.schemeId, title: card.title, reason: card.research?.identityUnresolved ? 'scheme_identity_unconfirmed' : 'research_pending' })),
-					excluded: output.excluded.map(card => ({ schemeId: card.schemeId, title: card.title, region: card.region, ...card.retrieval, qualification: card.qualification, examined: false })), discovery: output.discovery };
+					excluded: [...new Map([...(session.coverage?.excluded ?? []), ...output.excluded.map(card => ({ schemeId: card.schemeId, title: card.title, region: card.region, ...card.retrieval, qualification: card.qualification, examined: false }))].map(card => [card.schemeId, card])).values()].slice(0, 8), discovery: output.discovery };
 			} else if (name === 'findGuidelinePassages' && output.kind === 'passages') {
 				next.coverage = { ...next.coverage, reviewed: next.research.cards.filter(card => next.context.passages.some(([, p]) => p.schemeId === card.schemeId)).map(card => ({ schemeId: card.schemeId, title: card.title, ...card.retrieval, qualification: card.qualification, examined: true })),
 					deferred: next.coverage.deferred.filter(card => !next.context.passages.some(([, p]) => p.schemeId === card.schemeId)) };
@@ -117,13 +129,16 @@ export function createCatalogueGraph({ store, lease, provider, repository, sourc
 			const freshnessMatters = session.retrieval?.requirements.some(r => ['academicYear', 'applicationType'].includes(r.field)) || researchable[0]?.stale;
 			const sourceAllowance = !noAI && sourceChecker && freshnessMatters && available >= 4 ? 1 : 0;
 			const remaining = noAI ? 4 : Math.max(0, available - (available >= 4 ? 2 : 1) - sourceAllowance);
-			next.candidates = balanceTargets(researchable, session.retrieval?.targets, Math.min(5, remaining)).map(scheme => scheme.schemeId); next.cursor = 0;
+			next.candidates = balanceTargets(researchable, args.scope === 'alternatives' ? [] : session.retrieval?.targets, Math.min(5, remaining)).map(scheme => scheme.schemeId); next.cursor = 0;
 			if (output.targets) next.targetResults = output.targets;
 			next.candidateCards = output.schemes.map(({ schemeId, stale }) => ({ schemeId, stale }));
 			if (session.retrieval) next.coverage = { reviewed: output.schemes.filter(scheme => next.candidates.includes(scheme.schemeId)).map(scheme => ({ schemeId: scheme.schemeId, title: scheme.title, ...scheme.retrieval, qualification: scheme.qualification, examined: false })),
 				discovery: output.discovery,
 				deferred: output.schemes.filter(scheme => !next.candidates.includes(scheme.schemeId)).map(({ schemeId, title, research }) => ({ schemeId, title, reason: research?.identityUnresolved ? 'scheme_identity_unconfirmed' : research?.preflightComplete === false ? 'source_budget' : research?.evidenceAvailable === false ? 'policy_evidence_unavailable' : 'research_budget' })),
 				excluded: output.excluded.map(scheme => ({ schemeId: scheme.schemeId, title: scheme.title, region: scheme.region, ...scheme.retrieval, qualification: scheme.qualification, examined: false })) };
+			if (!researchable.length && !next.alternativesSearched && relatedQuery(session.retrieval) && available >= 3) {
+				return { session: { ...next, pending: call('searchScholarships', { scope: 'alternatives', query: relatedQuery(session.retrieval) }) } };
+			}
 		} else if (name === 'findGuidelinePassages') {
 			next.cursor++;
 			if (next.coverage) next.coverage = { ...next.coverage, reviewed: next.coverage.reviewed.map(item => item.schemeId === output.schemeId ? { ...item, ...output.retrieval, qualification: output.qualification, examined: true } : item) };
@@ -231,6 +246,6 @@ export function createCatalogueGraph({ store, lease, provider, repository, sourc
 		}
 	};
 	return new StateGraph(State).addNode("model", model, { retryPolicy: { maxAttempts: 1 } }).addNode("tool", tool, { retryPolicy: { maxAttempts: 1 } }).addNode("clarify", clarify, { retryPolicy: { maxAttempts: 1 } }).addNode('answer', answer, { retryPolicy: { maxAttempts: 1 } }).addNode('decide', decide, { retryPolicy: { maxAttempts: 1 } })
-		.addEdge(START, "model").addEdge("model", "tool").addConditionalEdges("tool", ({ session }) => session.plan ? 'answer' : session.status === "awaiting_input" ? "clarify" : adaptive && session.retrieval && !session.pending ? 'decide' : "tool").addEdge("clarify", adaptive ? 'decide' : "tool").addEdge('decide', 'tool').addEdge('answer', END)
+		.addEdge(START, "model").addConditionalEdges("model", ({ session }) => session.intentCorrection?.pending ? 'model' : 'tool').addConditionalEdges("tool", ({ session }) => session.plan ? 'answer' : session.status === "awaiting_input" ? "clarify" : adaptive && session.retrieval && !session.pending ? 'decide' : "tool").addEdge("clarify", adaptive ? 'decide' : "tool").addEdge('decide', 'tool').addEdge('answer', END)
 		.compile({ checkpointer, interruptAfter: ["model", "tool", 'decide', 'answer'] });
 }

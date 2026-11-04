@@ -9,7 +9,7 @@ const MAX_PASSAGE = 1400;
 const OVERLAP = 200;
 const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 const stopwords = new Set("a an and are as at be can cover do does for from i in is it me my of on or scholarship scholarships student students that the this to what which with".split(" "));
-const synonyms = [["hostel", "hostels", "hosteller", "hostellers", "boarder", "boarders", "boarding", "maintenance"], ["fee", "fees", "tuition"], ["renewal", "renew", "renewals"], ["deadline", "closing", "closes", "extension"]];
+const synonyms = [["mbbs", "medical", "medicine"], ["muslim", "muslims", "islam", "islamic"], ["christian", "christians"], ["sikh", "sikhs"], ["buddhist", "buddhists"], ["jain", "jains"], ["parsi", "parsis"], ["hostel", "hostels", "hosteller", "hostellers", "boarder", "boarders", "boarding", "maintenance"], ["fee", "fees", "tuition"], ["renewal", "renew", "renewals"], ["deadline", "closing", "closes", "extension"]];
 
 export function answerablePassage(passage) {
 	if (passage.extractionNeedsReview || passage.portalHelp || passage.contextOnly || passage.policyRole === 'allocation') return false;

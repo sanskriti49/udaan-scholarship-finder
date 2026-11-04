@@ -95,7 +95,7 @@ export function createMongoResearchRepository({ ScholarshipModel = Scholarship, 
 					structured: [{ $sort: { _navigatorAudience: -1, _navigatorPolicy: -1, ...topical } }, { $limit: Math.max(1, Math.floor(boundedLimit / 2)) }],
 				} }, { $project: { pool: { $concatArrays: ['$topical', '$structured'] } } },
 				{ $unwind: '$pool' }, { $replaceRoot: { newRoot: '$pool' } }, { $group: { _id: '$_id', candidate: { $first: '$$ROOT' } } },
-				{ $replaceRoot: { newRoot: '$candidate' } }, { $sort: { _navigatorAudience: -1, _navigatorPolicy: -1, ...topical } });
+				{ $replaceRoot: { newRoot: '$candidate' } }, { $sort: retrieval.relatedDiscovery ? { ...topical, _navigatorPolicy: -1 } : { _navigatorAudience: -1, _navigatorPolicy: -1, ...topical } });
 			} else pipeline.push({ $sort: topical });
 			pipeline.push({ $limit: boundedLimit }, { $project: projection });
 			return ScholarshipModel.aggregate(pipeline).option({ maxTimeMS: 3000 });

@@ -15,10 +15,10 @@ export default function FindingsComparison({ entries, requirements, onInspect, o
     }
   }
   return <section className="nv-comparison" ref={panelRef} tabIndex={-1} aria-label="Compare selected scholarships">
-    <header><div><span className="nv-eyebrow"><Columns3 size={15} /> THE COMPARISON DESK</span><h2>Same question. Different conditions.</h2><p>A condition that fits does not confirm full eligibility.</p></div><button type="button" className="nv-close-comparison" onClick={onClose} aria-label="Close comparison"><X size={23} /></button></header>
+    <header><div><h2><Columns3 size={22} aria-hidden="true" /> Compare scholarships</h2></div><button type="button" className="nv-close-comparison" onClick={onClose} aria-label="Close comparison"><X size={23} /></button></header>
     {!conditions.size && <p className="nv-comparison-footnote">These notes do not yet have individual eligibility findings. You can inspect the saved sources; suitability remains unconfirmed.</p>}
     <div className="nv-comparison-scroll" tabIndex={0} role="region" aria-label="Scholarship conditions comparison; scroll horizontally on small screens">
-      <table><caption className="nv-sr">Retained findings only. Missing assessments remain unknown.</caption><thead><tr><th scope="col">What matters</th>{entries.map(entry => <th scope="col" key={entry.schemeId}><span className={`nv-comparison-status is-${findingGroup(entry)}`}>{labels[findingGroup(entry)]}</span><span className="nv-comparison-title">{entry.title}</span>{(entry.stale || entry.sourceChecks?.some(check => check.status === 'changed')) && <small>Guidance needs a current-source check.</small>}</th>)}</tr></thead>
+      <table><caption className="nv-sr">Matching one condition does not confirm full eligibility. Missing assessments remain unknown.</caption><thead><tr><th scope="col">What matters</th>{entries.map(entry => <th scope="col" key={entry.schemeId}><span className={`nv-comparison-status is-${findingGroup(entry)}`}>{labels[findingGroup(entry)]}</span><span className="nv-comparison-title">{entry.title}</span>{(entry.stale || entry.sourceChecks?.some(check => check.status === 'changed')) && <small>Guidance needs a current-source check.</small>}</th>)}</tr></thead>
         <tbody>{[...conditions].map(([id, label]) => <tr key={id}><th scope="row">{label}</th>{entries.map(entry => {
           const finding = entry.answer?.conditions.find(item => item.requirementId === id);
           const condition = finding?.status === 'unknown' || studentFindings(entry).established.includes(finding) ? finding : undefined;
@@ -35,6 +35,5 @@ export default function FindingsComparison({ entries, requirements, onInspect, o
         <tr><th scope="row">Before applying</th>{entries.map(entry => <td key={entry.schemeId}>{findingGroup(entry) === 'excluded' ? entry.qualification?.reasons[0] || 'An established restriction conflicts with this request.' : findingGroup(entry) === 'concern' ? 'An eligibility conflict needs resolving. Do not treat this as a recommended match.' : entry.matching.missingFields.length ? `Still needed: ${entry.matching.missingFields.map(field => FIELDS[field].label).join(', ')}.` : 'Confirm the remaining conditions and current application window.'}{entry.sourceChecks?.some(check => check.status === 'changed') && <p>The official source has changed; review current guidance.</p>}</td>)}</tr>
         </tbody></table>
     </div>
-    <p className="nv-comparison-footnote">Comparing uses your saved findings. No AI request is made.</p>
   </section>;
 }

@@ -1,0 +1,83 @@
+{
+  "approvedMaximum": 3,
+  "task": "post-fix-live-validation-20261101",
+  "question": "I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving the scholarship? What academic conditions must I satisfy, and what documents are needed for renewal?",
+  "startedAt": "2026-11-01T17:34:39.907Z",
+  "provider": "gemini",
+  "noRetries": true,
+  "attempts": [
+    {
+      "number": 1,
+      "mode": "research_intent",
+      "startedAt": "2026-11-01T17:34:40.453Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 896,
+        "candidatesTokenCount": 502,
+        "totalTokenCount": 1398,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 896
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "transportElapsedMs": 13603
+    },
+    {
+      "number": 2,
+      "mode": "evidence_answer",
+      "startedAt": "2026-11-01T17:34:56.424Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 3459,
+        "candidatesTokenCount": 1343,
+        "totalTokenCount": 4802,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 3459
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "transportElapsedMs": 14197
+    }
+  ],
+  "database": "navigator_postfix_eval_20261101",
+  "scope": "Fictional request; frozen official sources; actual durable graph, quotas and Mongo checkpoints. No portals, production records, historical intent, scripted responses or provider fallback.",
+  "model": "gemini-3.5-flash-lite",
+  "budgets": {
+    "maxModelCalls": 3,
+    "maxToolCalls": 8,
+    "maxResearchDecisions": 1,
+    "maxResearchCandidates": 5,
+    "timeoutMs": 45000,
+    "maxOutputTokens": 1000,
+    "answerOutputTokens": 3000,
+    "answerContextChars": 16000
+  },
+  "corpusAsOf": "2026-10-27T05:57:59.623Z",
+  "corpusFingerprint": "42f085027ac1ede6dc7dc2b2c0aa9a4af862a1c4fc5b910513c6d9fd5d6c75ba",
+  "status": "completed",
+  "error": null,
+  "usage": {
+    "modelCalls": 2,
+    "toolCalls": 5,
+    "reportedModelCalls": 2,
+    "inputTokens": 4355,
+    "outputTokens": 1845,
+    "tokenUsageIncomplete": false
+  },
+  "quotaUsage": [
+    {
+      "_id": "gemini",
+      "used": 2
+    }
+  ],
+  "elapsedMs": 30934,
+  "cost": "No monetary billing information returned; token usage is not a cost estimate.",
+  "actualAttemptCount": 2,
+  "finishedAt": "2026-11-01T17:35:10.876Z"
+}

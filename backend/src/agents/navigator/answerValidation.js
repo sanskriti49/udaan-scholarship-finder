@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { quotationSpan } from './quotationSpan.js';
 import { canonicalCategories } from './retrievalCoverage.js';
+import { policyTopics } from './policySections.js';
 
 const support = z.strictObject({ evidenceId: z.string().regex(/^ev_[a-f\d]{40}$/), quote: z.string().min(1).max(1400).refine(value => Boolean(value.trim())), relation: z.enum(['supports', 'contradicts']) });
 const assessmentSchema = z.strictObject({
@@ -65,6 +66,15 @@ export function validateEvidenceAnswer(plan, packet, response) {
     // This is a necessary scope check, not proof that a duration permits this year.
     if (requirement?.field === 'studyYear' && row.status === 'supported'
       && !evidence.some(proof => /\b(?:years?|duration)\b/iu.test(proof.quote))) return fail('YEAR_SCOPE_MISSING');
+    // A renewal-document quote alone cannot close the independent progression
+    // question. Topic presence is necessary scope, never semantic entailment.
+    if (requirement?.topic && row.status !== 'unknown'
+      && !evidence.some(proof => policyTopics(proof.quote).includes(requirement.topic))) return fail('QUESTION_SCOPE_MISSING');
+    if (requirement?.parts?.length && row.status === 'supported') {
+      const topics = requirement.parts.map(id => packet.context.requirements.find(r => r.id === id))
+        .map(part => part?.field === 'studyYear' ? 'duration' : part?.topic).filter(Boolean);
+      if (topics.some(topic => !evidence.some(proof => policyTopics(proof.quote).includes(topic)))) return fail('QUESTION_SCOPE_MISSING');
+    }
     const recorded = candidate.requirements.find(c => c.id === row.requirementId);
     // Necessary evidence-coverage check, NOT semantic proof: a named category
     // cannot be positively generalized from text naming only other categories.
@@ -95,8 +105,9 @@ export function validateEvidenceAnswer(plan, packet, response) {
   const reject = (key, code) => { const row = accepted.get(key); if (!row) return; accepted.delete(key); rejectedCount++; diagnostic(code, row.index, row); };
   for (const keys of facts.values()) if (new Set(keys.map(k => accepted.get(k).status).filter(s => s !== 'unknown')).size > 1) for (const key of keys) reject(key, 'CONTRADICTORY_ASSESSMENTS');
 
-  // Resolve a bounded dependency DAG before exposing any explanations. A missing,
-  // rejected, conflicting, cyclic or unknown premise invalidates its dependents.
+  // Resolve a bounded dependency DAG before exposing any explanations. Unknown
+  // premises cannot support positive/negative conclusions. A cited, explicitly
+  // unknown explanation may retain a cited unknown premise without promoting it.
   const resolving = new Set(), resolved = new Map();
   const recordedSupport = key => { const split = key.indexOf(':'); return !rejected.has(key) && candidates.get(key.slice(0, split))?.requirements.some(c => c.id === key.slice(split + 1) && c.status === 'match'); };
   const usable = key => {
@@ -112,7 +123,10 @@ export function validateEvidenceAnswer(plan, packet, response) {
     let valid = true;
     for (const id of unique) {
       const dependency = `${row.schemeId}:${id}`;
-      valid = usable(dependency) && (accepted.get(dependency)?.status === 'supported' || (!accepted.has(dependency) && recordedSupport(dependency))) && valid;
+      const resolvedDependency = usable(dependency), premise = accepted.get(dependency);
+      const documentedUnknown = row.status === 'unknown' && row.evidence.length > 0 && !row.conflict
+        && premise?.status === 'unknown' && premise.evidence.length > 0 && !premise.conflict;
+      valid = resolvedDependency && (premise?.status === 'supported' || documentedUnknown || (!premise && recordedSupport(dependency))) && valid;
     }
     resolving.delete(key);
     if (!valid) reject(key, 'DEPENDENCY_UNRESOLVED');

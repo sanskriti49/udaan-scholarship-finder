@@ -53,6 +53,8 @@ export function researchOpportunity(scheme, plan, passages, coverage = assessRet
   const subjectMatches = [...objectiveGroups.values()].filter(group => group.terms.some(term => words.has(term))
     || coverage.conditions.some(c => group.ids.includes(c.id) && c.status === 'match')).length;
   return { policyPassages: policy.length, addressable: addressable.map(c => c.id), unresolved: unresolved.map(c => c.id),
+    textMatches: plan.requirements.filter(item => item.field !== 'question' && item.operator === 'include'
+      && queryTerms(values(item.value).join(' ')).some(term => words.has(term))).map(item => item.id),
     policyPreview: policy[0] ? { id: policy[0].id, quote: policy[0].evidence.quote, url: policy[0].evidence.url, documentDate: policy[0].documentDate } : null,
     recordedMatches: coverage.conditions.filter(c => c.status === 'match').length, contextAffinity,
     subjectMatches, subjectObjectives: objectiveGroups.size, topicMatches: subjectMatches,

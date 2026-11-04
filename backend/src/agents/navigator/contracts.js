@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 export class NavigatorError extends Error {
-	constructor(code, message, { retryAfterSeconds = null } = {}) {
-		super(message);
+	constructor(code, message, { retryAfterSeconds = null, cause } = {}) {
+		super(message, cause ? { cause } : undefined);
 		this.name = "NavigatorError";
 		this.code = code;
 		this.retryAfterSeconds = retryAfterSeconds;
@@ -25,6 +25,7 @@ export const sourceCheckSchema = z.strictObject({
 
 export const toolSchemas = {
 	searchScholarships: z.strictObject({
+		scope: z.enum(['requested', 'alternatives']).optional(),
 		query: query.optional(),
 		level: z.enum(["Class 10", "Class 12", "Diploma", "UG", "PG", "PhD"]).optional(),
 		state: z.string().trim().min(1).max(100).optional(),

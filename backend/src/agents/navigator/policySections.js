@@ -8,6 +8,7 @@ const TOPICS = {
   income: /\b(?:income|financial|earnings?|means)\b/iu,
   gender: /\b(?:gender|female|male|girls?|boys?|women|men)\b/iu,
   renewal: /\b(?:renew\w*|continuation|continuing)\b/iu,
+  progression: /\b(?:promot\w*|progression|forfeit\w*|drop\s*out|pass(?:ed|ing)?\s+(?:the\s+)?(?:exam\w*|class|year))\b/iu,
   duration: /\b(?:duration\s+(?:of\s+)?(?:the\s+)?(?:scholarship|funding|support)|maximum\s+(?:\d+|one|two|three|four|five|six)\s+years?|years?\s+of\s+(?:funding|support)|how\s+(?:long|many\s+years))\b|^\s*duration\s*$/iu,
   academicYear: /\b(?:academic\s+(?:year|session)|session\s+20\d{2})\b/iu,
   deadline: /\b(?:deadline|closing|closes|last\s+date|extension|application\s+window)\b/iu,

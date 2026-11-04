@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
-import { ArrowUpRight, Compass, BookOpen, AlertTriangle } from "lucide-react";
+import {
+	ArrowUpRight,
+	Check,
+	Compass,
+	BookOpen,
+	AlertTriangle,
+} from "lucide-react";
 import { PageStyles } from "../components/PageKit";
 import { useAuth } from "../hooks/useAuth";
 import ResearchDesk from "./ResearchDesk";
@@ -11,6 +17,15 @@ import { providerLabel } from "./contracts";
 import "./navigator.css";
 import "./navigator-refresh.css";
 import "./navigator-experience.css";
+import "./investigation-workspace.css";
+import "./research-notebook.css";
+import "./navigator-desk.css";
+
+const STEPS = [
+	["/navigator", "01", "Ask a question"],
+	["/navigator/investigation", "02", "Research"],
+	["/navigator/plan", "03", "Your findings"],
+];
 
 export default function Navigator() {
 	const { user } = useAuth();
@@ -58,25 +73,34 @@ function NavigatorWorkspace({ signedIn }) {
 
 	const query = research.run ? `?run=${research.run.runId}` : "";
 	const common = { research, signedIn, query };
+	const activeIndex = pathname.endsWith("/plan")
+		? 2
+		: pathname.endsWith("/investigation")
+			? 1
+			: 0;
 
 	return (
-		<main className="nv-root ud-root" id="navigator-main" ref={rootRef}>
+		<main className={`nv-root ud-root nv-explorer nv-page-${activeIndex}`} id="navigator-main" ref={rootRef}>
 			<PageStyles />
 			<div className="nv-shell">
-				<nav className="nv-page-nav" aria-label="Navigator pages">
-					{[
-						["/navigator", "01", "Ask a question"],
-						["/navigator/investigation", "02", "Research"],
-						["/navigator/plan", "03", "Your findings"],
-					].map(([path, number, label]) => (
+				<nav className="nv-page-nav nvd-stepper" aria-label="Navigator pages">
+					{STEPS.map(([path, number, label], index) => (
 						<NavLink
 							key={path}
 							to={`${path}${path === "/navigator" ? "" : query}`}
 							end
+							className={({ isActive }) =>
+								`nvd-step${isActive ? " active is-active" : ""}${(index === 0 && research.run || index === 1 && research.run?.plan) && index < activeIndex ? " is-done" : ""}`
+							}
 						>
-							<span>{number}</span>
-							{label}
-							<ArrowUpRight size={14} />
+							<span className="nvd-step-num">
+									{(index === 0 && research.run || index === 1 && research.run?.plan) && index < activeIndex ? (
+									<Check size={14} aria-hidden="true" />
+								) : (
+									number
+								)}
+							</span>
+							<span className="nvd-step-label">{label}<small aria-hidden="true">{["Make it yours", "Follow the clues", "Your next move"][index]}</small></span>
 						</NavLink>
 					))}
 				</nav>
@@ -86,9 +110,9 @@ function NavigatorWorkspace({ signedIn }) {
 						<span className="nv-connection-orbit" aria-hidden="true" />
 						<div>
 							<strong>
-								{research.connectionState === "initializing"
-									? "Getting Udaan ready…"
-									: "Research is taking a break."}
+								{["initializing", "offline"].includes(research.connectionState)
+									? "Connecting to Udaan…"
+									: "Research is unavailable"}
 							</strong>
 							<p>
 								{research.error ||
@@ -109,7 +133,11 @@ function NavigatorWorkspace({ signedIn }) {
 
 				{research.error && research.available !== false && (
 					<div className="nv-live-error" role="alert">
-						<AlertTriangle size={18} className="nv-live-error-icon" aria-hidden="true" />
+						<AlertTriangle
+							size={18}
+							className="nv-live-error-icon"
+							aria-hidden="true"
+						/>
 						<div className="nv-live-error-content">
 							<p>{research.error}</p>
 							{research.run && (
@@ -139,9 +167,16 @@ function NavigatorWorkspace({ signedIn }) {
 						path="*"
 						element={
 							<div className="nv-empty nv-not-found">
-								<Compass size={40} className="nv-empty-icon" aria-hidden="true" />
+								<Compass
+									size={40}
+									className="nv-empty-icon"
+									aria-hidden="true"
+								/>
 								<h1>Let’s get you back on the map.</h1>
-								<p>We couldn’t find this research step. Head back to your desk to ask a question or explore the catalogue.</p>
+								<p>
+									We couldn’t find this research step. Head back to your desk to
+									ask a question or explore the catalogue.
+								</p>
 								<Link className="nv-button nv-button-paper" to="/navigator">
 									Open the research desk <ArrowUpRight size={17} />
 								</Link>
@@ -154,27 +189,22 @@ function NavigatorWorkspace({ signedIn }) {
 					<summary>
 						<BookOpen size={15} /> How answers & privacy work
 					</summary>
-					<p>
-						AI helps interpret your question and explain saved official sources. It can make mistakes; the scholarship provider confirms eligibility and current dates. Your question and selected source excerpts go to {providerLabel(research.run?.provider ?? research.provider)}. Udaan notes stay private to your account and expire after seven days; the AI provider’s data-use terms also apply. Opening saved findings does not start another AI request.
-					</p>
+					<p>Your question and selected excerpts go to {providerLabel(research.run?.provider ?? research.provider)}. Notes are private to your account and expire after seven days. Confirm eligibility and dates with the scholarship provider.</p>
 					{(research.run?.provider ?? research.provider) === "gemini" && (
 						<p>
-							Google’s free API tier can use submitted content to improve its products.{" "}
-							<a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">
+							Google’s free API tier can use submitted content to improve its
+							products.{" "}
+							<a
+								href="https://ai.google.dev/gemini-api/terms"
+								target="_blank"
+								rel="noreferrer"
+							>
 								Google API data-use terms
 							</a>
 						</p>
 					)}
 				</details>
 
-				<div className="nv-colophon">
-					<span>
-						<Compass size={14} /> A question. A paper trail. A next step.
-					</span>
-					<Link to="/scholarships">
-						Explore the catalogue <ArrowUpRight size={14} />
-					</Link>
-				</div>
 			</div>
 		</main>
 	);

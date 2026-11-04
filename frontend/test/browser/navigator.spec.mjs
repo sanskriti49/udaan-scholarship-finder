@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { researchFixture, SCHEME_ID } from "../../../backend/test/navigatorHelpers.js";
 import { createResearchTools } from "../../../backend/src/agents/navigator/researchTools.js";
 import { compileResearchIntent } from '../../../backend/src/agents/navigator/researchIntent.js';
@@ -7,6 +8,25 @@ import { answerPlanFixture } from '../../../backend/test/answerFixture.js';
 import { replayPlan, savedReplayFixture, UP_ID } from '../../../backend/test/navigatorReplayFixture.js';
 import { renewalPlanFixture } from '../../../backend/test/evidenceBudgetFixture.js';
 import { PROMPTS } from '../../src/navigator/contracts.js';
+
+for (const width of [390, 1440]) test(`related programmes stay distinct from the missing named scheme at ${width}px`, async ({ page }) => {
+  const plan = await answerPlanFixture();
+  plan.targets = [{ id: 's0', name: 'Unconfirmed named award', status: 'not_found', candidateIds: [], excludedIds: [] }];
+  plan.alternativesSearched = true;
+  plan.entries = plan.entries.slice(0, 1).map(entry => ({ ...entry, relationship: 'alternative', alternativeFor: ['s0'], targetIds: [] }));
+  plan.answer = { ...plan.answer, status: 'partial', reason: 'TARGET_UNCONFIRMED' };
+  const { requests, errors } = await setup(page, { initial: { status: 'completed', plan } });
+  await page.setViewportSize({ width, height: 950 }); await page.goto(`/navigator/plan?run=${ID}`);
+  await expect(page.getByRole('heading', { name: 'A few other paths to explore.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Related scholarships to explore/ })).toBeVisible();
+  await expect(page.locator('.rp-card')).toContainText('Alternative programme');
+  await page.locator('#research-open-questions > summary').click();
+  await expect(page.getByText('Unconfirmed named award', { exact: true })).toBeVisible();
+  await expect(page.locator('#research-open-questions')).toContainText('Its policy question remains open');
+  await expect(page.locator('#research-open-questions')).toContainText('original question about the named scheme remains unanswered');
+  await noOverflow(page); expect(errors).toEqual([]);
+  expect(requests.filter(request => request.method === 'POST')).toEqual([]);
+});
 
 test('Gemini readiness names the actual provider and explains data use without starting inference', async ({ page }) => {
   const { requests } = await setup(page, { provider: 'gemini' });
@@ -21,6 +41,48 @@ import { namedReplayPlan } from '../../../backend/test/namedResearchFixture.js';
 import { admissionBrief } from '../../../backend/test/admissionIntentFixture.js';
 import { adaptiveFixture, memoryJourney } from '../../../backend/test/adaptiveFixture.js';
 import { publicRun } from '../../../backend/src/agents/navigator/durableContracts.js';
+
+for (const width of [390, 1440]) test(`post-fix fresh Gemini retains qualified uncertainty and all policy conditions at ${width}px`, async ({ page }) => {
+  const observation = JSON.parse(await readFile(new URL('../../../backend/evaluations/results/2026-11-01-gemini-postfix-revalidated.json', import.meta.url), 'utf8'));
+  const { requests, errors } = await setup(page, { initial: { ...observation.run, runId: ID }, provider: 'gemini' });
+  await page.setViewportSize({ width, height: 1000 }); await page.goto(`/navigator/plan?run=${ID}`);
+  const card = page.locator('.rp-card').filter({ hasText: '(Technical Degree)' }), findings = card.locator('.rp-findings');
+  await expect(card.locator('.rp-scope')).toContainText('current-year applicability');
+  await expect(findings.locator('.rp-finding').first()).toHaveClass(/is-unknown/);
+  await expect(findings).toContainText('Continuation depends on your promotion');
+  await expect(findings).toContainText('remains uncertain for this current year');
+  await expect(findings).toContainText('avoid forfeiting the scholarship');
+  await expect(findings).toContainText('passing certificate or marksheet');
+  await expect(findings).not.toContainText('You can continue receiving the scholarship in your fourth year');
+  await findings.getByRole('button', { name: /^Read source/ }).first().click();
+  await expect(page.getByRole('dialog').locator('blockquote')).toContainText('would forfeit the scholarship');
+  await page.keyboard.press('Escape');
+  await card.locator('.rp-more > summary').click();
+  await expect(card.getByRole('region', { name: 'All eligibility findings' })).toContainText('maximum of 4 years for first-year admitted students');
+  await noOverflow(page); expect(errors).toEqual([]);
+  expect(requests.filter(r => r.method === 'POST')).toEqual([]);
+});
+
+for (const width of [390, 1440]) for (const after of [false, true]) test(`November Gemini ${after ? 'unchanged offline replay after fixes' : 'original live findings'} renders with policy scope at ${width}px`, async ({ page }) => {
+  const live = JSON.parse(await readFile(new URL('../../../backend/evaluations/results/2026-11-01-gemini-agentic-observation.json', import.meta.url), 'utf8'));
+  const replay = after ? JSON.parse(await readFile(new URL('../../../backend/evaluations/results/2026-11-01-offline-after-live-fixes.json', import.meta.url), 'utf8')).result : null;
+  const initial = { ...live.run, runId: ID, ...(replay ? { plan: replay.plan, usage: replay.usage } : {}) };
+  const { requests, errors } = await setup(page, { initial, provider: 'gemini' });
+  await page.setViewportSize({ width, height: 1000 }); await page.goto(`/navigator/plan?run=${ID}`);
+  const card = page.locator('.rp-card').filter({ hasText: '(Technical Degree)' });
+  await expect(card.locator('.rp-scope')).toContainText('current-year applicability and your full eligibility');
+  const findings = card.locator('.rp-findings');
+  await expect(findings).toContainText('Can I continue receiving the scholarship?');
+  await expect(findings).toContainText('passing certificate');
+  if (after) {
+    await expect(findings.locator('.rp-finding').first()).toHaveClass(/is-unknown/);
+    await expect(findings).not.toContainText('You can continue receiving the scholarship in your fourth year');
+  } else await expect(findings).toContainText('not fail or drop out');
+  await findings.getByRole('button', { name: /^Read source/ }).first().click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Open original source' })).toHaveAttribute('href', /scholarships\.gov\.in\/public\/schemeGuidelines\/AICTE\/AICTE_2010_G\.pdf/);
+  await page.keyboard.press('Escape'); await noOverflow(page);
+  expect(requests.filter(r => r.method === 'POST')).toEqual([]); expect(errors).toEqual([]);
+});
 
 for (const width of [390, 1440]) test(`recorded real Pragati answer is visible with precise policy proof at ${width}px`, async ({ page }) => {
   const receipt = JSON.parse(await readFile(new URL('../../../backend/test/fixtures/navigator-pragati-live-journey.json', import.meta.url), 'utf8'));
@@ -66,7 +128,9 @@ for (const width of [390, 1440]) test(`named-scheme replay answers the actual co
  await page.setViewportSize({width,height:1000});await page.goto(`/navigator/plan?run=${ID}`);
  await expect(page.locator('.rp-card')).toHaveCount(1);
  const card=page.locator('.rp-card');await expect(card).toContainText('Central Sector Scholarship Of Top Class Education For SC Students');
- await expect(card.locator('.rp-hidden-count')).toBeVisible();
+ await expect(card.locator('.rp-findings .rp-finding')).toHaveCount(3);
+ await expect(card.locator('.rp-findings')).toContainText('notified institution');
+ await expect(card.locator('.rp-hidden-count')).toHaveCount(0); // All three findings fit in the preview.
  await card.locator('.rp-more > summary').click();
  const conditions=card.getByRole('region',{name:'All eligibility findings'});
  await expect(conditions).toContainText('notified institution');
@@ -93,26 +157,26 @@ async function illustrationsStayInFrame(page) {
  expect(overflow, 'Illustrations must not draw facial features outside their artboard').toEqual([]);
 }
 
-for (const width of [390, 1440]) test(`illustrated question starters stay editable and useful without AI at ${width}px`, async ({page}) => {
+for (const width of [390, 1440]) test(`notebook starters stay editable and useful without AI at ${width}px`, async ({page}) => {
  const {requests,errors} = await setup(page,{available:false});
  await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'}); await page.goto('/navigator');
- await page.getByRole('button',{name:PROMPTS[0].label,exact:true}).click();
+ const starter = page.getByRole('button',{name:PROMPTS[0].label,exact:true});
+ await starter.click();
  const question = page.getByLabel('Your research question'); await expect(question).toBeFocused(); await expect(question).toHaveValue(PROMPTS[0].goal);
- await expect(page.locator('.nv-question-scene')).toHaveAttribute('data-mode','0');
- await expect(page.locator('.nv-paper-question')).toHaveText(PROMPTS[0].goal);
+ await expect(starter).toHaveAttribute('aria-pressed','true');
  await question.fill('Could I renew a course award while changing my university?');
- await expect(page.locator('.nv-paper-question')).toHaveText('Could I renew a course award while changing my university?');
+ await expect(starter).toHaveAttribute('aria-pressed','false');
  await expect(page.getByRole('button',{name:'Start research',exact:true})).toBeDisabled();
  const tools = page.getByRole('complementary',{name:'Tools that do not need AI'});
  await expect(tools.getByRole('link',{name:/Explore the catalogue/})).toHaveAttribute('href','/scholarships');
  await expect(tools.getByRole('link',{name:/Explore the catalogue/})).toHaveAttribute('target','_blank');
  await expect(tools.getByRole('link',{name:/Check eligibility/})).toHaveAttribute('href','/eligibility');
  if (width===1440) expect((await page.locator('.nv-shell').boundingBox()).width).toBeGreaterThanOrEqual(1200);
- const navStyle=await page.getByRole('navigation',{name:'Navigator pages'}).evaluate(el=>({background:getComputedStyle(el).backgroundColor,radius:getComputedStyle(el).borderRadius}));
- expect(navStyle).toEqual({background:'rgba(0, 0, 0, 0)',radius:'0px'});
- const compass=page.getByRole('button',{name:'Turn the research compass',exact:true});await compass.click();
- await expect(page.locator('.nv-hand-note')).toHaveText('Find the line that matters.');
- expect(await page.locator('.nv-compass-needle').evaluate(el=>getComputedStyle(el).transitionDuration)).toBe('0s');
+ expect(await page.locator('.nvd-sidekick-character').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+ if (width===390) {
+  await page.getByRole('combobox',{name:'Choose an example question'}).selectOption('1');
+  await expect(question).toHaveValue(PROMPTS[1].goal); await expect(question).toBeFocused();
+ }
  await page.evaluate(()=>scrollTo(0,0)); await noOverflow(page); await illustrationsStayInFrame(page); await page.screenshot({path:test.info().outputPath(`question-desk-${width}.png`),fullPage:true});
  expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]);
  expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['token','user']);
@@ -213,9 +277,9 @@ for(const width of [390,1440])test(`findings filters separate supported, uncerta
  await expect(page.locator('.rp-card').first()).toHaveAttribute('data-finding-group','promising');
  await expect(page.locator('.rp-more[open]')).toHaveCount(0);
  await expect(page.getByRole('region',{name:'Answers from source evidence'})).toContainText('The guideline accepts Class 12');
- await page.getByRole('button',{name:/Restrictions/}).click();
+ await page.getByRole('button',{name:/^Excluded/}).click();
  await expect(page.locator('.rp-card')).toHaveCount(1);await expect(page.locator('.rp-blocker')).toContainText('does not fit');
- await page.getByRole('button',{name:/Still to check/}).click();await expect(page.locator('.rp-card')).toContainText('unconfirmed related option');
+ await page.getByRole('button',{name:/^To check/}).click();await expect(page.locator('.rp-card')).toContainText('unconfirmed related option');
  await page.getByRole('button',{name:/^All \d/}).click();await expect(page.locator('.rp-card')).toHaveCount(3);
  await page.screenshot({path:test.info().outputPath(`navigator-results-${width}.png`),fullPage:true});await noOverflow(page);
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
@@ -254,7 +318,7 @@ test('a rejected assessment cannot erase valid findings or leak into notes',asyn
  await expect(notice).toContainText('Valid findings were kept');await expect(notice).toContainText('QUOTE_NOT_FOUND');
  await expect(notice.getByRole('link',{name:'Review the saved findings and sources'})).toHaveAttribute('href','#nv-saved-findings');
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Save notes',exact:true}).click();
- expect(await readFile(await(await download).path(),'utf8')).not.toContain('PRIVATE_UNSUPPORTED');
+ expect(await readPdfText(await download)).not.toContain('PRIVATE_UNSUPPORTED');
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
 });
 
@@ -349,10 +413,10 @@ test('missing education metadata stays unknown even when an independent income c
  const tools=createResearchTools({repository:fixture.repository,profile:{familyIncome:0},retrieval,includeContext:true});
  const found=await tools.execute('findGuidelinePassages',{schemeId:SCHEME_ID,query:'income'});const plan=await tools.execute('finishInvestigation',{selections:[{schemeId:SCHEME_ID,evidenceIds:found.passages.map(p=>p.id)}]});plan.intent=report;
  await setup(page,{initial:{status:'completed',plan}});await page.setViewportSize({width:390,height:844});await page.goto(`/navigator/plan?run=${ID}`);
- await expect(page.locator('.rp-tab')).toContainText('More information needed');
+ await expect(page.locator('.rp-tab')).toContainText('Still to check');
  await page.locator('.rp-more > summary').click();await expect(page.locator('.rp-more')).toContainText('Education level: UG');
  await expect(page.locator('.rp-facts')).toContainText('1 passed');
- const download=page.waitForEvent('download');await page.getByRole('button',{name:'Save notes',exact:true}).click();expect(await readFile(await(await download).path(),'utf8')).toContain('Still to check: Confirm: Education level: UG');await noOverflow(page);
+ const download=page.waitForEvent('download');await page.getByRole('button',{name:'Save notes',exact:true}).click();expect(await readPdfText(await download)).toContain('Still to check: Confirm: Education level: UG');await noOverflow(page);
 });
 async function setup(page, { signedIn = true, initial = null, stages = ["ready", "awaiting_input"], delay = 0, available = true, provider = null, malformed = false } = {}) {
 	const requests = [], errors = [], plan = await citedPlan(); let run = initial ? { ...baseRun(), ...initial } : null, index = 0;
@@ -414,7 +478,7 @@ test("unresolved semantic conditions remain visible and exportable instead of be
 		await page.locator('.rp-research > summary').click();
 	await expect(page.getByRole("region", { name: "Request interpretation" })).toContainText("These conditions have not been resolved."); await expect(page.getByRole("region", { name: "Request interpretation" })).toContainText("fourth year"); await expect(page.getByRole("region", { name: "Request interpretation" })).toContainText("renewal only");
 	const downloaded = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
-	const file = await downloaded, content = await readFile(await file.path(), "utf8"); expect(content).toContain("Condition not resolved by catalogue filters: fourth year");
+	const file = await downloaded, content = await readPdfText(file); expect(content).toContain("Condition not resolved by catalogue filters: fourth year");
 	await noOverflow(page); expect(requests.filter(request => request.method === "POST")).toEqual([]); expect(errors).toEqual([]);
 });
 
@@ -424,8 +488,8 @@ test("ambiguous intent and unavailable interpretation are explicit rather than f
 		plan.intent = { status, reason: status === "unavailable" ? "INVALID_RESEARCH_INTENT" : null, constraints: [], questions: ["Which academic year?"], unresolved: [], ambiguities: status === "needs_clarification" ? ["The education-level constraints conflict."] : [] };
 		const { requests, errors } = await setup(page, { initial: { status: "completed", plan } });
 		await page.goto(`/navigator/plan?run=${ID}`);
-				await expect(page.locator("body")).toContainText(status === "needs_clarification" ? "One thing to clear up" : "couldn’t reliably understand all your conditions");
-		if (status === "unavailable") await expect(page.locator("body")).toContainText("rather than personalised recommendations");
+				await expect(page.locator("body")).toContainText(status === "needs_clarification" ? "One thing to clear up" : "Your question needs clarification.");
+		if (status === "unavailable") await expect(page.locator("body")).toContainText("These results are not personalised yet.");
 		expect(requests.filter(request => request.method === "POST")).toEqual([]); expect(errors).toEqual([]);
 		await page.unrouteAll();
 	}
@@ -441,11 +505,11 @@ for (const width of [390, 1440]) {
 		} });
 		await page.goto(`/navigator/investigation?run=${ID}`);
 		await expect(page.getByRole("button", { name: "Use collected evidence — no AI call" })).toHaveCount(0);
-		await page.locator(".nv-activity-disclosure > summary").click(); await expect(page.getByText("0 source excerpts", { exact: true })).toBeVisible(); await page.locator(".nv-activity-disclosure > summary").click();
+		await expect(page.getByText("0 source excerpts", { exact: true })).toBeVisible();
 		const recovery = page.getByRole("button", { name: "Search catalogue without AI", exact: true }); await expect(recovery).toBeEnabled();
 		await noOverflow(page); await page.screenshot({ path: test.info().outputPath(`navigator-empty-evidence-${width}.png`), fullPage: true });
 		await recovery.click(); await expect(page).toHaveURL(new RegExp(`/navigator/plan\\?run=${ID}`));
-		await expect(page.getByRole("heading", { name: "Here’s what we found." })).toBeVisible();
+		await expect(page.getByRole("heading", { name: "Your findings" })).toBeVisible();
 		await expect(page.locator(".rp-notes[role=status]")).toContainText("without AI assistance");
 		expect(getRun().usage.modelCalls).toBe(0); expect(requests.filter(request => request.path.endsWith("/notes"))).toHaveLength(0);
 		expect(requests.filter(request => request.path.endsWith("/catalogue"))).toHaveLength(1);
@@ -468,7 +532,7 @@ for (const [width, status, code] of [[390, "quota_exhausted", "PROVIDER_QUOTA"],
 		expect(requests.filter(request => request.path.endsWith("/advance"))).toHaveLength(0);
 		expect(requests.filter(request => request.method === "POST").map(request => request.path)).toEqual([`/runs/${ID}/notes`]);
 		const download = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
-		const file = await download, content = await readFile(await file.path(), "utf8"); expect(content).toContain("no further AI call"); expect(content).toContain("SYNTHETIC TEST ONLY");
+		const file = await download, content = await readPdfText(file); expect(content).toContain("no further AI call"); expect(content).toContain("SYNTHETIC TEST ONLY");
 		await noOverflow(page); expect(errors).toEqual([]);
 	});
 }
@@ -488,20 +552,20 @@ for (const width of [390, 1440]) {
 		await expect(page.getByRole("dialog")).toContainText("Source content changed"); await expect(page.getByRole("dialog")).toContainText("Attempt recorded"); await noOverflow(page);
 		await page.keyboard.press("Escape");
 		const downloaded = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
-		const file = await downloaded, text = await readFile(await file.path(), "utf8"); expect(text).toContain("Source content changed"); expect(text).toContain("2026-10-22T08:00:00.000Z");
-		await page.locator('.rp-research > summary').click(); await page.getByRole("link", { name: "Open activity history" }).click(); await page.locator(".nv-activity-disclosure > summary").click(); await expect(page.getByText("Check the official page", { exact: true })).toBeVisible();
+		const file = await downloaded, text = await readPdfText(file); expect(text).toContain("Source content changed"); expect(text).toContain("2026-10-22T08:00:00.000Z");
+		await page.locator('.rp-research > summary').click(); await page.getByRole("link", { name: "Open activity history" }).click(); await expect(page.getByText("Check the official page", { exact: true })).toBeVisible();
 		expect(requests.filter(r => r.method === "POST")).toHaveLength(0); expect(errors).toEqual([]);
 	});
 
 	test(`live UI contract: start, skip, cited plan, accessible drawer and download at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 }); const { requests, errors } = await setup(page);
 		await page.goto("/navigator"); await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
-		await page.screenshot({ path: test.info().outputPath(`navigator-home-${width}.png`), animations: 'disabled' }); await page.getByRole("button", { name: /Add a little context/ }).click();
+		await page.screenshot({ path: test.info().outputPath(`navigator-home-${width}.png`), animations: 'disabled' }); await page.getByRole("button", { name: "Family income", exact: true }).click();
 		await noOverflow(page);
-		await page.locator(".nv-brief-grid").screenshot({ path: test.info().outputPath(`navigator-form-${width}.png`) });
+		await page.locator(".nvd-expedition").screenshot({ path: test.info().outputPath(`navigator-form-${width}.png`) });
 		await start(page); await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
-		await noOverflow(page); await page.getByRole("button", { name: "Use selected details" }).click(); await expect(page.getByRole("alert")).toContainText("Provide a requested detail");
-		await page.getByRole("button", { name: "Skip for now" }).click(); await page.getByRole("link", { name: "Open research plan" }).click();
+		await noOverflow(page); await page.getByRole("button", { name: "Continue investigation" }).click(); await expect(page.getByRole("alert")).toContainText("Provide a requested detail");
+		await page.getByRole("button", { name: "Skip for now" }).click(); await page.getByRole("link", { name: "View your findings" }).click();
 		await expect(page.locator(".rp-card")).toHaveCount(1);
 		await page.locator('.rp-more > summary').click();
 		await expect(page.locator(".rp-facts")).toContainText("Rule checks");
@@ -516,7 +580,7 @@ for (const width of [390, 1440]) {
 		await page.getByRole("checkbox", { name: "Read the current official guideline" }).check(); await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("aria-valuenow", "1");
 		await page.screenshot({ path: test.info().outputPath(`navigator-plan-${width}.png`), fullPage: true });
 		const downloaded = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
-		const file = await downloaded, text = await readFile(await file.path(), "utf8"); expect(text).toContain("SYNTHETIC TEST ONLY"); expect(text).toContain("https://example.invalid/synthetic-guideline");
+		const file = await downloaded, text = await readPdfText(file); expect(text).toContain("SYNTHETIC TEST ONLY"); expect(text).toContain("https://example.invalid/synthetic-guideline");
 		expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(3); expect(requests.find(r => r.body?.clarification)?.body.clarification).toEqual({ skip: true, answers: {} });
 		await noOverflow(page); expect(errors).toEqual([]);
 	});
@@ -524,11 +588,11 @@ for (const width of [390, 1440]) {
 
 test("opted-in context and requested clarification preserve zero and false without browser persistence", async ({ page }) => {
 	const { requests } = await setup(page); await page.goto("/navigator"); await page.getByLabel("Your research question").fill(goal);
-	await page.getByRole("button", { name: /Add a little context/ }).click(); await page.getByLabel("Annual family income (₹)").fill("0"); await page.getByRole("checkbox", { name: /Use these details/ }).check();
+	await page.getByRole("button", { name: "Family income", exact: true }).click(); await page.getByLabel("Annual family income (₹)").fill("0"); await page.getByRole("checkbox", { name: /Use these details/ }).check();
 	await page.getByRole("button", { name: "Start research", exact: true }).click(); await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
 	expect(requests.find(r => r.method === "POST" && r.path === "/runs").body.profile).toEqual({ familyIncome: 0 });
 	await page.getByRole("combobox", { name: "Domicile state", exact: true }).selectOption("Goa"); await page.getByLabel("Annual family income (₹)").fill("0"); await page.getByLabel("Disability status").selectOption("false");
-	await page.getByRole("button", { name: "Use selected details" }).click(); await expect(page.getByRole("link", { name: "Open research plan" })).toBeVisible();
+	await page.getByRole("button", { name: "Continue investigation" }).click(); await expect(page.getByRole("link", { name: "View your findings" })).toBeVisible();
 	expect(requests.find(r => r.body?.clarification)?.body.clarification.answers).toEqual({ state: "Goa", familyIncome: 0, hasDisability: false });
 	expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual(["token", "user"]); expect(await page.evaluate(() => Object.keys(sessionStorage))).toEqual([]);
 });
@@ -537,7 +601,7 @@ test("reload recovers a run without inference; continue and quota cooldown are e
 	const { requests } = await setup(page, { initial: { status: "interrupted" }, stages: ["quota_exhausted"] });
 	await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled();
 	await page.reload(); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled(); expect(requests.filter(r => r.method === "POST")).toEqual([]);
-	await page.getByRole("button", { name: "Continue research" }).click(); await expect(page.getByRole("heading", { name: "A pause, with your place saved." })).toBeVisible();
+	await page.getByRole("button", { name: "Continue research" }).click(); await expect(page.getByRole("heading", { name: "Research paused." })).toBeVisible();
 	await expect(page.getByRole("button", { name: "Continue research" })).toBeDisabled(); await expect(page.locator(".nv-status-note[role='status']")).toContainText("No automatic retries");
 	expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(1);
 });
@@ -561,7 +625,7 @@ test("an elapsed quota wait permits an explicit continue; cancelled runs hide th
 	const { requests } = await setup(page, { initial: { status: "quota_exhausted", error } });
 	await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.locator(".nv-status-note[role='status']")).toContainText("retry time has passed");
 	await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled(); expect(requests.filter(r => r.method === "POST")).toEqual([]);
-	await page.getByRole("button", { name: "Cancel research", exact: true }).click(); await expect(page.getByRole("heading", { name: "This trail can wait." })).toBeVisible();
+	await page.getByRole("button", { name: "Cancel research", exact: true }).click(); await expect(page.getByRole("heading", { name: "Research cancelled" })).toBeVisible();
 	await expect(page.locator(".nv-status-note")).toHaveCount(0); await expect(page.getByRole("button", { name: "Continue research" })).toHaveCount(0);
 });
 
@@ -570,7 +634,7 @@ test("pause waits for the current checkpoint; cancellation wins over a late resp
 	await page.getByRole("button", { name: "Pause after this step" }).click(); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled();
 	expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(1);
 	await page.getByRole("button", { name: "Continue research" }).click(); await page.getByRole("button", { name: "Cancel research", exact: true }).click();
-	await expect(page.getByRole("heading", { name: "This trail can wait." })).toBeVisible(); await expect(page.getByRole("link", { name: "Open research plan" })).toHaveCount(0);
+	await expect(page.getByRole("heading", { name: "Research cancelled" })).toBeVisible(); await expect(page.getByRole("link", { name: "View your findings" })).toHaveCount(0);
 });
 
 test("guests never start research; unavailable and malformed responses never fabricate a plan", async ({ page }) => {
@@ -581,7 +645,7 @@ test("guests never start research; unavailable and malformed responses never fab
 
 test("unsupported server plan fails closed with saved progress retained", async ({ page }) => {
 	await setup(page, { malformed: true, stages: ["completed"] }); await start(page);
-	await expect(page.getByRole("alert")).toContainText("could not be opened safely"); await expect(page.getByRole("link", { name: "Open research plan" })).toHaveCount(0);
+	await expect(page.getByRole("alert")).toContainText("could not be opened safely"); await expect(page.getByRole("link", { name: "View your findings" })).toHaveCount(0);
 });
 
 test("saved investigations can be opened and deleted without model calls", async ({ page }) => {
@@ -592,15 +656,15 @@ test("saved investigations can be opened and deleted without model calls", async
 });
 
 test("switching auth identity clears a visible private investigation", async ({ page }) => {
-	await setup(page, { initial: { status: "interrupted" } }); await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.locator(".nv-question-strip")).toContainText(goal);
+	await setup(page, { initial: { status: "interrupted" } }); await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.locator(".nvi-mission:has(.nvi-mission-meta)")).toContainText(goal);
 	await page.evaluate(() => { localStorage.removeItem("token"); localStorage.removeItem("user"); window.dispatchEvent(new Event("auth-changed")); });
-	await expect(page.locator(".nv-question-strip")).toHaveCount(0); await expect(page.getByRole("link", { name: "Sign in to research", exact: true })).toBeVisible();
+	await expect(page.locator(".nvi-mission:has(.nvi-mission-meta)")).toHaveCount(0); await expect(page.getByRole("link", { name: "Sign in to research", exact: true })).toBeVisible();
 });
 
 test("an unavailable run link never displays a previous investigation's notes", async ({ page }) => {
-	await setup(page, { initial: { status: "interrupted" } }); await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.locator(".nv-question-strip")).toContainText(goal);
+	await setup(page, { initial: { status: "interrupted" } }); await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.locator(".nvi-mission:has(.nvi-mission-meta)")).toContainText(goal);
 	await page.evaluate(() => { history.pushState({}, "", "/navigator/investigation?run=4cbad649-a47f-455f-bfb0-994c88c86c35"); window.dispatchEvent(new PopStateEvent("popstate")); });
-	await expect(page.getByRole("alert")).toContainText("unavailable"); await expect(page.locator(".nv-question-strip")).toHaveCount(0);
+	await expect(page.getByRole("alert")).toContainText("unavailable"); await expect(page.locator(".nvi-mission:has(.nvi-mission-meta)")).toHaveCount(0);
 });
 
 test("unavailable research can be checked again without authorizing inference", async ({ page }) => {
@@ -656,7 +720,7 @@ test('investigation scene follows saved activity and reduced motion without star
  await expect(rail.locator('.is-done')).toContainText('Search catalogue');
  await expect(rail.locator('.is-done')).toHaveCount(1);
  await expect(page.locator('.nv-now')).toContainText('Reading scholarship guidelines');
- await expect(page.getByRole('heading',{name:'Finding your next step.'})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Reading the guidelines'})).toBeVisible();
  expect(await page.locator('.nv-bob').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
  await noOverflow(page);expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
  await page.screenshot({path:'test-results/navigator-motion-mobile.png',fullPage:true});
@@ -679,19 +743,20 @@ test('cooldown scene does not imply active work or automatic retries', async ({ 
 test('failed interpretation offers an explicit catalogue choice without implying that conditions were applied', async ({page}) => {
  const {requests}=await setup(page,{initial:{status:'partial',workflow:'catalogue_v1',limits:{maxModelCalls:1,maxToolCalls:8},usage:{...baseRun().usage,modelCalls:1,tokenUsageIncomplete:true},error:{code:'MODEL_PROTOCOL',message:'We could not reliably understand your request. No catalogue search ran and your conditions have not been applied.'},events:[{sequence:1,type:'model_started'},{sequence:2,type:'model_failed',code:'MODEL_PROTOCOL'}]}});
  await page.goto(`/navigator/investigation?run=${ID}`);
+ await page.getByText('Why did this pause?',{exact:true}).click();
  await expect(page.getByText('We could not reliably understand your request.',{exact:false})).toBeVisible();
  await expect(page.getByRole('button',{name:'Search catalogue without AI',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'Continue research',exact:true})).toHaveCount(0);
- await expect(page.getByRole('link',{name:'Open research plan',exact:true})).toHaveCount(0);
- await expect(page.getByRole('heading',{name:'Your question hasn’t been researched yet.',exact:true})).toBeVisible();
- await expect(page.getByText('CATALOGUE ONLY',{exact:true})).toBeVisible();
+ await expect(page.getByRole('link',{name:'View your findings',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Let’s give that another try.',exact:true})).toBeVisible();
+ await expect(page.getByText('Sources not searched',{exact:true})).toBeVisible();
  await page.getByRole('button',{name:'Review and retry',exact:true}).click();
  await expect(page.getByLabel('Your research question')).toHaveValue(baseRun().goal);
  expect(requests.filter(request=>request.method==='POST').map(request=>request.path)).toEqual([`/runs/${ID}/cancel`]);
 });
 
 
-test('question-aware source retrieval reaches a useful renewal finding and the original compass stays interactive', async ({page}) => {
+test('question-aware source retrieval reaches a useful renewal finding and the question stays editable', async ({page}) => {
  const plan = await renewalPlanFixture();
  const {requests,errors} = await setup(page,{initial:{status:'completed',plan}});
  await page.goto(`/navigator/plan?run=${ID}`);
@@ -702,7 +767,8 @@ test('question-aware source retrieval reaches a useful renewal finding and the o
  await expect(page.getByRole('dialog').locator('blockquote')).toContainText('may renew for fourth-year study');
  await page.keyboard.press('Escape');
  await page.getByRole('link',{name:'Edit question',exact:true}).click();
- await expect(page.getByRole('button',{name:'Turn the research compass',exact:true})).toBeVisible();
+ await expect(page.getByLabel('Your research question')).toBeFocused();
+ await expect(page.getByLabel('Your research question')).toHaveValue(baseRun().goal);
  await expect(page.locator('.nv-compass-scene .nv-scene-reader')).toHaveCount(0);
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);await noOverflow(page);
 });
@@ -714,12 +780,419 @@ test('a failed retry cleanup keeps the question visible and never starts replace
  await page.goto(`/navigator/investigation?run=${ID}`);
  await page.getByRole('button',{name:'Review and retry',exact:true}).click();
  await expect(page.getByRole('button',{name:'Review and retry',exact:true})).toBeEnabled();
- await expect(page.getByRole('heading',{name:'Your question hasn’t been researched yet.',exact:true})).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Let’s give that another try.',exact:true})).toBeVisible();
  await expect(page).toHaveURL(new RegExp(`/navigator/investigation\\?run=${ID}$`));
  expect(cancellations).toBe(1); expect(requests.filter(r=>r.method==='POST')).toEqual([]);
+});
+
+for (const [label, goal] of [
+ ['Pragati', 'I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving it? What academic conditions apply, and what documents do I need for renewal?'],
+ ['Unrelated arts award', 'For the Riverbank Arts Bursary: which expenses are covered; who can apply; and is equipment excluded?'],
+]) for (const width of [390, 1440]) test(`${label} interpretation recovery keeps the saved question and clear actions at ${width}px`, async ({page}) => {
+ const message = "The AI changed part of your wording, so its interpretation couldn't be safely applied. No catalogue search ran and your conditions have not been applied.";
+ const {requests,errors}=await setup(page,{initial:{goal,status:'partial',workflow:'adaptive_v2',usage:{...baseRun().usage,modelCalls:1},error:{code:'INVALID_RESEARCH_INTENT',message},events:[{sequence:1,type:'model_started'},{sequence:2,type:'model_failed',code:'INVALID_RESEARCH_INTENT'}]}});
+ await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto(`/navigator/investigation?run=${ID}`);
+ const recovery=page.getByRole('region',{name:'Let’s give that another try.'});
+ await expect(page.locator('.nvi-mission')).toContainText(goal);
+ await expect(recovery).toContainText('You can retry with the same question');
+ await expect(recovery.getByRole('button',{name:'Review and retry',exact:true})).toBeVisible();
+ await expect(recovery.getByRole('button',{name:'Search catalogue without AI',exact:true})).toBeVisible();
+ await expect(recovery).toContainText('conditions in your question won’t be checked');
+ await expect(page.locator('.nv-rail-wrap')).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Continue research',exact:true})).toHaveCount(0);
+ await expect(recovery.getByText(message,{exact:true})).not.toBeVisible();
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);
+ const panel=await page.locator('.nv-work-panel').boundingBox(), history=await page.getByLabel('Research activity',{exact:true}).boundingBox();
+ expect(history.y >= panel.y + panel.height - 1 || history.x >= panel.x + panel.width - 1).toBe(true);
+ await noOverflow(page); expect(errors).toEqual([]);
+ await page.screenshot({path:test.info().outputPath(`question-recovery-${width}.png`),fullPage:true});
+ await page.locator('.nv-work-panel').screenshot({path:test.info().outputPath(`recovery-panel-${width}.png`)});
+ await recovery.getByRole('button',{name:'Review and retry',exact:true}).click();
+ await expect(page.getByLabel('Your research question')).toHaveValue(goal);
+ await expect(page.getByLabel('Your research question')).toBeFocused();
+ await expect(page.getByLabel('Your research question')).toBeInViewport();
+ expect(requests.filter(r=>r.method==='POST').map(r=>r.path)).toEqual([`/runs/${ID}/cancel`]);
+});
+
+test('a cancelled interpretation failure shows cancellation instead of retry controls', async ({page}) => {
+ const {requests}=await setup(page,{initial:{status:'cancelled',workflow:'adaptive_v2',usage:{...baseRun().usage,modelCalls:1},error:{code:'INVALID_RESEARCH_INTENT',message:'An earlier interpretation failed.'}}});
+ await page.goto(`/navigator/investigation?run=${ID}`);
+ await expect(page.getByRole('heading',{name:'Research cancelled',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Review and retry',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Search catalogue without AI',exact:true})).toHaveCount(0);
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);
+});
+
+for (const width of [390, 1440]) test(`Navigator experience walkthrough covers input, progress, clarification, findings and citations at ${width}px`, async ({page}) => {
+ const {requests,errors}=await setup(page,{delay:1800});
+ const question='Which costs could a research-placement award cover, and what should I check before applying?';
+ await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto('/navigator');
+ await expect(page.getByRole('heading',{level:1})).toHaveCSS('outline-style','none');
+ await page.getByLabel('Your research question').focus();
+ const editor=page.getByLabel('Your research question');
+ await expect(editor).toBeFocused(); await expect(editor).toBeInViewport(); await editor.fill(question);
+ await noOverflow(page); await page.locator('.nvd-composer').screenshot({path:test.info().outputPath(`input-${width}.png`)});
+ await page.getByRole('button',{name:'Start research',exact:true}).click();
+ await expect(page.locator('.nv-state')).toContainText('Research in progress');
+ await expect(page.locator('.nvi-mission')).toContainText(question);
+ await page.locator('.nv-work-panel').screenshot({path:test.info().outputPath(`progress-${width}.png`)});
+ const skip=page.getByRole('button',{name:'Skip for now',exact:true}); await expect(skip).toBeVisible();
+ await expect(page.locator('.nv-clarification')).toContainText('Skip any you prefer to leave unknown');
+ await noOverflow(page); await page.locator('.nv-clarification').screenshot({path:test.info().outputPath(`clarification-${width}.png`)});
+ await skip.click(); await page.getByRole('link',{name:'View your findings',exact:true}).click();
+ const filters=page.getByRole('navigation',{name:'Filter scholarship findings'}); await filters.scrollIntoViewIfNeeded();
+ if(width===390) for(const button of await filters.getByRole('button').all()) await expect(button).toBeInViewport();
+ await page.locator('.rp-more > summary').click();
+ const source=page.getByRole('button',{name:/^Source 1/}); await source.click();
+ const drawer=page.getByRole('dialog'); await expect(drawer).toContainText('Current-year applicability is unconfirmed.');
+ await expect(drawer.getByRole('button',{name:'Close source note'})).toBeFocused();
+ const box=await drawer.boundingBox(); expect(box.width).toBeLessThanOrEqual(width);
+ await drawer.screenshot({path:test.info().outputPath(`source-${width}.png`)});
+ await page.keyboard.press('Escape'); await expect(source).toBeFocused();
+ await noOverflow(page); await page.locator('.rp-list').screenshot({path:test.info().outputPath(`findings-${width}.png`)});
+ expect(requests.filter(r=>r.method==='POST').map(r=>r.path)).toEqual(['/runs',`/runs/${ID}/advance`,`/runs/${ID}/advance`,`/runs/${ID}/advance`]);
+ expect(errors).toEqual([]); expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['token','user']);
+});
+
+for (const width of [390, 1440]) test(`empty and loading findings provide an honest direct next step at ${width}px`, async ({page}) => {
+ const {requests,errors}=await setup(page);
+ await page.setViewportSize({width,height:950}); await page.goto('/navigator/plan');
+ await expect(page.getByRole('heading',{level:1})).toHaveText('Your findings');
+ await expect(page.getByRole('link',{name:'Ask a question',exact:true})).toHaveAttribute('href','/navigator');
+ await noOverflow(page); await page.locator('.nv-empty').screenshot({path:test.info().outputPath(`empty-${width}.png`)});
+ let release; const saved=new Promise(resolve=>{release=resolve;});
+ await page.route(`**/api/navigator/runs/${ID}`,async route=>{await saved; await route.fulfill({json:{run:baseRun()}});});
+ try {
+  await page.goto(`/navigator/plan?run=${ID}`);
+  const state=page.getByRole('region',{name:'Findings availability'});
+  await expect(state).toHaveAttribute('aria-busy','true'); await expect(state).toContainText('Opening your findings…');
+  await expect(page.getByRole('link',{name:'Open saved research',exact:true})).toHaveCount(0);
+  await state.screenshot({path:test.info().outputPath(`loading-${width}.png`)});
+ } finally {release();}
+ await expect(page.getByRole('link',{name:'Open saved research',exact:true})).toHaveAttribute('href',`/navigator/investigation?run=${ID}`);
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]); await noOverflow(page);
+});
+
+for (const width of [390, 1440]) test(`citation drawer retains the full recorded page range at ${width}px`, async ({page}) => {
+ const recorded=JSON.parse(await readFile(new URL('../../../backend/evaluations/results/2026-11-01-gemini-postfix-revalidated.json',import.meta.url),'utf8'));
+ const entry=recorded.run.plan.entries.find(e=>e.citations.some(c=>c.evidence.locator==='Pages 2–3'));
+ const index=entry.citations.findIndex(c=>c.evidence.locator==='Pages 2–3'), citation=entry.citations[index];
+ const {requests,errors}=await setup(page,{initial:{...recorded.run,runId:ID}});
+ await page.setViewportSize({width,height:950}); await page.goto(`/navigator/plan?run=${ID}`);
+ const card=page.locator('.rp-card').filter({hasText:entry.title}); await card.locator('.rp-more > summary').click();
+ const button=card.getByRole('button',{name:new RegExp(`^Source ${index+1} `)});
+ await expect(button).toContainText('Pages 2–3'); await button.click();
+ const drawer=page.getByRole('dialog'); await expect(drawer.locator('.nv-source-meta')).toContainText('Pages 2–3');
+ expect(await drawer.locator('blockquote').textContent()).toBe(`“${citation.evidence.quote}”`);
+ await drawer.screenshot({path:test.info().outputPath(`page-range-${width}.png`)});
+ await page.keyboard.press('Escape'); await expect(button).toBeFocused();
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]); await noOverflow(page);
+});
+
+for (const width of [390, 1440]) test(`add a detail opens optional context with no inferred profile values at ${width}px`, async ({page}) => {
+ const plan=await replayPlan(),{requests,errors}=await setup(page,{initial:{status:'completed',plan}});
+ await page.setViewportSize({width,height:950}); await page.goto(`/navigator/plan?run=${ID}`);
+ const add=page.getByRole('link',{name:'Add a detail',exact:true}); await expect(add).toBeVisible(); await add.click();
+ await expect(page.getByRole('button',{name:'Home state',exact:true})).toHaveAttribute('aria-expanded','true');
+ const level=page.getByRole('combobox',{name:'Domicile state',exact:true}); await expect(level).toBeFocused(); await expect(level).toBeInViewport();
+ await expect(level).toHaveValue(''); await expect(page.getByLabel('Your research question')).toHaveValue(baseRun().goal);
+ await expect(page.getByRole('checkbox',{name:'Use these details',exact:true})).toHaveCount(0);
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]); await noOverflow(page);
+});
+
+for (const width of [390, 1440]) test(`a saved intent correction shows progress without a broken recovery screen at ${width}px`, async ({page}) => {
+ const question='Could a postgraduate research award cover travel; which costs are excluded, and what proof is needed?';
+ const {requests,errors}=await setup(page,{initial:{goal:question,status:'running',workflow:'adaptive_v2',
+  limits:{maxModelCalls:3,maxToolCalls:8},usage:{...baseRun().usage,modelCalls:2},
+  events:[{sequence:1,type:'model_started'},{sequence:2,type:'model_failed',code:'INVALID_RESEARCH_INTENT',correctionScheduled:true},
+   {sequence:3,type:'model_started',action:'correct_intent'}]}});
+ await page.setViewportSize({width,height:950}); await page.goto(`/navigator/investigation?run=${ID}`);
+ await expect(page.locator('.nv-state')).toContainText('Research in progress');
+ await expect(page.locator('.nvi-mission')).toContainText(question);
+ await expect(page.getByText('Correcting the interpretation of your question',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Review and retry',exact:true})).toHaveCount(0);
+ await expect(page.getByRole('region', { name: 'Research activity', exact: true })).toBeVisible();
+ await expect(page.getByText('Correct the question interpretation',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Cancel research',exact:true})).toBeVisible();
+ await noOverflow(page); expect(errors).toEqual([]);
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);
 });
 
 async function openFindingNotes(page) {
  const notes = page.locator(".rp-panel");
  if (await notes.getAttribute("open") === null) await notes.locator(":scope > summary").click();
 }
+
+
+async function readPdfText(download) {
+ const data = new Uint8Array(await readFile(await download.path()));
+ expect(Buffer.from(data).subarray(0, 5).toString()).toBe('%PDF-');
+ expect(download.suggestedFilename()).toBe('udaan-research-notes.pdf');
+ const task = getDocument({ data, useSystemFonts: true });
+ const document = await task.promise;
+ try {
+  const pages = [];
+  for (let n = 1; n <= document.numPages; n++) {
+   const page = await document.getPage(n);
+   pages.push((await page.getTextContent()).items.map(item => item.str ?? '').join(' '));
+  }
+  return pages.join(' ').replace(/\s+/g, ' ');
+ } finally { await task.destroy(); }
+}
+
+for (const width of [390, 1440]) test(`PDF notebook keeps sources, page ranges and selected reminders at ${width}px`, async ({page}) => {
+ const plan = await answerPlanFixture();
+ plan.entries[0].citations[0].evidence.locator = 'Pages 2–3';
+ const {requests, errors} = await setup(page, {initial: {status:'completed', plan}});
+ await page.setViewportSize({width, height:1000});
+ await page.goto(`/navigator/plan?run=${ID}`);
+ await expect(page.getByRole('heading', {name:'Application checklist',exact:true})).toBeVisible();
+ await page.getByRole('heading', {name:'Application checklist',exact:true}).scrollIntoViewIfNeeded();
+ await expect(page.getByRole('heading', {name:'Application checklist',exact:true})).toBeInViewport();
+ await page.getByRole('checkbox', {name:'Read the current official guideline',exact:true}).check();
+ const saved = page.waitForEvent('download');
+ await page.getByRole('button', {name:'Save notes',exact:true}).click();
+ const download = await saved;
+ await download.saveAs(test.info().outputPath('research-notebook.pdf'));
+ const text = await readPdfText(download);
+ expect(text).toContain('A little research. A clearer next step.');
+ expect(text).toContain('[x] Read the current official guideline');
+ expect(text).toContain('Pages 2-3');
+ expect(text).toContain('fourth-year renewal');
+ expect(text).toContain('https://example.invalid/synthetic-guideline');
+ await expect(page.getByRole('status').filter({hasText:'Your PDF is ready'})).toBeVisible();
+ await page.locator('.rp-head').scrollIntoViewIfNeeded();
+ await page.screenshot({path:test.info().outputPath(`notebook-${width}.png`),fullPage:true});
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);await noOverflow(page);
+});
+
+test('PDF font failure leaves research readable and allows a successful retry', async ({page}) => {
+ const plan = await citedPlan(); await setup(page, {initial:{status:'completed',plan}});
+ await page.route('**/fonts/*.ttf', route => route.abort());
+ await page.goto(`/navigator/plan?run=${ID}`);
+ await page.getByRole('button', {name:'Save notes',exact:true}).click();
+ await expect(page.getByRole('status').filter({hasText:'Your PDF could not be created'})).toBeVisible();
+ await expect(page.getByRole('button', {name:'Save notes',exact:true})).toBeEnabled();
+ await expect(page.locator('.rp-card')).toBeVisible();
+ await page.unroute('**/fonts/*.ttf');
+ const saved = page.waitForEvent('download');
+ await page.getByRole('button', {name:'Save notes',exact:true}).click();
+ expect(await readPdfText(await saved)).toContain('Research context');
+});
+
+test('a long Hindi and English question exports across pages with rupees and live source links', async ({page}) => {
+ const plan = await citedPlan();
+ const goal = 'क्या मुझे छात्रवृत्ति मिल सकती है? Annual family income: ₹2,50,000. '.repeat(12).slice(0,1000);
+ const {requests, errors} = await setup(page, {initial:{status:'completed',goal,plan}});
+ await page.goto(`/navigator/plan?run=${ID}`);
+ const saved = page.waitForEvent('download');
+ await page.getByRole('button', {name:'Save notes',exact:true}).click();
+ const download = await saved;
+ await download.saveAs(test.info().outputPath('research-notebook-hindi.pdf'));
+ expect(await readPdfText(download)).toContain('₹2,50,000');
+ const task = getDocument({data:new Uint8Array(await readFile(await download.path()))});
+ try {
+  const pdf = await task.promise, links = [];
+  expect(pdf.numPages).toBeGreaterThanOrEqual(3);
+  for(let n=1;n<=pdf.numPages;n++) links.push(...(await(await pdf.getPage(n)).getAnnotations()).filter(a=>a.subtype==='Link').map(a=>a.url));
+  expect(links).toContain('https://example.invalid/synthetic-guideline');
+ } finally {await task.destroy();}
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
+});
+
+
+for (const width of [390, 768, 1440]) test(`compact Navigator workbench preserves the complete research flow at ${width}px`, async ({ page }) => {
+  const { requests, errors } = await setup(page, { delay: 400 });
+  await page.setViewportSize({ width, height: 1000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/navigator');
+  await page.getByRole('button', { name: PROMPTS[0].label, exact: true }).click();
+  await expect(page.locator('#nv-goal')).toBeFocused();
+  await expect(page.locator('#nv-goal')).toHaveValue(PROMPTS[0].goal);
+  await page.getByRole('button', { name: 'Family income', exact: true }).click();
+  await page.getByLabel('Annual family income (₹)', { exact: true }).fill('0');
+  await expect(page.getByRole('checkbox', { name: 'Use these details', exact: true })).toBeChecked();
+  await noOverflow(page);
+  await page.screenshot({ fullPage: true, path: test.info().outputPath(`workbench-question-${width}.png`) });
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: test.info().outputPath(`workbench-question-viewport-${width}.png`) });
+  await page.getByRole('button', { name: 'Start research', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Domicile state')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(dialog.getByRole('button', { name: 'Skip for now' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(dialog.getByLabel('Domicile state')).toBeFocused();
+  await dialog.getByRole('button', { name: 'Continue investigation', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Provide a requested detail');
+  await noOverflow(page);
+  await page.screenshot({ path: test.info().outputPath(`workbench-clarification-${width}.png`) });
+  if (width === 390) await dialog.getByRole('button', { name: 'Skip for now' }).click();
+  else {
+    await dialog.getByLabel('Disability').selectOption('false');
+    await dialog.getByRole('button', { name: 'Continue investigation', exact: true }).click();
+  }
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'View your findings', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Research activity', exact: true })).toBeVisible();
+  await expect(page.locator('.nvi-snapshot > div').filter({ hasText: 'Source excerpts' }).locator('dd')).toHaveText('1');
+  await expect(page.locator('.nvi-feed')).toBeVisible();
+  await page.screenshot({ fullPage: true, path: test.info().outputPath(`workbench-research-${width}.png`) });
+  await page.getByRole('link', { name: 'View your findings', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/navigator/plan\\?run=${ID}`));
+  await expect(page.locator('.rp-card')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Compare ' + (await page.locator('.rp-card h2').textContent()), exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Comparison tray' }).getByRole('button', { name: 'Compare 1 option', exact: true })).toBeDisabled();
+  await noOverflow(page);
+  const startRequest = requests.find(request => request.path === '/runs' && request.method === 'POST');
+  expect(startRequest.body.profile).toEqual({ familyIncome: 0 });
+  const clarification = requests.find(request => request.body?.clarification)?.body.clarification;
+  expect(clarification).toEqual(width === 390 ? { skip: true, answers: {} } : { skip: false, answers: { hasDisability: false } });
+  expect(await page.evaluate(() => Object.keys(localStorage).sort())).toEqual(['token', 'user']);
+  expect(errors).toEqual([]);
+});
+
+for (const width of [390, 1440]) test(`findings dashboard search, comparison and clause highlighting keep saved evidence at ${width}px`, async ({ page }) => {
+  const plan = await answerPlanFixture();
+  const second = structuredClone(plan.entries[0]);
+  second.schemeId = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+  second.title = 'Second scholarship with open conditions';
+  second.citations.forEach(citation => { citation.schemeId = second.schemeId; });
+  second.answer.concern = false;
+  second.answer.conditions = second.answer.conditions.map(condition => ({ ...condition, status: 'unknown' }));
+  second.qualification = { ...second.qualification, status: 'needs_verification' };
+  plan.entries.push(second);
+  const { requests, errors } = await setup(page, { initial: { status: 'completed', plan } });
+  await page.setViewportSize({ width, height: 1000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`/navigator/plan?run=${ID}`);
+  await expect(page.locator('.rp-card')).toHaveCount(2);
+  await expect(page.getByLabel('Research summary')).toContainText('Conditions to check');
+  await page.getByRole('searchbox', { name: 'Search scholarship findings' }).fill('Second');
+  await expect(page.locator('.rp-card')).toHaveCount(1);
+  await expect(page.locator('.rp-card')).toContainText(second.title);
+  await page.getByRole('searchbox').fill('not-a-scheme');
+  await expect(page.locator('.rp-card')).toHaveCount(0);
+  await expect(page.locator('.rp-empty-filter')).toBeVisible();
+  await page.getByRole('searchbox').fill('');
+  await page.getByRole('navigation', { name: 'Filter scholarship findings' }).getByRole('button', { name: /^Excluded/ }).click();
+  await expect(page.locator('.rp-card')).toHaveCount(1);
+  await expect(page.locator('.rp-tab')).toContainText('Eligibility concern');
+  await page.getByRole('navigation', { name: 'Filter scholarship findings' }).getByRole('button', { name: /^All/ }).click();
+  for (const entry of plan.entries) await page.getByRole('button', { name: `Compare ${entry.title}`, exact: true }).click();
+  const tray = page.getByRole('region', { name: 'Comparison tray' });
+  await expect(tray).toBeInViewport();
+  await tray.getByRole('button', { name: 'Compare 2 options', exact: true }).click();
+  const comparison = page.getByRole('region', { name: 'Compare selected scholarships', exact: true });
+  await expect(comparison).toBeFocused();
+  await comparison.getByRole('button', { name: 'Close comparison' }).click();
+  await expect(tray.getByRole('button', { name: 'Compare 2 options', exact: true })).toBeFocused();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ fullPage: true, path: test.info().outputPath(`workbench-findings-${width}.png`) });
+  const read = page.locator('.rp-card').first().locator('.rp-findings').getByRole('button', { name: /^Read source/ }).first();
+  await read.click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer.locator('mark')).toContainText('Applicants who have completed Class 12');
+  await expect(drawer.locator('blockquote')).toContainText(plan.entries[0].citations[0].evidence.quote);
+  await drawer.screenshot({ path: test.info().outputPath(`workbench-source-${width}.png`) });
+  await page.keyboard.press('Escape');
+  await expect(read).toBeFocused();
+  await noOverflow(page);
+  expect(requests.filter(request => request.method === 'POST')).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+
+test('a connection that returns after page load recovers without a reload, lost draft or inference', async ({ page }) => {
+  const { requests, errors } = await setup(page);
+  let online = false, statusReads = 0;
+  await page.clock.install();
+  await page.route('**/api/navigator/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/status')) statusReads++;
+    if (!online) return route.abort('connectionrefused');
+    return route.fallback();
+  });
+  await page.goto('/navigator');
+  await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');
+  await page.getByLabel('Your research question').fill('Keep this exact question when the API starts');
+  online = true;
+  await page.clock.runFor(1700);
+  await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.getByLabel('Your research question')).toHaveValue('Keep this exact question when the API starts');
+  expect(statusReads).toBe(2);
+  expect(requests.filter(request => request.method === 'POST')).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('network recovery stops after four probes and an online event can resume read-only recovery', async ({ page }) => {
+  const { requests, errors } = await setup(page);
+  let online = false, statusReads = 0;
+  await page.clock.install();
+  await page.route('**/api/navigator/**', async route => {
+    if (new URL(route.request().url()).pathname.endsWith('/status')) statusReads++;
+    if (!online) return route.abort('connectionrefused');
+    return route.fallback();
+  });
+  await page.goto('/navigator');
+  await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');
+  await page.getByLabel('Your research question').fill('Keep the draft during an outage');
+  for (const [index, duration] of [1700, 3200, 6200, 10200].entries()) {
+    await page.clock.runFor(duration);
+    await expect.poll(() => statusReads).toBe(index + 2);
+  }
+  await page.clock.runFor(60000);
+  expect(statusReads).toBe(5);
+  await expect(page.getByRole('button', { name: 'Reconnect', exact: true })).toBeEnabled();
+  online = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await page.clock.runFor(1700);
+  await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
+  await expect(page.getByLabel('Your research question')).toHaveValue('Keep the draft during an outage');
+  expect(statusReads).toBe(6);
+  expect(requests.filter(request => request.method === 'POST')).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+
+test('connection recovery reopens the requested saved findings without starting another investigation', async ({ page }) => {
+  const plan = await answerPlanFixture();
+  const { requests, errors } = await setup(page, { initial: { status: 'completed', plan } });
+  let online = false;
+  await page.clock.install();
+  await page.route('**/api/navigator/**', async route => {
+    if (!online) return route.abort('connectionrefused');
+    return route.fallback();
+  });
+  await page.goto(`/navigator/plan?run=${ID}`);
+  await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');
+  await expect(page.locator('.rp-card')).toHaveCount(0);
+  online = true;
+  await page.clock.runFor(1700);
+  await expect(page.locator('.rp-card')).toHaveCount(1);
+  await expect(page.locator('.rp-card')).toContainText(plan.entries[0].title);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/navigator/plan\\?run=${ID}`));
+  expect(requests.filter(request => request.method === 'POST')).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+
+test('collapsed optional details stay controllable and can be excluded from research', async ({page}) => {
+ const {requests,errors}=await setup(page,{stages:['completed']});
+ await page.setViewportSize({width:390,height:950}); await page.goto('/navigator');
+ await page.getByLabel('Your research question').fill('Find scholarship conditions for tuition support.');
+ await page.getByRole('button',{name:'Family income',exact:true}).click();
+ await page.getByLabel('Annual family income (₹)',{exact:true}).fill('0');
+ await page.getByRole('button',{name:/^Family income/}).click();
+ await expect(page.getByLabel('Annual family income (₹)',{exact:true})).toHaveCount(0);
+ const consent=page.getByRole('checkbox',{name:'Use these details',exact:true}); await expect(consent).toBeChecked(); await consent.uncheck();
+ expect(requests.filter(r=>r.method==='POST')).toEqual([]);
+ await page.getByRole('button',{name:'Start research',exact:true}).click();
+ await expect(page).toHaveURL(new RegExp('/navigator/investigation'));
+ expect(requests.find(r=>r.path==='/runs'&&r.method==='POST').body.profile).toEqual({});
+ await noOverflow(page); expect(errors).toEqual([]);
+});

@@ -3,6 +3,8 @@ import { navigatorService as api } from "../services/navigatorService";
 import { validRunId } from "./contracts";
 import { navigatorErrorMessage as message } from './navigatorErrors.js';
 
+const connectionLost = error => !error.response && ['ERR_NETWORK', 'ECONNABORTED'].includes(error.code);
+const reconnectDelays = [1500, 3000, 6000, 10000];
 
 /** One client advancement at a time; mounting/reloading never authorizes new inference. */
 export default function useNavigator({ signedIn, runId }) {
@@ -17,10 +19,51 @@ export default function useNavigator({ signedIn, runId }) {
 	}, []);
 	useEffect(() => {
 		const controller = new AbortController(); life.current = controller;
-		api.status(controller.signal, { initial: true }).then(s => { if (!controller.signal.aborted) { setProvider(['groq', 'gemini'].includes(s.provider) ? s.provider : null); setAvailable(s.available); setConnectionState(s.state || (s.available ? 'ready' : 'unavailable')); } }).catch(e => { if (!controller.signal.aborted) { setAvailable(false); setConnectionState('unavailable'); setError(message(e)); } });
+		api.status(controller.signal, { initial: true }).then(s => { if (!controller.signal.aborted) { setProvider(['groq', 'gemini'].includes(s.provider) ? s.provider : null); setAvailable(s.available); setConnectionState(s.state || (s.available ? 'ready' : 'unavailable')); } }).catch(e => { if (!controller.signal.aborted) { setAvailable(false); setConnectionState(connectionLost(e) ? 'offline' : 'unavailable'); setError(message(e)); } });
 		if (signedIn) api.list(controller.signal, { initial: true }).then(items => { if (!controller.signal.aborted) setHistory(items); }).catch(e => { if (!controller.signal.aborted) setError(message(e)); });
 		return () => { controller.abort(); operation.current?.abort(); paused.current = true; };
 	}, [signedIn]);
+	// A local API can start after the page. Recover with four bounded GET probes;
+	// never replay a start, advance, cancellation or other write automatically.
+	useEffect(() => {
+		if (connectionState !== 'offline') return;
+		const controller = new AbortController();
+		let timer, attempt = 0;
+		const probe = async () => {
+			try {
+				const status = await api.status(controller.signal);
+				if (controller.signal.aborted) return;
+				setAvailable(status.available);
+				setProvider(['groq', 'gemini'].includes(status.provider) ? status.provider : null);
+				setError('');
+				if (status.available && signedIn) {
+					try {
+						const items = await api.list(controller.signal);
+						if (!controller.signal.aborted) setHistory(items);
+						if (runId && validRunId(runId)) {
+							const saved = await api.get(runId, controller.signal);
+							if (!controller.signal.aborted) accept(saved);
+						}
+					} catch (error) { if (!controller.signal.aborted) setError(message(error)); }
+				}
+				if (!controller.signal.aborted) setConnectionState(status.state || (status.available ? 'ready' : 'unavailable'));
+			} catch (error) {
+				if (controller.signal.aborted) return;
+				if (!connectionLost(error)) { setError(message(error)); setConnectionState('unavailable'); return; }
+				if (++attempt < reconnectDelays.length) timer = setTimeout(probe, reconnectDelays[attempt]);
+				else setConnectionState('offline_waiting');
+			}
+		};
+		timer = setTimeout(probe, reconnectDelays[0]);
+		return () => { controller.abort(); clearTimeout(timer); };
+	}, [connectionState, signedIn, runId, accept]);
+	useEffect(() => {
+		if (connectionState !== 'offline_waiting') return;
+		const retryRead = () => setConnectionState('offline');
+		window.addEventListener('online', retryRead);
+		window.addEventListener('focus', retryRead);
+		return () => { window.removeEventListener('online', retryRead); window.removeEventListener('focus', retryRead); };
+	}, [connectionState]);
 	// Startup recovery observes readiness only. It never starts or advances an
 	// investigation. Sixteen checks cover the bounded database startup window;
 	// a slower startup needs an explicit reconnect rather than endless polling.
@@ -42,7 +85,7 @@ export default function useNavigator({ signedIn, runId }) {
 				}
 				setConnectionState(status.state || 'unavailable');
 				if (status.state !== 'initializing') return;
-			} catch (error) { if (!controller.signal.aborted) { setConnectionState('unavailable'); setError(message(error)); } return; }
+			} catch (error) { if (!controller.signal.aborted) { setConnectionState(connectionLost(error) ? 'offline' : 'unavailable'); setError(message(error)); } return; }
 			if (++checks < 16) timer = setTimeout(pollReady, 2000);
 			else { setConnectionState('waiting'); setError('Connecting is taking longer than usual. Reconnect to check again. Your question is still here.'); }
 		};
@@ -154,7 +197,7 @@ export default function useNavigator({ signedIn, runId }) {
 				if (runId) { const next = await api.get(runId, life.current.signal, { initial: true }); if (!life.current.signal.aborted) accept(next); }
 			}
 		}
-		catch (e) { if (!life.current.signal.aborted) { setAvailable(false); setConnectionState('unavailable'); setError(message(e)); } }
+		catch (e) { if (!life.current.signal.aborted) { setAvailable(false); setConnectionState(connectionLost(e) ? 'offline' : 'unavailable'); setError(message(e)); } }
 	};
 	return { run: runId && run?.runId !== runId ? null : run, history, available, provider, connectionState, error, busy, loading, start, drive, cancel, forget, prepareNotes, researchCatalogue, checkAvailability, pause: () => { paused.current = true; },
 		refresh: async () => { if (run) { try { accept(await api.get(run.runId, life.current.signal)); setError(""); } catch (e) { if (!life.current.signal.aborted) setError(message(e)); } } } };

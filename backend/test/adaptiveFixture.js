@@ -58,7 +58,7 @@ export async function memoryJourney(f, options = {}) {
   const store = { async readLease() { return structuredClone(run); }, async reserveModel() { if (run.usage.modelCalls >= run.limits.maxModelCalls) throw new NavigatorError('MODEL_LIMIT', 'Fixture limit'); run.usage.modelCalls++; },
     async reserveTool() { if (run.usage.toolCalls >= run.limits.maxToolCalls) throw new NavigatorError('TOOL_LIMIT', 'Fixture limit'); run.usage.toolCalls++; },
     async reserveSourceCheck() { if (run.sourceCheckAttempts >= 2) throw new NavigatorError('SOURCE_CHECK_LIMIT', 'Fixture source limit'); run.sourceCheckAttempts++; },
-    async appendEvent(lease, type, extra) { run.events.push({ type, ...extra }); }, async recordUsage() {}, async cooldown() {} };
+    async appendEvent(lease, type, extra) { run.events.push({ type, ...extra }); options.onEvent?.({ type, ...extra }); }, async recordUsage() {}, async cooldown() {} };
   const checkpoint = new MemorySaver(), graphConfig = { configurable: { thread_id: 'adaptive-test' } };
   const build = () => createCatalogueGraph({ store, provider, repository: f.repository, sourceChecker: f.sourceChecker, checkpointer: checkpoint, lease: {},
     signal: new AbortController().signal, allowances: {}, adaptive: true, now: options.now ?? (() => FIXTURE_NOW) });

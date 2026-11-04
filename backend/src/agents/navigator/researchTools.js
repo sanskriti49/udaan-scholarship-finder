@@ -14,6 +14,7 @@ import { inspectCandidateEvidence } from './candidateResearch.js';
 import { validatedJsonPolicyEdges } from '../../pipeline/adapters/mySchemeEvidence.js';
 import { mySchemePolicyEvidence } from '../../pipeline/adapters/mySchemeEvidence.js';
 import { makeEvidence } from '../../pipeline/core/evidence.js';
+import { relatedRetrieval, relatedOpportunity, rankRelatedCandidates } from './relatedResearch.js';
 import { withinTargetScope, targetIds, balanceTargets, targetResults, preferredTargetCandidates } from './researchTargets.js';
 
 const idOf = scheme => String(scheme._id ?? scheme.id);
@@ -46,13 +47,20 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 	if (!parsedProfile.success) throw new NavigatorError("INVALID_PROFILE", "Review the profile inputs before matching.");
 	// Copy selected inputs and never attach them to model-facing results or events.
 	const privateProfile = matchingProfile(normalizeProfile(structuredClone(parsedProfile.data)), retrieval);
-	const evaluations = new Map(), passages = new Map(), sourceChecks = new Map(), acquiredSources = new Map();
+	const evaluations = new Map(), passages = new Map(), sourceChecks = new Map(), acquiredSources = new Map(), alternativeSchemeIds = new Set();
+	const relatedPlan = relatedRetrieval(retrieval);
+	const planFor = id => alternativeSchemeIds.has(id) ? relatedPlan : retrieval;
 	if (checkpoint != null) {
 		const parsed = z.strictObject({ version: z.literal(1), evaluations: z.array(z.tuple([z.string(), z.object({ revision: z.string().regex(/^[a-f\d]{64}$/), summary: z.object({ schemeId: z.string(), status: z.enum(["passed", "failed", "unknown"]), missingFields: z.array(z.enum(CLARIFICATION_FIELDS)) }).passthrough() }).strict()])).max(60),
 			passages: z.array(z.tuple([z.string(), z.object({ id: z.string(), schemeId: z.string(), revision: z.string().regex(/^[a-f\d]{64}$/), evidence: z.object({ quote: z.string(), snapshotId: z.unknown() }).passthrough() }).passthrough()])).max(48),
 			sourceChecks: z.array(z.tuple([z.string(), z.strictObject({ schemeId: z.string().regex(/^[a-f\d]{24}$/i), revision: z.string().regex(/^[a-f\d]{64}$/), textHash: z.string(), sha256: z.string().nullable(), check: sourceCheckSchema })])).max(12).optional(),
+			alternativeSchemeIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(8).optional(),
 			acquiredSources: z.array(z.tuple([z.string(), z.strictObject({ schemeId: z.string().regex(/^[a-f\d]{24}$/i), revision: z.string().regex(/^[a-f\d]{64}$/), snapshotId: z.string().regex(/^[a-f\d]{24}$/i), role: z.enum(['guidelines', 'detail']) })])).max(2).optional() }).safeParse(checkpoint);
 		if (!parsed.success || JSON.stringify(checkpoint).length > 160000) throw new NavigatorError("CHECKPOINT_INVALID", "Research context is invalid or exceeds its size budget.");
+		for (const id of parsed.data.alternativeSchemeIds ?? []) {
+			if (!relatedPlan) throw new NavigatorError("CHECKPOINT_INVALID", "Alternative scope has no grounded applicant or funding conditions.");
+			alternativeSchemeIds.add(id);
+		}
 		for (const [id, entry] of structuredClone(parsed.data.evaluations)) {
 			if (id !== entry.summary.schemeId) throw new NavigatorError("CHECKPOINT_INVALID", "Matching context has an inconsistent scheme identity.");
 			// Recompute legacy summaries under the current applicability policy;
@@ -83,17 +91,21 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 	async function execute(name, input) {
 		const args = parseToolArguments(name, input);
 		if (name === "searchScholarships") {
-			const effective = retrieval && args.query && !retrieval.discovery.includes(args.query) ? { ...retrieval, discovery: [args.query, ...retrieval.discovery] } : retrieval;
-			const schemes = (await repository.searchPublished({ ...args, ...(effective ? { retrieval: effective } : {}), limit: retrieval ? 48 : 8 })).filter(scheme => withinTargetScope(scheme, retrieval));
+			const alternatives = args.scope === 'alternatives';
+			if (alternatives && !relatedPlan) throw new NavigatorError('INVALID_TOOL_ARGUMENTS', 'Related discovery requires grounded background or funding conditions.');
+			const scopedPlan = alternatives ? relatedPlan : retrieval;
+			const { scope: ignoredScope, ...search } = args;
+			const effective = scopedPlan && args.query && !scopedPlan.discovery.includes(args.query) ? { ...scopedPlan, discovery: [args.query, ...scopedPlan.discovery] } : scopedPlan;
+			const schemes = (await repository.searchPublished({ ...search, ...(effective ? { retrieval: effective } : {}), limit: retrieval ? 48 : 8 })).filter(scheme => withinTargetScope(scheme, scopedPlan));
 			const cards = schemes.filter(published).slice(0, retrieval ? 48 : 8).map(scheme => {
-                const coverage = retrieval ? assessRetrieval(scheme, retrieval) : null;
-                return { ...schemeCard(scheme, now()), ...(retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage), relevance: candidateRelevance(scheme, retrieval) } : {}) };
+                const coverage = scopedPlan ? assessRetrieval(scheme, scopedPlan) : null;
+                return { ...schemeCard(scheme, now()), ...(alternatives ? { relationship: 'alternative', alternativeFor: retrieval.targets.filter(target => target.operator === 'include').map(target => target.id), targetIds: [] } : retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage), relevance: candidateRelevance(scheme, scopedPlan) } : {}) };
             });
             let inspection = null;
             if (retrieval) {
-                const preferred = preferredTargetCandidates(schemes.filter(published), retrieval);
+                const preferred = preferredTargetCandidates(schemes.filter(published), scopedPlan);
                 const viable = new Set(cards.filter(card => card.qualification.status !== 'excluded' && preferred.has(card.schemeId)).map(card => card.schemeId));
-                inspection = await inspectCandidateEvidence(schemes.filter(scheme => viable.has(idOf(scheme))), repository, retrieval, { signal });
+                inspection = await inspectCandidateEvidence(schemes.filter(scheme => viable.has(idOf(scheme))), repository, scopedPlan, { signal });
                 for (const card of cards) card.research = inspection.candidates.get(card.schemeId) ?? { evidenceAvailable: false, addressable: [], preflightComplete: true, identityUnresolved: !preferred.has(card.schemeId) };
             }
 			const excluded = cards.filter(card => card.qualification?.status === 'excluded').slice(0, 8);
@@ -102,16 +114,19 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 				card.sourceRoles = typeof sourceChecker?.acquire === 'function' && typeof repository.saveSnapshot === 'function' ? ['guidelines', 'detail'].filter(role => sourceChecker.canAcquire?.(scheme, role)) : [];
 				card.sourceLinks = Object.fromEntries(card.sourceRoles.map(role => [role, safeSourceUrl(scheme.officialLinks[role === 'guidelines' ? 'guidelinesUrl' : 'detailUrl'])]));
 			}
-			const ranked = retrieval ? prioritizeCandidates(cards) : cards;
-			const selected = retrieval ? balanceTargets(ranked, retrieval.targets, 8) : cards;
-			return { kind: "search", schemes: selected,
-				...(retrieval?.targets?.length ? { targets: targetResults(retrieval.targets, [...selected, ...ranked.filter(card => !selected.includes(card))], cards.filter(card => card.qualification.status === 'excluded')) } : {}),
+			const ranked = retrieval ? prioritizeCandidates(cards).filter(card => !alternatives || relatedOpportunity(card, scopedPlan)) : cards;
+			if (alternatives) rankRelatedCandidates(ranked, scopedPlan);
+			const selected = retrieval ? balanceTargets(ranked, scopedPlan.targets, 8) : cards;
+			if (alternatives) for (const card of selected) alternativeSchemeIds.add(card.schemeId);
+			return { kind: "search", schemes: selected, ...(alternatives ? { scope: "alternatives" } : {}),
+				...(!alternatives && retrieval?.targets?.length ? { targets: targetResults(retrieval.targets, [...selected, ...ranked.filter(card => !selected.includes(card))], cards.filter(card => card.qualification.status === 'excluded')) } : {}),
 				...(inspection ? { discovery: inspection.diagnostics } : {}),
 				...(retrieval ? { excluded } : {}), coverage: "Udaan's recorded catalogue; not every scholarship portal." };
 		}
 		if (name === "findGuidelinePassages") {
 			const [scheme] = await loadSchemes([args.schemeId]);
-			if (args.focus?.some(id => !retrieval?.requirements.some(requirement => requirement.id === id))) throw new NavigatorError('INVALID_TOOL_ARGUMENTS', 'Focus only on established research questions.');
+			const candidatePlan = planFor(args.schemeId);
+			if (args.focus?.some(id => !candidatePlan?.requirements.some(requirement => requirement.id === id))) throw new NavigatorError('INVALID_TOOL_ARGUMENTS', 'Focus only on established research questions.');
 			const acquired = [...acquiredSources.values()].filter(item => item.schemeId === args.schemeId);
 			if (acquired.some(item => item.revision !== revisionOf(scheme))) throw new NavigatorError('SOURCE_CHANGED', 'The scheme changed after source acquisition.');
 			const ids = [...new Set([...acquired.map(item => item.snapshotId), ...schemeEvidenceReferences(scheme).map(ref => String(ref.snapshotId)).filter(id => /^[a-f\d]{24}$/i.test(id))])].slice(0, 12);
@@ -123,10 +138,11 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 				return snapshot.kind === 'json' ? mySchemePolicyEvidence(snapshot, scheme.officialTitle || scheme.title) : [makeEvidence(snapshot, snapshot.text.slice(0, 1000), { field: 'navigator.document' })].filter(Boolean);
 			});
 			const scoped = { ...scheme, fieldEvidence: [...scheme.fieldEvidence ?? [], ...newRefs] };
-			const targets = retrieval ? evidenceTargets(scheme, retrieval).filter(target => !args.focus?.length || args.focus.includes(target.id)) : null;
-			const found = findPassages(scoped, snapshots, args.query, { includeContext, queries: retrieval ? [...(args.focus?.length ? [args.query] : []), ...evidenceQueries(scheme, retrieval, targets)] : null, targets, excludeEvidenceIds: args.excludeEvidenceIds });
+			const targets = candidatePlan ? evidenceTargets(scheme, candidatePlan).filter(target => !args.focus?.length || args.focus.includes(target.id)) : null;
+			const found = findPassages(scoped, snapshots, args.query, { includeContext, queries: candidatePlan ? [...(args.focus?.length ? [args.query] : []), ...evidenceQueries(scheme, candidatePlan, targets)] : null, targets, excludeEvidenceIds: args.excludeEvidenceIds })
+				.map(passage => ({ ...passage, evidence: { ...passage.evidence, snapshotId: String(passage.evidence.snapshotId) } }));
 			for (const passage of found) passages.set(passage.id, { ...passage, ...(acquired.some(item => item.snapshotId === String(passage.evidence.snapshotId)) ? { acquired: true } : {}), revision: revisionOf(scheme) });
-			const coverage = retrieval ? assessRetrieval(scheme, retrieval, found) : null;
+			const coverage = candidatePlan ? assessRetrieval(scheme, candidatePlan, found) : null;
 			return { kind: "passages", schemeId: args.schemeId, passages: found, ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage, found) } : {}),
 				caveat: "Quotes are checked against stored snapshots. Their applicability and interpretation still require review; missing results do not establish absence of a benefit." };
 		}
@@ -201,6 +217,7 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 			const selectedPassages = args.selections.flatMap(selection => selection.evidenceIds.map(id => passages.get(id))).filter(Boolean);
 			const checkedRecords = [...sourceChecks.values()].filter(record => args.selections.some(selection => selection.schemeId === record.schemeId) || selectedPassages.some(passage => String(passage.evidence.snapshotId) === record.check.snapshotId));
 			const snapshotIds = [...new Set([...selectedPassages.map(passage => String(passage.evidence.snapshotId)), ...checkedRecords.map(record => record.check.snapshotId)])];
+			if (snapshotIds.some(id => !/^[a-f\d]{24}$/i.test(id))) throw new NavigatorError('SOURCE_CHANGED', 'A saved source reference is invalid. Retrieve the evidence again.');
 			const sourceSnapshots = [];
 			for (let start = 0; start < snapshotIds.length; start += 12) sourceSnapshots.push(...await repository.getSnapshots(snapshotIds.slice(start, start + 12)));
 			const sources = new Map(sourceSnapshots.map(snapshot => [String(snapshot._id ?? snapshot.id), { ...snapshot, id: String(snapshot._id ?? snapshot.id) }]));
@@ -227,9 +244,10 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 				});
 				const card = schemeCard(scheme, now());
 				if (checks.some(check => check.status === "changed")) Object.assign(card, { status: "unknown", stale: true, statusReason: "An official source returned different content. Recorded conditions and dates need ingestion and review before relying on them." });
-				const coverage = retrieval ? assessRetrieval(scheme, retrieval, citations) : null;
+				const candidatePlan = planFor(selection.schemeId);
+				const coverage = candidatePlan ? assessRetrieval(scheme, candidatePlan, citations) : null;
 				if (coverage?.status === 'mismatch') throw new NavigatorError('SOURCE_CHANGED', 'Recorded metadata now contradicts the request. Retrieve the catalogue again.');
-				return { ...card, ...(retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), matching: evaluated.summary, citations, sourceChecks: checks, ...(coverage ? { retrieval: coverage } : {}), qualification: qualifyCandidate(scheme, privateProfile, coverage, citations),
+				return { ...card, ...(alternativeSchemeIds.has(selection.schemeId) ? { relationship: 'alternative', alternativeFor: retrieval.targets.filter(target => target.operator === 'include').map(target => target.id), targetIds: [] } : retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), matching: evaluated.summary, citations, sourceChecks: checks, ...(coverage ? { retrieval: coverage } : {}), qualification: qualifyCandidate(scheme, privateProfile, coverage, citations),
 					nextSteps: ["Review the cited official instructions and any unresolved conditions.", "Prepare documents explicitly required by the current provider instructions.", "Confirm the current application window on the official portal before applying."],
 					sourceRevision: revision };
 			});
@@ -238,5 +256,5 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 		}
 	}
 	return { execute: async (...args) => structuredClone(await execute(...args)),
-		exportState: () => structuredClone({ version: 1, evaluations: [...evaluations], passages: [...passages], sourceChecks: [...sourceChecks], ...(acquiredSources.size ? { acquiredSources: [...acquiredSources] } : {}) }) };
+		exportState: () => structuredClone({ version: 1, evaluations: [...evaluations], passages: [...passages], sourceChecks: [...sourceChecks], ...(acquiredSources.size ? { acquiredSources: [...acquiredSources] } : {}), ...(alternativeSchemeIds.size ? { alternativeSchemeIds: [...alternativeSchemeIds] } : {}) }) };
 }

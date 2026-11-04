@@ -1,0 +1,102 @@
+{
+  "approvedMaximum": 3,
+  "task": "24b789d0-007f-475b-b79e-ec5424ea22e7",
+  "question": "I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving the scholarship? What academic conditions must I satisfy, and what documents are needed for renewal?",
+  "startedAt": "2026-11-01T16:17:34.361Z",
+  "provider": "gemini",
+  "noRetries": true,
+  "attempts": [
+    {
+      "number": 1,
+      "mode": "research_intent",
+      "startedAt": "2026-11-01T16:17:35.132Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 896,
+        "candidatesTokenCount": 505,
+        "totalTokenCount": 1401,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 896
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "transportElapsedMs": 2526
+    },
+    {
+      "number": 2,
+      "mode": "research_decision",
+      "startedAt": "2026-11-01T16:17:38.730Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 2155,
+        "candidatesTokenCount": 83,
+        "totalTokenCount": 2238,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 2155
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "transportElapsedMs": 1690
+    },
+    {
+      "number": 3,
+      "mode": "evidence_answer",
+      "startedAt": "2026-11-01T16:17:42.695Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 3707,
+        "candidatesTokenCount": 1116,
+        "totalTokenCount": 4823,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 3707
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "transportElapsedMs": 4040
+    }
+  ],
+  "database": "navigator_agentic_eval_20261101_24b789d0",
+  "scope": "Fictional request; frozen official sources; actual durable graph, quotas and Mongo checkpoints. No portals, production records, historical intent, scripted responses or provider fallback.",
+  "model": "gemini-3.5-flash-lite",
+  "budgets": {
+    "maxModelCalls": 3,
+    "maxToolCalls": 8,
+    "maxResearchDecisions": 1,
+    "maxResearchCandidates": 5,
+    "timeoutMs": 45000,
+    "maxOutputTokens": 1000,
+    "answerOutputTokens": 3000,
+    "answerContextChars": 16000
+  },
+  "corpusAsOf": "2026-10-27T05:57:59.623Z",
+  "corpusFingerprint": "42f085027ac1ede6dc7dc2b2c0aa9a4af862a1c4fc5b910513c6d9fd5d6c75ba",
+  "status": "completed",
+  "error": null,
+  "usage": {
+    "modelCalls": 3,
+    "toolCalls": 7,
+    "reportedModelCalls": 3,
+    "inputTokens": 6758,
+    "outputTokens": 1704,
+    "tokenUsageIncomplete": false
+  },
+  "quotaUsage": [
+    {
+      "_id": "gemini",
+      "used": 3
+    }
+  ],
+  "elapsedMs": 12688,
+  "cost": "No monetary billing information returned; token usage is not a cost estimate.",
+  "actualAttemptCount": 3,
+  "finishedAt": "2026-11-01T16:17:47.087Z"
+}

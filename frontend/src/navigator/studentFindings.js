@@ -1,5 +1,5 @@
 const titles = { educationLevel: 'Course level', state: 'Location', incomeCeiling: 'Family income', studyYear: 'Year of study',
-  applicationType: 'New application or renewal', academicYear: 'Academic year', category: 'Category', gender: 'Gender', stream: 'Course', other: 'Funding need' };
+  applicationType: 'New application or renewal', academicYear: 'Academic year', religion: 'Religious community', category: 'Category', gender: 'Gender', stream: 'Course', other: 'Funding need' };
 export function studentCondition(condition, requirements = []) {
   const requirement = requirements.find(r => r.id === (condition.requirementId ?? condition.id));
   if (!requirement) return condition.label;
@@ -18,7 +18,8 @@ export function studentCondition(condition, requirements = []) {
 export function studentFindings(entry, requirements = []) {
   const conditions = entry.answer?.conditions ?? [];
   const questions = new Set(requirements.filter(r => r.field === 'question').map(r => r.id));
-  const questionFirst = (a, b) => Number(questions.has(b.requirementId)) - Number(questions.has(a.requirementId));
+  const questionFirst = (a, b) => Number(questions.has(b.requirementId)) - Number(questions.has(a.requirementId))
+    || (questions.has(a.requirementId) && questions.has(b.requirementId) ? Number(a.requirementId.slice(1)) - Number(b.requirementId.slice(1)) : 0);
   const established = conditions.filter(c => c.status !== 'unknown' && (c.basis === 'recorded_check' || c.evidence.length))
     .sort(questionFirst);
   const explained = conditions.filter(c => c.status === 'unknown' && c.evidence.length).sort(questionFirst);

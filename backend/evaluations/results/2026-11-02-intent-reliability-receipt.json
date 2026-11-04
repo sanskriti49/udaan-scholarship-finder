@@ -1,0 +1,193 @@
+{
+  "approvedMaximum": 3,
+  "task": "intent-reliability-20261102",
+  "question": "I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving it? What academic conditions apply, and what documents do I need for renewal?",
+  "startedAt": "2026-11-02T09:24:00.105Z",
+  "provider": "gemini",
+  "noRetries": true,
+  "attempts": [
+    {
+      "number": 1,
+      "phase": "diagnose",
+      "mode": "research_intent",
+      "startedAt": "2026-11-02T09:24:00.747Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 1017,
+        "candidatesTokenCount": 525,
+        "totalTokenCount": 1542,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 1017
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "finishReason": "STOP",
+      "visibleOutput": "{\n  \"objective\": \"Research renewal eligibility, academic conditions, and required documents for the AICTE Pragati scholarship for a fourth-year B.Tech student who received it in the first year.\",\n  \"searchQuery\": \"AICTE Pragati scholarship renewal\",\n  \"constraints\": [\n    {\n      \"field\": \"scheme\",\n      \"role\": \"scholarship\",\n      \"operator\": \"include\",\n      \"value\": \"AICTE Pragati scholarship\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"AICTE Pragati scholarship\"\n      }\n    },\n    {\n      \"field\": \"studyYear\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": 4,\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"fourth year\"\n      }\n    },\n    {\n      \"field\": \"stream\",\n      \"role\": \"funding\",\n      \"operator\": \"include\",\n      \"value\": \"B.Tech\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"B.Tech\"\n      }\n    },\n    {\n      \"field\": \"applicationType\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"renewal\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"continue receiving it\"\n      }\n    }\n  ],\n  \"questions\": [\n    {\n      \"text\": \"Can I continue receiving the AICTE Pragati scholarship in my fourth year after receiving it in my first year?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"Can I continue receiving it?\"\n      }\n    },\n    {\n      \"text\": \"What academic conditions apply for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"What academic conditions apply\"\n      }\n    },\n    {\n      \"text\": \"What documents do I need for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"what documents do I need for renewal?\"\n      }\n    }\n  ],\n  \"ambiguities\": []\n}",
+      "transportElapsedMs": 34047
+    },
+    {
+      "number": 2,
+      "phase": "verify",
+      "mode": "research_intent",
+      "startedAt": "2026-11-02T09:34:51.920Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 1017,
+        "candidatesTokenCount": 532,
+        "totalTokenCount": 1549,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 1017
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "finishReason": "STOP",
+      "visibleOutput": "{\n  \"objective\": \"Investigate renewal eligibility, academic conditions, and required documents for the AICTE Pragati scholarship in the fourth year of B.Tech.\",\n  \"searchQuery\": \"AICTE Pragati scholarship\",\n  \"constraints\": [\n    {\n      \"field\": \"scheme\",\n      \"role\": \"scholarship\",\n      \"operator\": \"include\",\n      \"value\": \"AICTE Pragati scholarship\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"AICTE Pragati scholarship\"\n      }\n    },\n    {\n      \"field\": \"applicationType\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"renewal\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"received... in my first year... promoted to fourth year. Can I continue receiving it?\"\n      }\n    },\n    {\n      \"field\": \"educationLevel\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"UG\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"B.Tech\"\n      }\n    },\n    {\n      \"field\": \"studyYear\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": 4,\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"fourth year\"\n      }\n    }\n  ],\n  \"questions\": [\n    {\n      \"text\": \"Can I continue receiving the AICTE Pragati scholarship in my fourth year after receiving it in my first year?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"Can I continue receiving it?\"\n      }\n    },\n    {\n      \"text\": \"What academic conditions apply for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"What academic conditions apply\"\n      }\n    },\n    {\n      \"text\": \"What documents do I need for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"what documents do I need for renewal?\"\n      }\n    }\n  ],\n  \"ambiguities\": []\n}",
+      "transportElapsedMs": 23607
+    },
+    {
+      "number": 3,
+      "phase": "repair",
+      "mode": "research_intent",
+      "startedAt": "2026-11-02T09:51:50.303Z",
+      "httpStatus": 200,
+      "usageMetadata": {
+        "promptTokenCount": 1200,
+        "candidatesTokenCount": 583,
+        "totalTokenCount": 1783,
+        "promptTokensDetails": [
+          {
+            "modality": "TEXT",
+            "tokenCount": 1200
+          }
+        ],
+        "serviceTier": "standard"
+      },
+      "finishReason": "STOP",
+      "visibleOutput": "{\n  \"objective\": \"Investigate scholarship renewal eligibility, academic conditions, and required documents for AICTE Pragati scholarship in the fourth year of B.Tech.\",\n  \"searchQuery\": \"AICTE Pragati scholarship renewal\",\n  \"constraints\": [\n    {\n      \"field\": \"scheme\",\n      \"role\": \"scholarship\",\n      \"operator\": \"include\",\n      \"value\": \"AICTE Pragati scholarship\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"AICTE Pragati scholarship\"\n      }\n    },\n    {\n      \"field\": \"applicationType\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"renewal\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"Can I continue receiving it?\"\n      }\n    },\n    {\n      \"field\": \"studyYear\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": 4,\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"promoted to fourth year\"\n      }\n    },\n    {\n      \"field\": \"educationLevel\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"UG\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"B.Tech\"\n      }\n    },\n    {\n      \"field\": \"stream\",\n      \"role\": \"applicant_current\",\n      \"operator\": \"include\",\n      \"value\": \"B.Tech\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"B.Tech\"\n      }\n    }\n  ],\n  \"questions\": [\n    {\n      \"text\": \"Can I continue receiving the scholarship in my fourth year?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"Can I continue receiving it?\"\n      }\n    },\n    {\n      \"text\": \"What academic conditions apply for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"What academic conditions apply\"\n      }\n    },\n    {\n      \"text\": \"What documents do I need for renewal?\",\n      \"source\": {\n        \"messageIndex\": 0,\n        \"quote\": \"what documents do I need for renewal?\"\n      }\n    }\n  ],\n  \"ambiguities\": []\n}",
+      "transportElapsedMs": 2570
+    }
+  ],
+  "phases": {
+    "diagnose": {
+      "startedAt": "2026-11-02T09:24:00.108Z",
+      "attemptStart": 0,
+      "finishedAt": "2026-11-02T09:24:35.068Z",
+      "attemptedRequests": 1,
+      "status": "ready",
+      "error": null,
+      "usage": {
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "reportedModelCalls": 1,
+        "inputTokens": 1017,
+        "outputTokens": 525,
+        "tokenUsageIncomplete": false
+      },
+      "budgets": {
+        "maxModelCalls": 1,
+        "maxToolCalls": 8,
+        "maxResearchDecisions": 1,
+        "maxResearchCandidates": 5,
+        "timeoutMs": 45000,
+        "maxOutputTokens": 1000,
+        "answerOutputTokens": 3000,
+        "answerContextChars": 16000
+      }
+    },
+    "verify": {
+      "startedAt": "2026-11-02T09:34:51.430Z",
+      "attemptStart": 1,
+      "finishedAt": "2026-11-02T09:35:15.732Z",
+      "attemptedRequests": 1,
+      "status": "partial",
+      "error": "INVALID_RESEARCH_INTENT",
+      "usage": {
+        "modelCalls": 1,
+        "toolCalls": 0,
+        "reportedModelCalls": 1,
+        "inputTokens": 1017,
+        "outputTokens": 532,
+        "tokenUsageIncomplete": false
+      },
+      "budgets": {
+        "maxModelCalls": 2,
+        "maxToolCalls": 8,
+        "maxResearchDecisions": 1,
+        "maxResearchCandidates": 5,
+        "timeoutMs": 45000,
+        "maxOutputTokens": 1000,
+        "answerOutputTokens": 3000,
+        "answerContextChars": 16000
+      }
+    },
+    "repair": {
+      "startedAt": "2026-11-02T09:51:49.794Z",
+      "attemptStart": 2,
+      "scope": "Replay the captured failed request #2 without network, then ONE fresh native corrective request through the checkpointed graph. Source research may continue, but no fresh answer request is permitted.",
+      "replayedModelCalls": 1,
+      "finishedAt": "2026-11-02T09:51:56.945Z",
+      "attemptedRequests": 1,
+      "status": "completed",
+      "error": null,
+      "usage": {
+        "modelCalls": 2,
+        "toolCalls": 5,
+        "reportedModelCalls": 1,
+        "inputTokens": 1200,
+        "outputTokens": 583,
+        "tokenUsageIncomplete": true
+      },
+      "budgets": {
+        "maxModelCalls": 2,
+        "maxToolCalls": 8,
+        "maxResearchDecisions": 1,
+        "maxResearchCandidates": 5,
+        "timeoutMs": 45000,
+        "maxOutputTokens": 1000,
+        "answerOutputTokens": 3000,
+        "answerContextChars": 16000
+      }
+    }
+  },
+  "database": "navigator_intent_reliability_eval_20261102",
+  "scope": "Fictional question; existing Gemini adapter and durable graph; frozen source pool. No portals, production writes, injected intent, scripted answers or fallback.",
+  "model": "gemini-3.5-flash-lite",
+  "budgets": {
+    "maxModelCalls": 2,
+    "maxToolCalls": 8,
+    "maxResearchDecisions": 1,
+    "maxResearchCandidates": 5,
+    "timeoutMs": 45000,
+    "maxOutputTokens": 1000,
+    "answerOutputTokens": 3000,
+    "answerContextChars": 16000
+  },
+  "corpusAsOf": "2026-10-27T05:57:59.623Z",
+  "corpusFingerprint": "42f085027ac1ede6dc7dc2b2c0aa9a4af862a1c4fc5b910513c6d9fd5d6c75ba",
+  "status": "completed",
+  "error": null,
+  "usage": {
+    "modelCalls": 2,
+    "toolCalls": 5,
+    "reportedModelCalls": 1,
+    "inputTokens": 1200,
+    "outputTokens": 583,
+    "tokenUsageIncomplete": true
+  },
+  "quotaUsage": [
+    {
+      "_id": "gemini",
+      "used": 4
+    }
+  ],
+  "elapsedMs": 7121,
+  "cost": "No monetary billing information returned; token usage is not a cost estimate.",
+  "actualAttemptCount": 3,
+  "finishedAt": "2026-11-02T09:51:56.945Z"
+}

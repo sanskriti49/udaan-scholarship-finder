@@ -1,12 +1,20 @@
 // Entity identity is separate from eligibility. These generic designators do
 // not distinguish one named award from another; every other name word must fit.
-const designators = new Set('a an and for in of the to scholarship scholarships scheme schemes programme programmes program programs award awards grant grants fellowship fellowships student students'.split(' '));
+const designators = new Set('a an and for in of the to based scholarship scholarships scheme schemes programme programmes program programs award awards grant grants fellowship fellowships student students'.split(' '));
 export const canonicalCategories = ['General', 'SC', 'ST', 'OBC', 'EWS'];
 const audiences = new Set(canonicalCategories.filter(category => category !== 'General').map(category => category.toLowerCase()));
 export const nameWords = value => [...new Set(String(value ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])];
 export function targetName(name) {
-	const words = nameWords(name);
-	return { core: words.filter(word => !designators.has(word) && !audiences.has(word)), audience: words.filter(word => audiences.has(word)) };
+	let expandedAlias = false;
+	const expanded = String(name ?? '').replace(/\(([A-Za-z]{2,10})\)/g, (whole, acronym, offset, text) => {
+		const preceding = nameWords(text.slice(0, offset)).filter(word => !designators.has(word));
+		const letters = acronym.toLowerCase();
+		if (preceding.slice(-letters.length).map(word => word[0]).join('') !== letters) return whole;
+		expandedAlias = true;
+		return '';
+	});
+	const words = nameWords(expanded);
+	return { core: words.filter(word => !designators.has(word) && !audiences.has(word)), audience: words.filter(word => audiences.has(word)), ...(expandedAlias ? { expandedAlias: true } : {}) };
 }
 export function matchesTarget(scheme, target) {
 	const expected = targetName(target.name);
@@ -29,9 +37,10 @@ export function preferredTargetCandidates(schemes, plan) {
 		const possible = schemes.filter(scheme => matchesTarget(scheme, target));
 		const name = targetName(target.name), words = [...name.core, ...name.audience];
 		const complete = possible.filter(scheme => [scheme.title, scheme.officialTitle].filter(Boolean).some(title => {
-			const recorded = new Set(nameWords(title)); return words.every(word => recorded.has(word));
+			const recordedName = targetName(title), recorded = new Set([...recordedName.core, ...recordedName.audience]);
+			return words.every(word => recorded.has(word)) && (!name.expandedAlias || recordedName.core.every(word => name.core.includes(word)));
 		}));
-		for (const scheme of complete.length ? complete : possible) selected.add(String(scheme._id ?? scheme.id));
+		for (const scheme of complete.length ? complete : name.expandedAlias ? [] : possible) selected.add(String(scheme._id ?? scheme.id));
 	}
 	return selected;
 }

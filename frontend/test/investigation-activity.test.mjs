@@ -22,6 +22,15 @@ test('model planning, saved excerpt counts and checkpoints are truthful without 
 });
 test('clock handles expired and invalid waits safely',()=>{assert.equal(formatClock(-3),'0:00');assert.equal(formatClock(125),'2:05');assert.equal(formatClock(NaN),'0:00');});
 
+test('a bounded intent correction is research progress without claiming sources were searched', () => {
+ const events=[{type:'model_failed',correctionScheduled:true},{type:'model_started',action:'correct_intent'}];
+ const activity=investigationActivity({status:'running',events});
+ assert.equal(activity.label,'Correcting the interpretation of your question');
+ assert.equal(activity.mood,'planning'); assert.equal(activity.activeIndex,-1);
+ assert.deepEqual(activity.reached,[]); assert.deepEqual(activity.chips,[]);
+ assert.equal(investigationActivity({status:'ready',events}).label,null);
+});
+
 test('finishing execution without a useful supported answer does not celebrate a recommendation', () => {
  const entry = { matching: { status: 'passed' }, qualification: { status: 'needs_verification' }, answer: { concern: false, conditions: [{ status: 'unknown', basis: 'source_interpretation', evidence: [{ evidenceId: 'saved-source' }] }] } };
  const run = { status: 'completed', events: [], plan: { answer: { status: 'partial' }, entries: [entry] } };

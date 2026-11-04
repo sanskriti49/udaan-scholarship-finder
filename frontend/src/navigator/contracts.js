@@ -37,7 +37,7 @@ const validRetrieval = value => value && ['match', 'mismatch', 'unknown'].includ
 	&& Array.isArray(value.conditions) && value.conditions.length <= 19 && value.conditions.every(item => /^(c\d|c1[01]|q[0-5]|t0)$/.test(item.id)
 		&& string(item.label, 1000) && (item.explanation == null || string(item.explanation, 2400)) && ['metadata', 'ranking', 'evidence', 'rules'].includes(item.stage) && ['match', 'mismatch', 'unknown'].includes(item.status)
 		&& ['recorded_metadata', 'metadata_missing_or_conflicting', 'requires_evidence_review', 'recorded_rules'].includes(item.reason)
-		&& Array.isArray(item.evidenceIds) && item.evidenceIds.length <= 4 && item.evidenceIds.every(id => /^ev_[a-f\d]{40}$/.test(id))
+		&& Array.isArray(item.evidenceIds) && item.evidenceIds.length <= 5 && item.evidenceIds.every(id => /^ev_[a-f\d]{40}$/.test(id))
 		&& (item.ruleRequirements == null || (Array.isArray(item.ruleRequirements) && item.ruleRequirements.length <= 3 && item.ruleRequirements.every(text => string(text, 1000))))
 		&& (item.status === 'unknown' || ((item.stage === 'metadata' && item.reason === 'recorded_metadata') || (item.stage === 'rules' && item.reason === 'recorded_rules'))))
 	&& new Set(value.conditions.map(item => item.id)).size === value.conditions.length
@@ -104,6 +104,7 @@ export function parseRun(value) {
 	if (r.error != null && (!string(r.error.code, 80) || !string(r.error.message) || (r.error.retryAt != null && !date(r.error.retryAt)))) invalid();
 	if (r.plan != null) {
 		const p = r.plan;
+		if (p.alternativesSearched != null && typeof p.alternativesSearched !== 'boolean') invalid();
 		if (Array.isArray(p.research?.gaps) && p.research.gaps.some(gap => gap.missingFields != null && (!Array.isArray(gap.missingFields) || gap.missingFields.length > 9 || gap.missingFields.some(field => !Object.hasOwn(FIELDS, field))))) invalid();
 		if (p.research != null && (p.research.version !== 1 || !['source_coverage_gap', 'available_actions_exhausted', 'budget_exhausted', 'model_stopped'].includes(p.research.stopReason)
 			|| !integer(p.research.decisions) || p.research.decisions > 2 || !Array.isArray(p.research.actions) || p.research.actions.length > 12 || p.research.actions.some(action => !string(action.tool, 80) || !string(action.status, 50) || (action.schemeId != null && !/^[a-f\d]{24}$/.test(action.schemeId)) || (action.resultCount != null && (!integer(action.resultCount) || action.resultCount > 4)))
@@ -130,11 +131,13 @@ export function parseRun(value) {
 			&& (!p.entries.length || p.answer.diagnostics.length || p.answer.rejectedAssessments
 				|| p.entries.some(e => e.answer?.conditions?.some(c => c.status === 'unknown')))) invalid();
 		for (const e of p.entries) {
+			if (e.relationship != null && (e.relationship !== 'alternative' || !Array.isArray(e.alternativeFor) || !e.alternativeFor.length || e.alternativeFor.length > 12 || e.alternativeFor.some(id => !p.targets?.some(target => target.id === id)) || e.targetIds?.length)) invalid();
+			if (e.alternativeFor != null && e.relationship !== 'alternative') invalid();
 			if (e.region != null && !string(e.region, 200)) invalid();
 			if (e.targetIds != null && (!Array.isArray(e.targetIds) || e.targetIds.length > 12 || e.targetIds.some(id => !p.targets?.some(target => target.id === id && target.candidateIds.includes(e.schemeId))))) invalid();
 			if (e.answer?.fundingRelevance != null && !['supported', 'contradicted', 'unknown'].includes(e.answer.fundingRelevance)) invalid();
 			if (e.answer?.conditions?.some(c => (c.validationCode != null && !/^[A-Z_]{3,60}$/.test(c.validationCode)) || (c.dependsOn != null && (!Array.isArray(c.dependsOn) || c.dependsOn.length > 19 || c.dependsOn.some(id => !e.retrieval?.conditions.some(r => r.id === id)))) || c.evidence?.some(proof => proof.span != null && (!integer(proof.span.charStart) || !integer(proof.span.charEnd) || !e.citations?.some(citation => citation.id === proof.evidenceId && proof.span.charStart >= citation.evidence.charStart && proof.span.charEnd <= citation.evidence.charEnd && citation.evidence.quote.slice(proof.span.charStart - citation.evidence.charStart, proof.span.charEnd - citation.evidence.charStart) === proof.quote))))) invalid();
-			if (e.answer != null && (!p.answer || typeof e.answer.concern !== 'boolean' || !string(e.answer.limitation) || !Array.isArray(e.answer.conditions) || e.answer.conditions.length > 19 || new Set(e.answer.conditions.map(c => c.requirementId)).size !== e.answer.conditions.length || e.answer.conditions.some(c =>
+			if (e.answer != null && (!p.answer || typeof e.answer.concern !== 'boolean' || !string(e.answer.limitation) || (e.answer.scopeNotice != null && !string(e.answer.scopeNotice, 300)) || !Array.isArray(e.answer.conditions) || e.answer.conditions.length > 19 || new Set(e.answer.conditions.map(c => c.requirementId)).size !== e.answer.conditions.length || e.answer.conditions.some(c =>
 				!e.retrieval?.conditions.some(r => r.id === c.requirementId) || !string(c.label, 1000) || !['supported', 'contradicted', 'unknown'].includes(c.status) || !['recorded_check', 'source_interpretation', 'unresolved'].includes(c.basis) || !string(c.explanation, 1000)
 				|| !Array.isArray(c.evidence) || c.evidence.length > 3 || c.evidence.some(proof => !['supports', 'contradicts'].includes(proof.relation) || !string(proof.quote, 1400) || !proof.quote.trim() || !e.citations?.some(citation => citation.id === proof.evidenceId && citation.evidence.quote.includes(proof.quote)))
 				|| (c.basis === 'source_interpretation' && c.status !== 'unknown' && !c.evidence.length)))) invalid();
@@ -180,11 +183,11 @@ export function planText(run) {
 			...[...run.plan.coverage.reviewed, ...run.plan.coverage.excluded].flatMap(item => [`${item.title}: ${item.qualification?.status === "excluded" ? qualificationLabel("excluded") : retrievalLabel(item.status)}; ${item.examined ? 'excerpts examined' : 'excerpts not examined'}`,
 				...(item.qualification?.reasons ?? []).map(reason => `Not suitable: ${reason}`), ...item.conditions.map(condition => `- ${condition.label}: ${condition.status}${condition.evidenceIds.length ? '; related excerpts located, applicability unverified' : ''}`)]),
 			...run.plan.coverage.deferred.map(item => `Not examined within this run's allowance: ${item.title}`)] : []),
-		...run.plan.entries.flatMap(entry => ["", entry.title, qualificationLabel(candidateStatus(entry)), ...(entry.qualification?.supported ?? []).map(text => `Supported by records: ${text}`), ...(entry.qualification?.unresolved ?? []).map(text => `Still to check: ${text}`), ...(entry.qualification?.reasons ?? []).map(text => `Not suitable: ${text}`), `Recorded cycle: ${entry.academicYear ?? "Unknown"}`, `Recorded deadline: ${entry.deadline ?? "Unknown"}`,
+		...run.plan.entries.flatMap(entry => ["", entry.title, ...(entry.relationship === 'alternative' ? ["Alternative programme: separate from the requested scheme; its policy does not answer the original named-scheme question."] : []), qualificationLabel(candidateStatus(entry)), ...(entry.qualification?.supported ?? []).map(text => `Supported by records: ${text}`), ...(entry.qualification?.unresolved ?? []).map(text => `Still to check: ${text}`), ...(entry.qualification?.reasons ?? []).map(text => `Not suitable: ${text}`), `Recorded cycle: ${entry.academicYear ?? "Unknown"}`, `Recorded deadline: ${entry.deadline ?? "Unknown"}`,
 			`Recorded rule check: ${entry.matching.status}; official eligibility not confirmed.`, entry.statusReason,
 			...(entry.answer ? [entry.answer.limitation, ...entry.answer.conditions.flatMap(c => [`${c.label}: ${c.status} (${c.basis}). ${c.explanation}`, ...c.evidence.map(proof => `Quote: ${proof.quote}\nSource: ${entry.citations.find(c => c.id === proof.evidenceId).evidence.url}`)])] : []),
 			...(entry.sourceChecks?.length ? entry.sourceChecks.map(check => `Official source check (${check.checkedAt}): ${sourceCheckText(check)} Source: ${check.url}`) : ["Official source check: Not performed by this investigation."]),
-			...entry.citations.map(c => `Source: ${c.evidence.url}${c.evidence.page ? ` (page ${c.evidence.page})` : ""}\nQuote: ${c.evidence.quote}`),
+			...entry.citations.map(c => `Source: ${c.evidence.url}${c.evidence.locator ? ` (${c.evidence.locator})` : c.evidence.page ? ` (page ${c.evidence.page})` : ""}\nQuote: ${c.evidence.quote}`),
 			...entry.nextSteps.map(step => `- ${step}`)]), ...(run.plan.entries.length ? [] : ["No sufficiently supported shortlist could be prepared."]),
 		...(run.plan.answer?.reason ? ['', 'Technical validation details', run.plan.answer.reason, ...(run.plan.answer.diagnostics ?? []).map(d => `${d.code}${d.requirementId ? ` (${d.requirementId})` : ''}`)] : [])].join("\n");
 }

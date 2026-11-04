@@ -1,14 +1,81 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseResearchIntent, compileResearchIntent, intentMessages, intentResponseFormat, RESEARCH_INTENT_RESPONSE_FORMAT } from '../../src/agents/navigator/researchIntent.js';
+import { parseResearchIntent, validateResearchIntent, compileResearchIntent, intentMessages, intentResponseFormat, RESEARCH_INTENT_RESPONSE_FORMAT } from '../../src/agents/navigator/researchIntent.js';
 import { createGroqProvider } from '../../src/agents/navigator/groqProvider.js';
 import { assessRetrieval, providedApplicantFields } from '../../src/agents/navigator/retrievalCoverage.js';
+import fs from 'node:fs';
+import { runStudentCase } from '../../evaluations/studentRunner.js';
+import { loadStudentCorpus, PRAGATI } from '../../evaluations/studentQuestions.js';
 
 const brief = 'I belong to the SC category and got admitted to B.Tech. My family annual income is 5 lakhs. Am I eligible for the Top Class Education Scheme or the Post-Matric SC scholarship?';
 const condition = (field, operator, value, quote, role = 'applicant_current') => ({ field, role, operator, value, source: { messageIndex: 0, quote } });
 const intent = constraints => ({ objective: 'Compare eligibility for the two requested schemes',
 	searchQuery: 'Top Class Education Scheme Post-Matric SC scholarship', constraints, questions: [], ambiguities: [] });
 const parse = (raw, goal = brief) => parseResearchIntent({ intentFormat: 'json_schema', message: { content: JSON.stringify(raw) } }, intentMessages(goal));
+
+const renewalBrief = 'I received the AICTE Pragati scholarship in my first year of B.Tech and have now been promoted to fourth year. Can I continue receiving it? What academic conditions apply, and what documents do I need for renewal?';
+const questionIntent = quote => ({ ...intent([]), questions: [{ text: 'What academic conditions apply?', source: { messageIndex: 0, quote } }] });
+
+test('compound renewal question anchors recover only a uniquely traceable clause ending', () => {
+	const raw = questionIntent('What academic conditions apply?');
+	const result = parse(raw, renewalBrief);
+	assert.equal(result.questions[0].source.quote, 'What academic conditions apply');
+	assert.equal(result.questions[0].text, 'What academic conditions apply?');
+	assert.equal(raw.questions[0].source.quote, 'What academic conditions apply?', 'the model payload is not mutated');
+	const compiled = compileResearchIntent(result);
+	assert.equal(compiled.report.status, 'interpreted');
+	assert.ok(compiled.retrieval.requirements.some(r => r.source.quote === 'What academic conditions apply'));
+});
+
+test('request whitespace alignment retains original UTF-16 source text and message ownership', () => {
+	const goal = '🎓 What academic\n  conditions apply, and what documents are needed?';
+	assert.equal(parse(questionIntent('What academic conditions apply?'), goal).questions[0].source.quote, 'What academic\n  conditions apply');
+	assert.equal(parse(questionIntent('What academic conditions apply'), goal).questions[0].source.quote, 'What academic\n  conditions apply');
+	const wrongMessage = questionIntent('What academic conditions apply?'); wrongMessage.questions[0].source.messageIndex = 1;
+	assert.throws(() => parse(wrongMessage, goal), error => error.code === 'INVALID_RESEARCH_INTENT');
+});
+
+test('anchor repair rejects substitutions, omitted words, changed facts, truncated clauses and ambiguous formatting', () => {
+	for (const [goal, quote] of [
+		[renewalBrief, 'Can I continue receiving the scholarship?'],
+		[renewalBrief, 'What academic requirements apply?'],
+		[renewalBrief, 'have now been promoted to third year'],
+		['What academic conditions do not apply, and why?', 'What academic conditions apply?'],
+		['What academic conditions apply only to renewals?', 'What academic conditions apply?'],
+		['What academic conditions apply? What academic conditions apply?', 'What  academic conditions apply?'],
+		['What academic conditions apply, and What academic conditions apply;', 'What academic conditions apply?'],
+	]) assert.throws(() => parse(questionIntent(quote), goal), error => error.code === 'INVALID_RESEARCH_INTENT', quote);
+	assert.throws(() => parse(intent([condition('other', 'include', 'academic conditions', 'What academic conditions apply?')]), renewalBrief), error => error.code === 'INVALID_RESEARCH_INTENT', 'terminal punctuation repair is question-only');
+});
+
+test('the reported renewal wording reaches all three cited topics in an offline graph replay', async () => {
+	// Scripted intent plus an unchanged historical answer verifies execution and
+	// provenance only. It is not a new Gemini comprehension/quality measurement.
+	const read = name => JSON.parse(fs.readFileSync(new URL(`../../evaluations/results/${name}`, import.meta.url)));
+	const live = read('2026-11-01-gemini-postfix-observation.json'), receipt = read('2026-11-01-gemini-postfix-receipt.json');
+	const raw = JSON.parse(live.modelResponses[0].message.content);
+	raw.constraints.find(c => c.field === 'applicationType').source.quote = 'renewal';
+	raw.questions = [
+		{ text: 'Can I continue receiving it?', source: { messageIndex: 0, quote: 'Can I continue receiving it?' } },
+		{ text: 'What academic conditions apply?', source: { messageIndex: 0, quote: 'What academic conditions apply?' } },
+		{ text: 'What documents do I need for renewal?', source: { messageIndex: 0, quote: 'what documents do I need for renewal?' } },
+	];
+	const calls = [];
+	const result = await runStudentCase({ item: { id: 'reported-renewal-wording', question: renewalBrief }, corpus: loadStudentCorpus(), config: receipt.budgets,
+		provider: { name: 'offline-replay', model: 'scripted', async complete({ mode }) {
+			calls.push(mode);
+			if (mode === 'research_intent') return { intentFormat: 'json_schema', message: { content: JSON.stringify(raw) } };
+			assert.equal(mode, 'evidence_answer'); return structuredClone(live.modelResponses.find(r => r.mode === mode));
+		} } });
+	assert.deepEqual(calls, ['research_intent', 'evidence_answer']);
+	assert.equal(result.plan.answer.rejectedAssessments, 0);
+	const degree = result.plan.entries.find(e => e.schemeId === PRAGATI);
+	assert.equal(degree.answer.conditions.find(c => c.requirementId === 'q0').status, 'unknown');
+	for (const id of ['q0', 'q1', 'q2']) assert.ok(degree.answer.conditions.find(c => c.requirementId === id).evidence.length > 0);
+	assert.match(degree.answer.conditions.find(c => c.requirementId === 'q1').explanation, /forfeit/);
+	assert.match(degree.answer.conditions.find(c => c.requirementId === 'q2').explanation, /passing certificate or marksheet/);
+	assert.equal(degree.matching.status, 'unknown');
+});
 
 test('an exact stated income is representable without weakening it into a ceiling or inventing private matching inputs', () => {
 	const raw = intent([condition('category', 'include', 'SC', 'SC category'), condition('educationLevel', 'include', 'UG', 'got admitted to B.Tech'),
@@ -36,7 +103,7 @@ test('local validation still rejects unsupported values and untraceable user cla
 	for (const constraints of [[condition('incomeCeiling', 'include', '500000', '5 lakhs')],
 		[condition('educationLevel', 'include', 'B.Tech', 'B.Tech')], [condition('gender', 'lt', 'Female', 'SC')],
 		[condition('state', 'include', 'Goa', 'invented quote')]]) {
-		assert.throws(() => parse(intent(constraints)), error => {
+		assert.throws(() => validateResearchIntent(intent(constraints), intentMessages(brief)), error => {
 			assert.equal(error.code, 'INVALID_RESEARCH_INTENT');
 			assert.ok(error.intentDiagnostics.length > 0);
 			assert.doesNotMatch(JSON.stringify(error.intentDiagnostics), /500000|invented quote|B.Tech|Female/);

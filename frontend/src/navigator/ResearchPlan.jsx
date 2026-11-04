@@ -11,9 +11,11 @@ import {
 	SlidersHorizontal,
 	X,
 	Info,
+	Search,
+	ListChecks,
+	LoaderCircle,
 } from "lucide-react";
 import {
-	planText,
 	safeSourceUrl,
 	FIELDS,
 	candidateStatus,
@@ -24,23 +26,20 @@ import { studentCondition, studentFindings } from "./studentFindings.js";
 import SourceDrawer from "./SourceDrawer";
 import { AnswerNotice } from "./EvidenceAnswer";
 import FindingsComparison from "./FindingsComparison";
-import {
-	BoardCurator,
-	ConfusedDetective,
-} from "../components/AnimatedIllustrations";
+import { downloadResearchPdf, RESEARCH_NEXT_STEPS as tasks } from './researchPdf';
 
 // How many findings a card shows before the rest move into "All conditions & sources".
 const PREVIEW_LIMIT = 3;
 
 const groups = {
 	all: "All",
-	promising: "Supporting findings",
-	unconfirmed: "Still to check",
-	excluded: "Restrictions",
+	promising: "Supported",
+	unconfirmed: "To check",
+	excluded: "Excluded",
 };
 const groupLabel = {
-	promising: "Some conditions supported",
-	unconfirmed: "More information needed",
+	promising: "Some conditions fit",
+	unconfirmed: "Still to check",
 	concern: "Eligibility concern",
 	excluded: "Does not fit",
 };
@@ -49,12 +48,6 @@ const stateWord = {
 	contradicted: "Conflicts",
 	unknown: "To check",
 };
-const tasks = [
-	"Read the current official guideline",
-	"Review unresolved eligibility conditions",
-	"Confirm the current application window",
-];
-
 const host = (url) => {
 	try {
 		return new URL(url).hostname.replace(/^www\./, "");
@@ -65,7 +58,7 @@ const host = (url) => {
 const targetMessage = (status) =>
 	({
 		not_found:
-			"We couldn’t locate this named scheme in the saved catalogue. Other awards have not been substituted. Try its official name or check the provider’s guideline.",
+			"We couldn’t confirm this named scheme in the saved catalogue. Its policy question remains open. Any related programmes below are separate options with their own conditions.",
 		excluded:
 			"A recorded eligibility requirement conflicts with your stated conditions.",
 		needs_evidence:
@@ -73,9 +66,6 @@ const targetMessage = (status) =>
 	})[status] ??
 	"The findings below cover this scheme. Supported conditions and open questions are shown separately; full eligibility is not confirmed.";
 
-/* ------------------------------------------------------------------
-   2. Add this helper next to `host` / `targetMessage` (module level):
-   ------------------------------------------------------------------ */
 // "Course level: UG" -> ["Course level", "UG"]; text without a label returns [null, text].
 const splitCondition = (text) => {
 	const value = String(text ?? "");
@@ -88,13 +78,16 @@ export default function ResearchPlan({ research, query }) {
 		plan = run?.plan;
 	const [source, openSource] = useState(null),
 		[filter, setFilter] = useState("all"),
+		[search, setSearch] = useState(""),
 		[downloadNote, setDownloadNote] = useState("");
 	const [checked, setChecked] = useState([]);
+	const [downloading, setDownloading] = useState(false);
 	const [comparisonIds, setComparisonIds] = useState([]),
 		[comparing, setComparing] = useState(false);
 	const comparisonRef = useRef(null),
 		compareButtonRef = useRef(null);
 	const summary = plan ? researchSummary(plan) : null;
+	const onlyAlternatives = Boolean(plan?.entries.length) && plan.entries.every(entry => entry.relationship === 'alternative');
 	// Store IDs, not copied findings: refreshed server results remain authoritative.
 	const selected = comparisonIds
 		.map((id) => summary?.entries.find((entry) => entry.schemeId === id))
@@ -122,23 +115,22 @@ export default function ResearchPlan({ research, query }) {
 			});
 		});
 	}
-	function download() {
-		const url = URL.createObjectURL(
-			new Blob([planText(run)], { type: "text/plain;charset=utf-8" }),
-		);
-		const link = document.createElement("a");
-		link.href = url;
-		link.download = "udaan-research-notes.txt";
-		link.click();
-		setTimeout(() => URL.revokeObjectURL(url), 1000);
-		setDownloadNote(
-			"Your notes include the findings, open questions and original sources.",
-		);
+	async function download() {
+		if (downloading) return;
+		setDownloading(true);
+		setDownloadNote('Putting your PDF notebook together…');
+		try {
+			await downloadResearchPdf(run, checked);
+			setDownloadNote('Your PDF is ready, with findings, open questions and clickable sources.');
+		} catch {
+			setDownloadNote('Your PDF could not be created. Please try saving it again. Your notes are still here.');
+		} finally { setDownloading(false); }
 	}
-	function inspect(entry, citation) {
+	function inspect(entry, citation, proof) {
 		openSource({
 			...citation,
 			title: entry.title,
+			highlightQuote: proof?.quote,
 			sourceCheck: entry.sourceChecks?.find(
 				(c) =>
 					c.snapshotId === String(citation.evidence.snapshotId) &&
@@ -151,10 +143,11 @@ export default function ResearchPlan({ research, query }) {
 	const filtered =
 		summary?.entries.filter(
 			(entry) =>
-				filter === "all" ||
+				(filter === "all" ||
 				(filter === "excluded"
 					? ["excluded", "concern"].includes(findingGroup(entry))
-					: findingGroup(entry) === filter),
+					: findingGroup(entry) === filter)) &&
+				`${entry.title} ${entry.organization || ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
 		) ?? [];
 	const sourceButton = (entry, proof, index = 0) => {
 		const citation = entry.citations.find((c) => c.id === proof.evidenceId);
@@ -164,7 +157,7 @@ export default function ResearchPlan({ research, query }) {
 					type="button"
 					className="rp-proof"
 					key={proof.evidenceId + index}
-					onClick={() => inspect(entry, citation)}
+					onClick={() => inspect(entry, citation, proof)}
 				>
 					<BookOpen size={13} /> Read source
 					{citation.evidence.page ? ` (p. ${citation.evidence.page})` : ""}
@@ -207,15 +200,16 @@ export default function ResearchPlan({ research, query }) {
 		targets.length > 0 || gaps.length > 0 || Boolean(plan?.answer);
 	const notes = plan
 		? [
+				plan.preparation === "catalogue" && plan.aiAssistance === "not_requested" &&
+					"Catalogue notes prepared without AI assistance. Check the original sources before applying.",
 				plan.preparation === "collected_evidence" &&
-					"Research paused. These notes use saved sources without another AI call.",
-				!plan.answer &&
-					plan.preparation === "catalogue" &&
-					`These notes use the saved catalogue${plan.aiAssistance !== "search_planning" ? " without AI assistance" : ""}. Some of your conditions may still need checking.`,
+					"Research paused. These notes use collected evidence without another AI call. Some questions may still be unanswered.",
 				plan.intent?.status === "unavailable" &&
-					"We couldn’t reliably understand all your conditions. These are catalogue possibilities, rather than personalised recommendations.",
+					"Your question needs clarification. These results are not personalised yet.",
 			].filter(Boolean)
 		: [];
+	const openConditions = summary?.entries.reduce((total, entry) => total +
+		(entry.answer ? entry.answer.conditions.filter(item => item.status === "unknown").length : entry.matching.unknownCount), 0) ?? 0;
 
 	const asked = plan?.intent
 		? plan.intent.requirements?.length
@@ -230,10 +224,9 @@ export default function ResearchPlan({ research, query }) {
 		<>
 			<header className="rp-head">
 				<div className="rp-head-text">
+					<span className="nvd-kicker"><BookOpen size={15} aria-hidden="true" /> YOUR SCHOLARSHIP NOTEBOOK</span>
 					<h1>
-						{plan && !plan.entries.length
-							? "Let’s narrow this down."
-							: "Here’s what we found."}
+						Your findings
 					</h1>
 					{plan && (
 						<p className="rp-question">
@@ -245,20 +238,17 @@ export default function ResearchPlan({ research, query }) {
 					)}
 				</div>
 				<div className="rp-head-side">
-					<span className="rp-head-art" aria-hidden="true">
-						{plan?.entries.length ? (
-							<BoardCurator size={104} />
-						) : (
-							<ConfusedDetective size={104} />
-						)}
-					</span>
 					{plan && (
 						<button
 							className="nv-button nv-button-paper"
 							onClick={download}
 							type="button"
+							disabled={downloading}
+							aria-busy={downloading}
+							aria-label={downloading ? 'Making your PDF…' : 'Save notes'}
 						>
-							<Download size={16} /> Save notes
+							{downloading ? <LoaderCircle size={16} className="nv-pdf-spinner" /> : <Download size={16} />} {downloading ? 'Making your PDF…' : 'Save notes'}
+							{!downloading && <span className="rp-pdf-tag" aria-hidden="true">PDF</span>}
 						</button>
 					)}
 				</div>
@@ -266,19 +256,25 @@ export default function ResearchPlan({ research, query }) {
 			<p className="rp-save-note" role="status">
 				{downloadNote}
 			</p>
+			{plan && <nav className="rp-shortcuts" aria-label="Jump to findings sections"><a href="#nv-saved-findings"><Search size={15} aria-hidden="true" /> Explore findings <ArrowRight size={14} aria-hidden="true" /></a><a href="#research-next-steps"><ListChecks size={15} aria-hidden="true" /> Your next steps <ArrowRight size={14} aria-hidden="true" /></a></nav>}
+			{plan && <dl className="rp-metrics" aria-label="Research summary">
+				<div><dt><BookOpen size={17} /> Scholarships reviewed</dt><dd>{summary.entries.length}</dd></div>
+				<div className="is-supported"><dt><Check size={17} /> With supporting findings</dt><dd>{summary.counts.promising}</dd></div>
+				<div className="is-unknown"><dt><CircleHelp size={17} /> Conditions to check</dt><dd>{openConditions}</dd></div>
+			</dl>}
 
 			{!plan ? (
-				<section className="nv-empty">
+				<section className="nv-empty" aria-busy={research.loading} aria-label="Findings availability">
 					<BookOpen size={36} />
 					<h2>
 						{research.loading
 							? "Opening your findings…"
 							: "Your findings will appear here."}
 					</h2>
-					<p>Start with a question, or open one of your saved searches.</p>
-					<Link className="nv-button" to={`/navigator/investigation${query}`}>
-						Open research <ArrowRight size={16} />
-					</Link>
+					{!research.loading && <p>Ask a question to get started.</p>}
+					{!research.loading && <Link className="nv-button" to={run ? `/navigator/investigation${query}` : '/navigator'}>
+						{run ? 'Open saved research' : 'Ask a question'} <ArrowRight size={16} />
+					</Link>}
 				</section>
 			) : (
 				<>
@@ -367,7 +363,7 @@ export default function ResearchPlan({ research, query }) {
 						</section>
 					)}
 					{hasPanel && (
-						<details className="rp-panel" open={needsAttention > 0}>
+						<details className="rp-panel" id="research-open-questions" open={needsAttention > 0 && !onlyAlternatives}>
 							<summary>
 								Open questions and notes
 								{needsAttention + gaps.length > 0 && (
@@ -444,6 +440,7 @@ export default function ResearchPlan({ research, query }) {
 					)}
 					{plan.entries.length > 0 && (
 						<>
+							<div className="rp-section-heading"><h2>{onlyAlternatives ? 'Related scholarships to explore' : 'Scholarships'} <span>{summary.entries.length}</span></h2><label className="rp-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Search scholarship findings" placeholder="Search scholarships" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
 							<nav
 								className="rp-filters"
 								aria-label="Filter scholarship findings"
@@ -511,10 +508,11 @@ export default function ResearchPlan({ research, query }) {
 											className={`rp-card is-${group}`}
 											data-finding-group={group}
 										>
-											<span className="rp-tab">{groupLabel[group]}</span>
+											<span className="rp-tab">{group === 'promising' ? <Check size={14} /> : group === 'excluded' ? <X size={14} /> : <CircleHelp size={14} />}{groupLabel[group]}</span>
 											<header className="rp-card-head">
 												<div>
 													<h2>{entry.title}</h2>
+													{entry.relationship === 'alternative' && <p className="rp-alternative">Alternative programme · separate conditions apply</p>}
 													{entry.organization && (
 														<p className="rp-issuer">{entry.organization}</p>
 													)}
@@ -533,7 +531,7 @@ export default function ResearchPlan({ research, query }) {
 													) : (
 														<Columns3 size={14} />
 													)}
-													{isSelected ? "Selected" : "Compare"}
+													Compare
 												</button>
 											</header>
 
@@ -547,6 +545,7 @@ export default function ResearchPlan({ research, query }) {
 												</p>
 											)}
 
+											{(entry.answer?.scopeNotice || entry.answer?.conditions.some(c => c.basis === 'source_interpretation')) && <p className="nv-caveat rp-scope">{entry.answer.scopeNotice || 'These findings interpret recorded guidance. Confirm current-year applicability and your full eligibility with the scholarship provider.'}</p>}
 											{mismatch ? (
 												<p className="rp-blocker">
 													<X size={17} />
@@ -720,7 +719,7 @@ export default function ResearchPlan({ research, query }) {
 																			Source {i + 1}
 																			<small>
 																				{host(citation.evidence.url)}
-																				{citation.evidence.page
+																				{citation.evidence.locator ? `, ${citation.evidence.locator}` : citation.evidence.page
 																					? `, page ${citation.evidence.page}`
 																					: ""}
 																			</small>
@@ -809,11 +808,7 @@ export default function ResearchPlan({ research, query }) {
 									</button>
 								))}
 							</div>
-							<small>
-								{selected.length === 1
-									? "Choose one more to compare."
-									: "Uses saved findings, no AI call."}
-							</small>
+							{selected.length === 1 && <small>Choose one more to compare.</small>}
 							<button
 								type="button"
 								ref={compareButtonRef}
@@ -827,6 +822,55 @@ export default function ResearchPlan({ research, query }) {
 							</button>
 						</section>
 					)}
+					<section
+						className="rp-checklist" id="research-next-steps"
+						aria-label="Optional application checklist"
+					>
+						<div className="rp-checklist-head">
+							<h2 className="rp-sub"><ListChecks size={21} aria-hidden="true" /> Application checklist</h2>
+							<span>
+								{checked.length} of {tasks.length} done
+							</span>
+						</div>
+						<div
+							className="rp-progress"
+							role="progressbar"
+							aria-label="Checklist progress"
+							aria-valuemin={0}
+							aria-valuemax={tasks.length}
+							aria-valuenow={checked.length}
+						>
+							<i
+								style={{
+									transform: `scaleX(${checked.length / tasks.length})`,
+								}}
+							/>
+						</div>
+						<ul className="rp-tasks">
+							{tasks.map((task) => (
+								<li key={task}>
+									<label className="rp-task">
+										<input
+											type="checkbox"
+											checked={checked.includes(task)}
+											onChange={() =>
+												setChecked((current) =>
+													current.includes(task)
+														? current.filter((t) => t !== task)
+														: [...current, task],
+												)
+											}
+										/>
+										<span>{task}</span>
+									</label>
+								</li>
+							))}
+						</ul>
+						<p className="rp-checklist-note">
+							Personal reminders only. Ticking a box does not verify
+							eligibility or submit an application.
+						</p>
+					</section>
 					<section className="rp-refine">
 						<p>
 							<strong>Want to narrow it down?</strong> Add a detail and we’ll
@@ -915,56 +959,6 @@ export default function ResearchPlan({ research, query }) {
 									</section>
 								)}
 							</div>
-
-							<section
-								className="rp-checklist"
-								aria-label="Optional application checklist"
-							>
-								<div className="rp-checklist-head">
-									<h3 className="rp-sub">Optional application checklist</h3>
-									<span>
-										{checked.length} of {tasks.length} done
-									</span>
-								</div>
-								<div
-									className="rp-progress"
-									role="progressbar"
-									aria-label="Checklist progress"
-									aria-valuemin={0}
-									aria-valuemax={tasks.length}
-									aria-valuenow={checked.length}
-								>
-									<i
-										style={{
-											transform: `scaleX(${checked.length / tasks.length})`,
-										}}
-									/>
-								</div>
-								<ul className="rp-tasks">
-									{tasks.map((task) => (
-										<li key={task}>
-											<label className="rp-task">
-												<input
-													type="checkbox"
-													checked={checked.includes(task)}
-													onChange={() =>
-														setChecked((current) =>
-															current.includes(task)
-																? current.filter((t) => t !== task)
-																: [...current, task],
-														)
-													}
-												/>
-												<span>{task}</span>
-											</label>
-										</li>
-									))}
-								</ul>
-								<p className="rp-checklist-note">
-									Personal reminders only. Ticking a box does not verify
-									eligibility or submit an application.
-								</p>
-							</section>
 
 							<div className="rp-research-foot">
 								<Link

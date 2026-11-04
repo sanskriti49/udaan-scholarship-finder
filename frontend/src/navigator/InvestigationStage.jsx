@@ -51,6 +51,11 @@ export function SceneStage({ mood = "idle", chips = [], children }) {
 			data-mood={mood}
 			aria-hidden="true"
 		>
+			<svg className="nv-stage-terrain" viewBox="0 0 300 240" fill="none" aria-hidden="true">
+				<g stroke="#97ae88" opacity=".45"><path d="M-10 74c55-49 87 27 136-2s95-51 185-10M-8 88c54-49 93 27 141-2s93-45 178-9M-7 104c57-51 93 25 143-2s95-45 177-9M-10 183c54-30 82 25 139-5s112-32 179-3M-10 199c57-31 87 23 142-4s111-32 177-4" /></g>
+				<path d="M21 173c16-64 76 12 105-36s92-50 148-20" stroke="#9aab7e" strokeWidth="2" strokeDasharray="4 6" />
+				<circle cx="22" cy="172" r="5" fill="#edc55e" stroke="#45643d" /><circle cx="273" cy="117" r="5" fill="#fff9df" stroke="#45643d" />
+			</svg>
 			<span className="nv-stage-sun" />
 			{tone === "working" && <span className="nv-scanline" />}
 			{["search", "read"].includes(mood) && (
@@ -152,15 +157,12 @@ export function StageRail({ events = [], busy = false, status = "ready" }) {
 					);
 				})}
 			</ol>
-			<small className="nv-rail-note">
-				Steps appear as they happen.
-			</small>
 		</div>
 	);
 }
 export function NowLine({ label }) {
 	return (
-		<div className="nv-now">
+		<div className="nv-now" role="status" aria-live="polite" aria-atomic="true">
 			<span className="nv-now-label">Now</span>
 			<span>{label}</span>
 			<span className="nv-dots" aria-hidden="true">

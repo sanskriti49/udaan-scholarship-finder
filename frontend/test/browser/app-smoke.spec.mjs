@@ -14,7 +14,9 @@ const scholarship = {
 for (const path of ['/scholarships', '/bookmarks']) test(`initial ${path} load recovers from database startup without refreshing`, async ({ page }) => {
   const attempted = new Map(), succeeded = new Set(), writes = [];
   let readyAt;
-  await page.addInitScript(() => {
+  // This contract covers startup GET recovery. Signed-in catalogue discovery
+  // uses an explicit POST and deliberately does not get automatic write retries.
+  if (path === '/bookmarks') await page.addInitScript(() => {
     localStorage.setItem('token', 'synthetic-startup-token');
     localStorage.setItem('user', JSON.stringify({ _id: 'startup-user', name: 'Test student' }));
   });
@@ -32,8 +34,10 @@ for (const path of ['/scholarships', '/bookmarks']) test(`initial ${path} load r
   await page.goto(path);
   await expect(page.getByText('The scholarship service did not respond.', { exact: true })).toHaveCount(0);
   await expect(page.getByText(scholarship.title, { exact: true }).first()).toBeVisible();
-  await expect.poll(() => succeeded.has('/api/bookmarks')).toBe(true);
-  await expect.poll(() => succeeded.has('/api/notifications/unread-count')).toBe(true);
+  if (path === '/bookmarks') {
+    await expect.poll(() => succeeded.has('/api/bookmarks')).toBe(true);
+    await expect.poll(() => succeeded.has('/api/notifications/unread-count')).toBe(true);
+  }
   expect(attempted.get(`/api${path}`)).toBeGreaterThan(1);
   expect(writes).toEqual([]);
 });

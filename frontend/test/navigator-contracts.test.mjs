@@ -6,6 +6,19 @@ import { createResearchTools } from "../../backend/src/agents/navigator/research
 import { compileResearchIntent } from '../../backend/src/agents/navigator/researchIntent.js';
 import { answerPlanFixture } from '../../backend/test/answerFixture.js';
 
+test('related programmes retain a separate identity in public results and exported notes', async () => {
+  const plan = await answerPlanFixture();
+  plan.targets = [{ id: 's0', name: 'Unconfirmed named award', status: 'not_found', candidateIds: [], excludedIds: [] }];
+  plan.alternativesSearched = true;
+  plan.entries[0] = { ...plan.entries[0], relationship: 'alternative', alternativeFor: ['s0'], targetIds: [] };
+  const result = { ...run(), plan };
+  assert.equal(parseRun(result).plan.entries[0].relationship, 'alternative');
+  assert.match(planText(result), /Alternative programme: separate from the requested scheme/);
+  for (const patch of [{ relationship: 'requested' }, { alternativeFor: ['s9'] }, { targetIds: ['s0'] }, { alternativeFor: [] }]) {
+    const copy = structuredClone(result); Object.assign(copy.plan.entries[0], patch); assert.throws(() => parseRun(copy));
+  }
+});
+
 test('provider disclosures use known labels and never display unknown provider content', () => {
   assert.equal(providerLabel('groq'), 'Groq'); assert.equal(providerLabel('gemini'), 'Google Gemini');
   assert.equal(providerLabel(undefined), 'the configured AI service');

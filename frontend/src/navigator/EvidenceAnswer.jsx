@@ -31,6 +31,7 @@ const failureText = {
 export function AnswerNotice({ answer }) {
   if (!answer) return null;
   const reasons = {
+    TARGET_UNCONFIRMED: 'These findings concern related programmes. The original question about the named scheme remains unanswered; its policy cannot be established from another programme’s rules.',
     INSUFFICIENT_EVIDENCE: 'The stored sources do not contain enough usable policy information to answer this question.',
     SOURCE_COVERAGE_GAP: 'The available documents did not provide usable policy evidence. This is a gap in source coverage; it does not mean you are ineligible.',
     MODEL_LIMIT: 'The AI allowance for this investigation was used. No extra request was made.',

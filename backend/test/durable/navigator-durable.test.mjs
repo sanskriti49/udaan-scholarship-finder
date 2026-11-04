@@ -38,6 +38,35 @@ const code = expected => error => error instanceof NavigatorError && error.code 
 const config = { enabled: true, maxModelCalls: 6, maxToolCalls: 12, globalDailyLimit: 100, userDailyLimit: 20 };
 const limits = { maxModelCalls: 6, maxToolCalls: 12 };
 
+test('related programme scope survives persistent checkpoints without answering the missing named target', async () => {
+  const { store } = await setup(), f = admissionFixture(), ownerId = owner();
+  f.state.schemes = [f.scheme];
+  f.snapshot._id = new mongoose.Types.ObjectId(f.snapshot._id);
+  f.scheme.fieldEvidence.forEach(ref => { ref.snapshotId = new mongoose.Types.ObjectId(ref.snapshotId); });
+  const goal = 'I am an SC student admitted to engineering. Does the Missing Target Scholarship cover my course?';
+  const source = quote => ({ messageIndex: 0, quote });
+  const intent = { objective: 'Research the named scholarship and stated engineering need', searchQuery: 'Missing Target engineering SC', ambiguities: [], questions: [], constraints: [
+    { field: 'category', role: 'applicant_current', operator: 'include', value: 'SC', source: source('SC') },
+    { field: 'stream', role: 'funding', operator: 'include', value: 'engineering', source: source('engineering') },
+    { field: 'scheme', role: 'investigate', operator: 'include', value: 'Missing Target Scholarship', source: source('Missing Target Scholarship') }] };
+  const provider = { name: 'fixture', model: 'scripted', async complete({ mode, messages }) {
+    if (mode === 'research_intent') return { intentFormat: 'json_schema', message: { content: JSON.stringify(intent) } };
+    if (mode === 'research_decision') { const packet = JSON.parse(messages.at(-1).content); return { message: { content: JSON.stringify({ actionId: packet.actions[0].id, query: '', focus: [] }) } }; }
+    return { message: { content: '{"assessments":[]}' } };
+  } };
+  const make = () => createDurableNavigator({ store, provider, repository: f.repository, config: { ...config, adaptiveResearch: true, maxToolCalls: 10, maxModelCalls: 3 }, env: {}, now: () => FIXTURE_NOW });
+  let run = await make().start(ownerId, request(goal));
+  for (let i = 0; i < 40 && ['ready', 'awaiting_input'].includes(run.status); i++) run = await advance(make(), ownerId, run, run.status === 'awaiting_input' ? { clarification: { skip: true, answers: {} } } : {});
+  assert.equal(run.status, 'completed', JSON.stringify(run.error));
+  assert.equal(run.plan.targets[0].status, 'not_found'); assert.equal(run.plan.alternativesSearched, true);
+  assert.equal(run.plan.entries[0].relationship, 'alternative'); assert.deepEqual(run.plan.entries[0].alternativeFor, ['s0']);
+  assert.equal(run.plan.answer.status, 'partial'); assert.equal(run.plan.answer.reason, 'TARGET_UNCONFIRMED');
+  assert.ok(run.plan.entries[0].citations.every(p => typeof p.evidence.snapshotId === 'string'));
+  assert.equal(run.events.filter(e => e.type === 'tool_completed' && e.action === 'find_alternatives').length, 1);
+  assert.ok(run.usage.modelCalls <= 3); assert.ok(run.usage.toolCalls <= 10);
+  parseRun(await publicRead(make(), store, ownerId, run.runId));
+});
+
 test('frequent execution checks omit research payloads while retaining ownership, cancellation and lease fencing', async () => {
   const { store } = await setup();
   const run = await start(store), { lease } = await acquire(store, run);
@@ -342,14 +371,14 @@ test('captured named-scheme failure replays through real Mongo discovery, indepe
 
 test('intent validation diagnostics survive HTTP recovery without storing rejected values or repeating inference', async () => {
 	const { store } = await setup(), ownerId = owner(); let calls = 0;
-	const bad = structuredClone(admissionIntent); bad.constraints[2].value = '500000';
+	const bad = structuredClone(admissionIntent); bad.constraints[2].value = '500000 INR';
 	const provider = providerFor(async () => { calls++; return response([intentCall(bad)]); });
 	const agent = catalogueService(store, provider);
 	let run = await advance(agent, ownerId, await agent.start(ownerId, request(admissionBrief)));
 	assert.equal(run.status, 'partial'); assert.equal(run.error.code, 'INVALID_RESEARCH_INTENT');
 	assert.match(run.error.message, /income condition/); assert.equal(run.usage.toolCalls, 0);
 	const diagnostic = run.events.find(event => event.type === 'model_failed').validation;
-	assert.deepEqual(diagnostic, [{ code: 'INVALID_INTENT_SCHEMA', section: 'constraints', index: 2, field: 'incomeCeiling' }]);
+	assert.deepEqual(diagnostic, [{ code: 'INVALID_INTENT_SCHEMA', section: 'constraints', index: 2, field: 'incomeCeiling', property: 'value', kind: 'invalid_type' }]);
 	assert.doesNotMatch(JSON.stringify(diagnostic), /500000|5 lakhs|B.Tech/);
 	const read = await publicRead(agent, store, ownerId, run.runId);
 	assert.deepEqual(read.events.find(event => event.type === 'model_failed').validation, diagnostic);
@@ -409,6 +438,61 @@ const advance = (agent, ownerId, run, extra = {}) => agent.advance(ownerId, { ru
 // Preserve the one-call operator configuration and legacy recovery regressions.
 // The production two-call answer path is exercised separately below.
 const catalogueService = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config: { ...config, maxModelCalls: 1, maxToolCalls: 8 }, env: {}, ...options });
+
+test('one intent correction persists across Mongo reconstruction and leaves the final call for a cited answer', async () => {
+ const {store,db}=await setup(), f=adaptiveFixture(), ownerId=owner(), base=adaptiveProvider(f), calls=[];
+ const bad=structuredClone(f.intent); bad.constraints[0].source.quote='PRIVATE_REJECTED_SOURCE';
+ const provider=providerFor(async request=>{
+  calls.push(request.mode);
+  if(calls.length===1) return {intentFormat:'json_schema',message:{content:JSON.stringify(bad)},usage:{inputTokens:10,outputTokens:10}};
+  return base.complete(request);
+ });
+ const create=()=>createDurableNavigator({store,provider,repository:f.repository,sourceChecker:f.sourceChecker,
+  config:{...config,adaptiveResearch:true,maxModelCalls:3,maxToolCalls:8},env:{},now:()=>FIXTURE_NOW});
+ let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
+ assert.equal(run.status,'ready'); assert.equal(run.usage.modelCalls,1); assert.equal(run.usage.toolCalls,0);
+ const raw=await store.getOwned(ownerId,run.runId), decoder=new NavigatorMongoCheckpointer({store,lease:{ownerId,runId:run.runId}});
+ const session=(await decoder.decode(raw.checkpoints[0].checkpoint)).channel_values.session;
+ assert.equal(session.intentCorrection.pending,true); assert.equal(session.intentCorrection.afterModelCalls,1);
+ assert.ok(!JSON.stringify(session).includes('PRIVATE_REJECTED_SOURCE')); assert.equal(session.intent,null);
+ for(let i=0;i<36&&run.status==='ready';i++) run=await advance(create(),ownerId,run);
+ assert.equal(run.status,'completed',JSON.stringify(run.error));
+ assert.deepEqual(calls,['research_intent','research_intent','evidence_answer']);
+ assert.equal(run.usage.modelCalls,3); assert.ok(run.plan.answer.acceptedAssessments>0);
+ assert.equal((await db.collection('navigator_quotas').findOne({_id:'fixture'})).used,3);
+ assert.ok(run.events.some(e=>e.action==='correct_intent'&&e.type==='model_completed'));
+ parseRun(await publicRead(create(),store,ownerId,run.runId));
+});
+
+test('an interrupted charged correction cannot make a duplicate provider request after reconstruction', async () => {
+ const {store}=await setup(), f=adaptiveFixture(), ownerId=owner(); let calls=0;
+ const bad=structuredClone(f.intent); bad.constraints[0].source.quote='PRIVATE_REJECTED_SOURCE';
+ const provider=providerFor(async()=>{
+  calls++; if(calls===1) return {intentFormat:'json_schema',message:{content:JSON.stringify(bad)}};
+  throw new NavigatorError('CANCELLED','Synthetic interruption after correction reservation');
+ });
+ const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3},env:{}});
+ let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
+ assert.equal(run.status,'ready'); run=await advance(create(),ownerId,run);
+ assert.equal(run.usage.modelCalls,2); assert.equal(calls,2); assert.equal(run.usage.toolCalls,0);
+ run=await advance(create(),ownerId,run);
+ assert.equal(calls,2); assert.equal(run.usage.modelCalls,2); assert.equal(run.usage.toolCalls,0);
+ assert.equal(run.error.code,'INVALID_RESEARCH_INTENT');
+});
+
+test('daily quota blocks correction before inference and cancellation erases its pending state', async () => {
+ const {store,db}=await setup(), f=adaptiveFixture(), ownerId=owner(); let calls=0;
+ const bad=structuredClone(f.intent); bad.constraints[0].source.quote='PRIVATE_REJECTED_SOURCE';
+ const provider=providerFor(async()=>{calls++;return {intentFormat:'json_schema',message:{content:JSON.stringify(bad)}};});
+ const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3,userDailyLimit:1},env:{}});
+ let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
+ assert.equal(run.status,'ready'); run=await advance(create(),ownerId,run);
+ assert.equal(run.status,'quota_exhausted'); assert.equal(calls,1); assert.equal(run.usage.modelCalls,1); assert.equal(run.usage.toolCalls,0);
+ assert.equal((await db.collection('navigator_quotas').findOne({_id:'fixture'})).used,1);
+ run=await create().cancel(ownerId,run.runId); assert.equal(run.status,'cancelled');
+ const raw=await store.getOwned(ownerId,run.runId); assert.deepEqual(raw.checkpoints,[]); assert.deepEqual(raw.privateProfile,{});
+ await assert.rejects(advance(create(),ownerId,run)); assert.equal(calls,1);
+});
 async function finishCatalogue(agent, ownerId, run) {
 	for (let i = 0; i < 14 && ["ready", "awaiting_input"].includes(run.status); i++) run = await advance(agent, ownerId, run, run.status === "awaiting_input" ? { clarification: { skip: true, answers: {} } } : {});
 	assert.equal(run.status, "completed", JSON.stringify(run.error)); return run;

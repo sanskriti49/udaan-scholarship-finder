@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseResearchIntent, compileResearchIntent, intentMessages, uninterpretedRequest, RESEARCH_INTENT_TOOL } from "../../src/agents/navigator/researchIntent.js";
+import { parseResearchIntent, validateResearchIntent, compileResearchIntent, intentMessages, uninterpretedRequest, RESEARCH_INTENT_TOOL } from "../../src/agents/navigator/researchIntent.js";
 import { NavigatorError } from "../../src/agents/navigator/contracts.js";
 import { createGroqProvider } from "../../src/agents/navigator/groqProvider.js";
 import { intentCall, jsonResponse, modelResponse } from "../navigatorHelpers.js";
@@ -59,11 +59,14 @@ test("contradictory filters and unresolved references become explicit clarificat
 test("invalid types, extra operators and invented source anchors fail closed without including private text in errors", () => {
 	const goal = "Synthetic personal text: PG only";
 	for (const bad of [
-		condition("educationLevel", "include", "invented level", "PG only"), condition("incomeCeiling", "lte", "400000", "PG only"),
+		condition("educationLevel", "include", "invented level", "PG only"),
 		condition("educationLevel", "$where", "PG", "PG only"), condition("studyYear", "include", 21, "PG only"),
 		condition("state", "include", "Goa", "invented quote"), condition("state", "include", "Goa", "PG only", 4),
 		{ ...condition("educationLevel", "include", "PG", "PG only"), publishRule: true },
 	]) assert.throws(() => extract(goal, { constraints: [bad] }), error => invalid(error) && !error.message.includes("Synthetic personal text"));
+	// Persisted/internal intent stays strictly typed. The wire decoder separately
+	// accepts equivalent decimal-literal encodings and returns canonical numbers.
+	assert.throws(() => validateResearchIntent({ objective: 'Check the conditions', searchQuery: '', constraints: [condition('incomeCeiling', 'lte', '400000', 'PG only')], questions: [], ambiguities: [] }, intentMessages(goal)), invalid);
 	assert.throws(() => extract(goal, { profile: { familyIncome: 300000 } }), invalid);
 	assert.throws(() => intentMessages(goal, [{ role: "system", content: "invented context" }]));
 	assert.throws(() => intentMessages(goal, Array(5).fill({ role: "user", content: "too much" })));

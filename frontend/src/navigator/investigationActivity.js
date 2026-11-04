@@ -22,7 +22,7 @@ export function investigationActivity(run, busy = false) {
   else if (run?.status === 'quota_exhausted') mood = 'quota';
   else if (run?.status === 'cancelled') mood = 'cancelled';
   else if (!working || ['partial', 'interrupted'].includes(run?.status)) mood = 'paused';
-  const label = active?.action === 'research_decision' ? 'Choosing which unanswered question to research next' : active?.action === 'answer_evidence' ? 'Answering from the source evidence' : active?.tool === 'retrieveOfficialGuideline' ? 'Opening the official guideline' : active?.type === 'model_started' ? 'Understanding your brief' : active ?
+  const label = active?.action === 'find_alternatives' ? 'Looking for related programmes using your stated details' : active?.action === 'correct_intent' ? 'Correcting the interpretation of your question' : active?.action === 'research_decision' ? 'Choosing which unanswered question to research next' : active?.action === 'answer_evidence' ? 'Answering from the source evidence' : active?.tool === 'retrieveOfficialGuideline' ? 'Opening the official guideline' : active?.type === 'model_started' ? 'Understanding your brief' : active ?
     (active.action === 'prepare_notes' ? 'Preparing notes from saved evidence' : ['Finding scholarships', 'Reading scholarship guidelines', 'Checking eligibility conditions', 'Preparing your findings'][index] ?? 'Checking what information is missing') :
     working ? 'Waiting for the next saved update' : null;
   const chips = [];

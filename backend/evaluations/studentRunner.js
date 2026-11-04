@@ -41,7 +41,7 @@ export async function runStudentCase({ item, corpus, provider, config, signal, c
     try { await graph.invoke(step ? null : { session }, graphConfig); }
     catch (e) { error = /^[A-Z_]{1,60}$/.test(e.code ?? '') ? e.code : 'EVALUATION_EXECUTION_FAILED'; }
     session = (await graph.getState(graphConfig)).values.session ?? session;
-    const failed = events.find(e => e.type === 'model_failed');
+		const failed = events.find(e => e.type === 'model_failed' && !e.correctionScheduled);
     if (failed) error = failed.code;
     if (error || ['completed', 'awaiting_input'].includes(session.status)) break;
     if (step === 27) error = 'EVALUATION_STEP_LIMIT';
