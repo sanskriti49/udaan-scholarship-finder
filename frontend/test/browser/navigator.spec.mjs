@@ -157,15 +157,31 @@ async function illustrationsStayInFrame(page) {
  expect(overflow, 'Illustrations must not draw facial features outside their artboard').toEqual([]);
 }
 
-for (const width of [390, 1440]) test(`notebook starters stay editable and useful without AI at ${width}px`, async ({page}) => {
+for (const width of [360, 390, 768, 901, 1024, 1440]) test(`map starters stay editable and useful without AI at ${width}px`, async ({page}) => {
  const {requests,errors} = await setup(page,{available:false});
  await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'}); await page.goto('/navigator');
  const starter = page.getByRole('button',{name:PROMPTS[0].label,exact:true});
+ await expect(page.locator('.nvd-map-art')).toBeVisible();
+ const stops = await page.locator('.nvd-map-stop').evaluateAll(elements => elements.map(element => {
+  const {left,top,right,bottom} = element.getBoundingClientRect(); return {left,top,right,bottom};
+ }));
+ expect(stops).toHaveLength(3);
+ for (let i=0; i<stops.length; i++) for (let j=i+1; j<stops.length; j++) {
+  const a=stops[i], b=stops[j];
+  expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, 'Map choices must not overlap').toBe(true);
+ }
+ for (let index=0; index<PROMPTS.length; index++) {
+  await page.getByRole('button',{name:PROMPTS[index].label,exact:true}).click();
+  await expect(page.getByLabel('Your research question')).toHaveValue(PROMPTS[index].goal);
+  await expect(page.locator('.nvd-map-route.is-selected')).toHaveCount(1);
+  await expect(page.locator('.nvd-map-route').nth(index)).toHaveClass(/is-selected/);
+ }
  await starter.click();
  const question = page.getByLabel('Your research question'); await expect(question).toBeFocused(); await expect(question).toHaveValue(PROMPTS[0].goal);
  await expect(starter).toHaveAttribute('aria-pressed','true');
  await question.fill('Could I renew a course award while changing my university?');
  await expect(starter).toHaveAttribute('aria-pressed','false');
+ await expect(page.locator('.nvd-map-route.is-selected')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Start research',exact:true})).toBeDisabled();
  const tools = page.getByRole('complementary',{name:'Tools that do not need AI'});
  await expect(tools.getByRole('link',{name:/Explore the catalogue/})).toHaveAttribute('href','/scholarships');
@@ -177,7 +193,9 @@ for (const width of [390, 1440]) test(`notebook starters stay editable and usefu
   await page.getByRole('combobox',{name:'Choose an example question'}).selectOption('1');
   await expect(question).toHaveValue(PROMPTS[1].goal); await expect(question).toBeFocused();
  }
- await page.evaluate(()=>scrollTo(0,0)); await noOverflow(page); await illustrationsStayInFrame(page); await page.screenshot({path:test.info().outputPath(`question-desk-${width}.png`),fullPage:true});
+ await page.evaluate(()=>scrollTo(0,0)); await noOverflow(page); await illustrationsStayInFrame(page);
+ await page.locator('.nvd-field-map').screenshot({path:test.info().outputPath(`question-map-${width}.png`)});
+ await page.screenshot({path:test.info().outputPath(`question-desk-${width}.png`),fullPage:true});
  expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]);
  expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['token','user']);
 });

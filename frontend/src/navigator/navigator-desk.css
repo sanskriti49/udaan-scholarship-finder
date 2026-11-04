@@ -81,19 +81,25 @@
 .nv-root .nvd-starters-heading h2 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 0 5px; font-size: 25px; line-height: 1.2; letter-spacing: -.025em; }
 .nvd-starters-heading h2 > span { font: 36px/1 Georgia, serif; transform: rotate(-10deg); }
 .nvd-starters-heading > p { margin: 0 0 19px; color: #63705e; font-size: 12px; }
-.nvd-starter-grid { display: grid; gap: 12px; }
-.nvd-starter { display: flex; align-items: center; gap: 14px; position: relative; width: 100%; min-height: 100px; padding: 16px; text-align: left; color: #203e35; border: 1.3px solid #b89b83; border-radius: 12px; box-shadow: 3px 3px 0 #c6b09b55; transition: transform .18s, box-shadow .18s; }
-.nvd-starter.stop-0 { background: #fae0d2; transform: rotate(-1deg); }
-.nvd-starter.stop-1 { background: #e8e0f6; border-color: #b1a4c5; transform: rotate(.7deg); }
-.nvd-starter.stop-2 { background: #e5edcf; border-color: #a8ba88; transform: rotate(-.5deg); }
+.nv-root .nvd-field-map { max-width: 540px; justify-self: center; }
+.nvd-map-surface { position: relative; width: 100%; min-height: 440px; aspect-ratio: 480 / 500; }
+.nvd-map-art { display: block; width: 100%; height: 100%; }
+.nvd-map-route { stroke: #8b9e78; transition: stroke .2s, stroke-width .2s; }
+.nvd-map-route.is-selected { stroke: #ae7020; stroke-width: 4; }
+.nvd-map-explorer { position: absolute; left: 7%; bottom: 19%; width: 23%; pointer-events: none; transform: rotate(-7deg); }
+.nvd-map-explorer svg { display: block; width: 100%; height: auto; }
+.nvd-starter-grid { display: contents; }
+.nvd-starter { display: flex; align-items: center; gap: 10px; position: absolute; width: 57%; min-height: 86px; padding: 13px; text-align: left; color: #203e35; border: 1.3px solid #b89b83; border-radius: 12px 12px 12px 3px; box-shadow: 3px 4px 0 #7d906e38; transition: transform .18s, box-shadow .18s; }
+.nvd-starter.stop-0 { top: 20%; left: 41%; background: #fae0d2; transform: rotate(2deg); }
+.nvd-starter.stop-1 { top: 43%; left: 2%; background: #e8e0f6; border-color: #b1a4c5; transform: rotate(-3deg); }
+.nvd-starter.stop-2 { top: 71%; left: 40%; background: #e5edcf; border-color: #a8ba88; transform: rotate(2deg); }
 .nvd-starter:hover { transform: translateY(-3px) rotate(0); box-shadow: 4px 6px 0 #203e3524; }
 .nvd-starter.is-selected { border: 2px solid #203e35; box-shadow: 3px 3px 0 #203e35; transform: rotate(0); }
-.nvd-starter-badge { display: grid; place-items: center; flex-shrink: 0; width: 44px; height: 44px; border: 1px solid #203e3533; border-radius: 12px; background: #fffdf780; }
+.nvd-starter-badge { display: grid; place-items: center; flex-shrink: 0; width: 35px; height: 38px; border: 1px solid #203e3533; border-radius: 10px; background: #fffdf780; }
 .nvd-stop-copy { display: grid; gap: 5px; min-width: 0; }
-.nvd-stop-copy small { font-size: 8px; font-weight: 700; letter-spacing: .09em; color: #576149; }
-.nvd-stop-copy strong { font: 700 17px/1.2 "Bricolage Grotesque", var(--font-sans); letter-spacing: -.015em; }
-.nvd-stop-copy > span { color: #53614f; font-size: 11px; line-height: 1.5; }
-.nvd-starter-arrow { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; margin-left: auto; border: 1px solid #203e3533; border-radius: 50%; background: #fffdf780; }
+.nvd-stop-copy small { font-size: 9px; font-weight: 700; letter-spacing: .09em; color: #576149; text-transform: uppercase; }
+.nvd-stop-copy strong { font: 700 15px/1.3 "Bricolage Grotesque", var(--font-sans); letter-spacing: -.015em; }
+.nvd-starter-arrow { display: grid; place-items: center; flex-shrink: 0; width: 24px; height: 24px; margin-left: auto; border: 1px solid #203e3533; border-radius: 50%; background: #fffdf780; }
 .nvd-starter-note { display: flex; align-items: center; gap: 6px; margin: 14px 0 0; color: #617056; font-size: 10px; }
 .nvd-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 17px 0; border-block: 1px dashed #bdc7b0; }
 .nvd-tool { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: #415e3b; font-size: 12px; font-weight: 550; text-decoration: none; }
@@ -159,11 +165,13 @@
   .nv-root .nvd-head { grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); gap: 12px; }
   .nvd-sidekick { height: 190px; }
   .nvd-sidekick-character { left: 28%; top: 10px; }
-  .nvd-stop-copy strong { font-size: 15px; }
-  .nvd-starter { gap: 10px; padding: 14px 12px; }
-  .nvd-starter-badge { width: 35px; height: 38px; }
-  .nvd-stop-copy > span { font-size: 10px; }
+  .nvd-stop-copy strong { font-size: 14px; }
+  .nvd-starter { gap: 7px; padding: 11px 10px; }
+  .nvd-starter-badge { width: 30px; height: 34px; }
   .nvd-data-note { font-size: 9px; }
+}
+@media (min-width: 761px) and (max-width: 900px) {
+  .nvd-expedition { grid-template-columns: minmax(0, 1fr); gap: 30px; }
 }
 @media (max-width: 760px) {
   .nv-root.nv-explorer { padding-top: 16px; }
@@ -180,10 +188,7 @@
   .nvd-mobile-starters { display: flex; align-items: center; gap: 9px; margin: 0 24px 14px; color: #625a75; font-size: 11px; }
   .nvd-mobile-starters select { flex: 1; min-width: 0; min-height: 42px; padding: 8px 10px; background: #eee6f8; color: #44375b; border: 1px solid #c7b7db; border-radius: 7px; font: inherit; font-weight: 600; }
   .nvd-expedition { grid-template-columns: minmax(0, 1fr); gap: 30px; }
-  .nvd-starter { min-height: 94px; padding: 14px 17px; }
-  .nvd-stop-copy strong { font-size: 17px; }
-  .nvd-stop-copy > span { font-size: 11px; }
-  .nvd-starter-badge { width: 42px; height: 42px; }
+  .nvd-starter { min-height: 80px; }
   .nvd-tools { gap: 4px 20px; }
   .nvd-first-page-doodle { display: none; }
   .nv-root.nv-explorer .nvi-mission { padding: 16px 12px; }
@@ -204,9 +209,14 @@
   .nv-root .nvd-submit { width: 100%; justify-content: center; }
   .nvd-data-note { padding-inline: 18px; font-size: 10px; }
   .nvd-field-grid { grid-template-columns: 1fr; }
-  .nvd-starter-badge { width: 35px; height: 38px; }
-  .nvd-stop-copy strong { font-size: 16px; }
-  .nvd-stop-copy > span { font-size: 10px; }
+  .nvd-starter { width: 59%; min-height: 76px; padding: 9px; }
+  .nvd-map-surface { min-height: 410px; }
+  .nvd-starter-badge { width: 27px; height: 32px; }
+  .nvd-starter-badge svg { width: 18px; }
+  .nvd-stop-copy strong { font-size: 12px; }
+  .nvd-stop-copy small { font-size: 8px; }
+  .nvd-starter-arrow { width: 20px; height: 20px; }
+  .nvd-starter-arrow svg { width: 14px; }
   .nvd-first-page { align-items: flex-start; }
   .nv-root .nvd-first-page h2 { font-size: 17px; }
   .nvd-first-page-icon { width: 44px; height: 48px; }
