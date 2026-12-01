@@ -24,15 +24,20 @@ export function parseContract(schema, value) {
 	return parsed.data;
 }
 
+export const expiredDispatch = run => run.dispatch?.deadlineAt <= run._serverNow
+	&& (!run.lease || run.lease.until <= run._serverNow);
+
 export function publicRun(run) {
+	const timedOut = expiredDispatch(run);
 	return {
-		runId: run._id, revision: run.revision, status: run.status === "running" && run.lease?.until <= run._serverNow ? "interrupted" : run.status,
+		runId: run._id, revision: run.revision, status: timedOut ? "interrupted" : run.status === "running" && run.lease?.until <= run._serverNow ? (run.dispatch?.id ? "queued" : "interrupted") : run.status,
 		createdAt: run.createdAt.toISOString(), expiresAt: run.expiresAt.toISOString(),
 		goal: run.goal, limits: structuredClone(run.limits),
 		...(['groq', 'gemini'].includes(run.provider) ? { provider: run.provider, model: run.model } : {}),
 		collectedPassageCount: run.collectedPassageCount ?? 0,
 		workflow: run.workflow ?? "legacy", catalogueNoAI: Boolean(run.catalogueNoAI),
 		usage: structuredClone(run.usage), events: structuredClone(run.events),
-		clarification: run.clarification ?? null, plan: run.plan ? { ...run.plan, providedFields: providedApplicantFields(run.plan.intent) } : null, error: run.error ?? null,
+		clarification: run.clarification ?? null, plan: run.plan ? { ...run.plan, providedFields: providedApplicantFields(run.plan.intent) } : null,
+		error: timedOut ? { code: "QUEUE_TIMEOUT", message: "Background research reached its waiting limit. Continue from saved progress." } : run.error ?? null,
 	};
 }

@@ -441,7 +441,7 @@ export default function Scholarships() {
 			const finalState = res.bookmarked ?? willBeSaved;
 			emitBookmarkChanged(id, finalState);
 			if (finalState) {
-				toast.success("Scholarship bookmarked! Deadline reminders queued.");
+				toast.success("Scholarship bookmarked!");
 			} else {
 				toast.success("Removed scholarship from bookmarks.");
 			}

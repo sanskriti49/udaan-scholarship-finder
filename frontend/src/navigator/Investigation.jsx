@@ -8,7 +8,6 @@ import {
 	Check,
 	Compass,
 	Gauge,
-	Pause,
 	Play,
 	Search,
 	Square,
@@ -47,6 +46,7 @@ const TOOL_LABELS = {
 };
 const STATES = {
 	ready: "Progress saved",
+	queued: "Queued for background research",
 	running: "Research in progress",
 	awaiting_input: "A quick check-in",
 	completed: "Research notes ready",
@@ -74,6 +74,7 @@ function eventTitle(event, workflow) {
 }
 
 function eventDetail(event) {
+	if (event.type === "model_retrying") return "Retrying after a temporary connection issue";
 	if (event.type.endsWith("started")) return "Started";
 	if (event.type.endsWith("failed")) return "Could not complete";
 	if (event.tool === "findGuidelinePassages" && event.resultCount != null)
@@ -96,6 +97,7 @@ function phaseFor({ run, activity, interpretationStopped }) {
 	if (!run) return null;
 	if (interpretationStopped) return { label: "Needs attention", tone: "alert" };
 	if (run.status === "completed") return { label: "Complete", tone: "done" };
+	if (run.status === "queued") return { label: "Queued", tone: "idle" };
 	if (activity.working) {
 		if (activity.mood === "rules")
 			return { label: "Evaluating eligibility", tone: "live" };
@@ -229,14 +231,20 @@ export default function Investigation({ research, signedIn, query }) {
 	const { run, busy, loading } = research;
 	const navigate = useNavigate();
 	const feedRef = useRef(null);
+	const recoveryRun = useRef(null);
 	const [preparingNotes, setPreparingNotes] = useState(false);
 	const [reviewing, setReviewing] = useState(false);
-	const [now, setNow] = useState(() => Date.now()),
-		[pausing, setPausing] = useState(false);
+	const [now, setNow] = useState(() => Date.now());
 	useEffect(() => {
 		const timer = setInterval(() => setNow(Date.now()), 1000);
 		return () => clearInterval(timer);
 	}, []);
+	useEffect(() => {
+		if (run?.runId && run.runId === recoveryRun.current && run.status === "completed") {
+			recoveryRun.current = null;
+			navigate(`/navigator/plan?run=${run.runId}`);
+		}
+	}, [run?.runId, run?.status, navigate]);
 	const eventCount = run?.events?.length ?? 0;
 	useEffect(() => {
 		const feed = feedRef.current;
@@ -261,18 +269,16 @@ export default function Investigation({ research, signedIn, query }) {
 			"PROVIDER_RESPONSE_INVALID",
 			"PROVIDER_AUTH",
 			"PROVIDER_REQUEST_REJECTED",
-			"PROVIDER_TIMEOUT",
-			"PROVIDER_UNAVAILABLE",
-		].includes(run.error?.code) &&
+		].concat(run.usage.modelCalls >= run.limits.maxModelCalls ? ["PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"] : []).includes(run.error?.code) &&
 		run.usage.modelCalls > 0 &&
 		run.usage.toolCalls === 0;
 	const retryable =
 		run &&
 		!interpretationStopped &&
-		!["MODEL_LIMIT", "TOOL_LIMIT", "CONTEXT_LIMIT", "MODEL_CHANGED"].includes(
+			!["MODEL_LIMIT", "TOOL_LIMIT", "CONTEXT_LIMIT", "MODEL_CHANGED", "CHECKPOINT_INCOMPATIBLE", "CHECKPOINT_INVALID"].includes(
 			run.error?.code,
 		) &&
-		!["running", "completed", "cancelled", "awaiting_input"].includes(
+		!["queued", "running", "completed", "cancelled", "awaiting_input"].includes(
 			run.status,
 		);
 	const canUseEvidence =
@@ -310,6 +316,7 @@ export default function Investigation({ research, signedIn, query }) {
 		setPreparingNotes(true);
 		try {
 			const next = await research.prepareNotes();
+			if (next?.status === "queued") recoveryRun.current = next.runId;
 			if (next?.plan) navigate(`/navigator/plan?run=${next.runId}`);
 		} finally {
 			setPreparingNotes(false);
@@ -319,13 +326,16 @@ export default function Investigation({ research, signedIn, query }) {
 		setPreparingNotes(true);
 		try {
 			const next = await research.researchCatalogue();
+			if (next?.status === "queued") recoveryRun.current = next.runId;
 			if (next?.plan) navigate(`/navigator/plan?run=${next.runId}`);
 		} finally {
 			setPreparingNotes(false);
 		}
 	}
 
-	const headline = activity.working
+	const headline = run?.status === "queued"
+		? "Research is queued"
+		: activity.working
 		? activity.mood === "rules" ? "Checking what fits" : activity.mood === "read" ? "Reading the guidelines" : activity.mood === "planning" ? "Understanding your question" : "Finding scholarships"
 		: run?.status === "completed"
 			? run.plan.answer?.status === "partial"
@@ -342,6 +352,8 @@ export default function Investigation({ research, signedIn, query }) {
 						: "Progress saved.";
 	const summary = preparingNotes
 		? "Preparing notes from the saved excerpts and recorded rules."
+		: ["queued", "running"].includes(run?.status)
+			? "You can leave this page and return to your saved investigation later."
 		: activity.working
 			? ""
 			: run?.status === "completed"
@@ -380,14 +392,12 @@ export default function Investigation({ research, signedIn, query }) {
 								</span>
 								<span className="nv-state" role="status">
 									<span
-										className={`nv-state-dot ${busy || run.status === "running" ? "" : "nv-dot-paused"}`}
+										className={`nv-state-dot ${busy || ["queued", "running"].includes(run.status) ? "" : "nv-dot-paused"}`}
 									/>
 									{preparingNotes
 										? "Preparing collected evidence…"
 										: busy
-											? pausing
-												? "Pausing after this step…"
-												: "Research in progress"
+											? "Saving your request…"
 											: interpretationStopped
 												? "Question saved · research not started"
 												: quotaNotice?.label || STATES[run.status]}
@@ -398,21 +408,6 @@ export default function Investigation({ research, signedIn, query }) {
 				</div>
 				{run && (
 					<div className="nvi-controls">
-						{busy && (
-							<button
-								type="button"
-								className="nvi-ghost"
-								disabled={pausing}
-								aria-label="Pause after this step"
-								onClick={() => {
-									research.pause();
-									setPausing(true);
-								}}
-							>
-								<Pause size={14} aria-hidden="true" />
-								Pause
-							</button>
-						)}
 						{!["completed", "cancelled"].includes(run.status) && (
 							<button
 								type="button"
@@ -509,7 +504,7 @@ export default function Investigation({ research, signedIn, query }) {
 														<time dateTime={retryAt}>{retryTime}</time>
 													</p>
 												)}
-												<p>No automatic retries. Your progress is saved.</p>
+												<p>Your progress is saved. Continue when the allowance is available.</p>
 												{retryTime && remaining <= 0 && <p>The retry time has passed. You can choose to continue.</p>}
 											</div>
 										)}
@@ -560,17 +555,14 @@ export default function Investigation({ research, signedIn, query }) {
 														(continuesWithAI && remaining > 0) ||
 														research.available === false
 													}
-													onClick={() => {
-														setPausing(false);
-														research.drive(run);
-													}}
+													onClick={() => research.drive(run)}
 												>
 													<Play size={16} />
 													Continue research
 												</button>
 											)}
 											{!busy &&
-												["running", "interrupted"].includes(run.status) && (
+												["queued", "running", "interrupted"].includes(run.status) && (
 													<button
 														className="nv-text-link"
 														type="button"

@@ -4,7 +4,7 @@
 
 `runtime.js` builds the existing provider adapter, MongoDB run store/checkpointer, read-only research repository, and official-source checker. `durableNavigator.js` enforces ownership, quotas, leases, time budgets, cancellation, and explicit advancement/resumption.
 
-The default catalogue workflow is a LangGraph graph in `catalogueWorkflow.js`; adaptive research adds a bounded action-selection step to that same graph. The earlier model-driven tool graph remains supported in `durableGraph.js`.
+The current catalogue and adaptive workflows share the LangGraph implementation in `catalogueWorkflow.js`. The old model-driven tool graph was retired. See [current execution and recovery](backend/NAVIGATOR.md#current-execution-and-recovery) for how saved runs are handled.
 
 1. A validated, source-anchored intent describes the user's objective, constraints, exclusions and unanswered questions. Recent conversation context is supplied and corrections are tested. Failed interpretation does not silently broaden the query.
 2. Existing tools search published nonlegacy records, inspect stored policy passages, optionally acquire/check registered official sources, and evaluate recorded requirements. The research repository has a finite candidate horizon and query timeouts. It does not call the public catalogue endpoint: research needs policy/evidence coverage and named-target balancing, while both paths reuse the deterministic eligibility engine.

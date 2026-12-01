@@ -167,6 +167,62 @@ test("blank numeric fields and omitted disability stay unknown in the eligibilit
   expect(evaluations[0]).toMatchObject({ familyIncome: null, cgpa: null, hasDisability: null, state: "All India" });
 });
 
+test('bookmark Undo ensures saved state even when another action already restored it', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'undo-session');
+    localStorage.setItem('user', JSON.stringify({ id: 'undo-user', name: 'Test student' }));
+  });
+  let saved = true;
+  const methods = [];
+  await page.route('**/api/**', async route => {
+    const request = route.request(), path = new URL(request.url()).pathname;
+    if (path === '/api/bookmarks') return route.fulfill({ json: { success: true, data: saved ? [scholarship] : [] } });
+    if (path === `/api/bookmarks/${scholarship._id}`) {
+      methods.push(request.method());
+      if (request.method() === 'DELETE') saved = false;
+      if (request.method() === 'PUT') saved = true;
+      if (request.method() === 'POST') saved = !saved;
+      return route.fulfill({ json: { success: true, bookmarked: saved } });
+    }
+    return route.fulfill({ json: { success: true, unreadCount: 0, data: [] } });
+  });
+  await page.goto('/saved');
+  await page.getByRole('button', { name: `Remove ${scholarship.title} from saved`, exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+  saved = true; // Another tab/action restored the same bookmark before Undo.
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByText('Bookmark restored!', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Remove ${scholarship.title} from saved`, exact: true })).toHaveCount(1);
+  expect(saved).toBe(true); expect(methods).toEqual(['DELETE', 'PUT']);
+});
+
+test('switching signed-in accounts clears the previous inbox before the new account reads complete', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('token', 'first-session');
+    localStorage.setItem('user', JSON.stringify({ id: 'first-user', name: 'First student' }));
+  });
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    const first = route.request().headers().authorization === 'Bearer first-session';
+    if (path.endsWith('/unread-count')) return route.fulfill({ json: { success: true, unreadCount: first ? 1 : 0 } });
+    if (path.endsWith('/notifications')) return route.fulfill({ json: { success: true, unreadCount: first ? 1 : 0,
+      notifications: first ? [{ _id: 'private-note', title: 'First account private update', message: 'Fixture only', type: 'SYSTEM', isRead: false }] : [] } });
+    return route.fulfill({ json: { success: true, data: [], total: 0 } });
+  });
+  await page.goto('/scholarships');
+  await page.getByRole('button', { name: /^View notifications/ }).click();
+  await expect(page.getByText('First account private update', { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem('token', 'second-session');
+    localStorage.setItem('user', JSON.stringify({ id: 'second-user', name: 'Second student' }));
+    window.dispatchEvent(new Event('auth-changed'));
+  });
+  await expect(page.getByRole('dialog', { name: /^Your updates/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^View notifications/ }).click();
+  await expect(page.getByText('A fresh start for your inbox.', { exact: true })).toBeVisible();
+  await expect(page.getByText('First account private update', { exact: true })).toHaveCount(0);
+});
+
 const impact = {
   changes: [{ ruleId: "income", previousStatus: "failed", currentStatus: "passed", oldRequirement: "Annual income ≤ ₹2,50,000", newRequirement: "Annual income ≤ ₹3,00,000", profileValue: "₹2,80,000",
     oldEvidence: { url: "https://example.gov.in/previous.pdf", quote: "Synthetic old ceiling: 250000." },

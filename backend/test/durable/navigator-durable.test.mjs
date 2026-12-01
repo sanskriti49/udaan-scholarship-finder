@@ -1,6 +1,10 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
+import { fork } from "node:child_process";
+import { once } from "node:events";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { makeEvidence } from '../../src/pipeline/core/evidence.js';
 import mongoose from "mongoose";
 import express from "express";
@@ -26,6 +30,7 @@ import { namedResearchFixture, TOP_CLASS_SC, POST_MATRIC_REGIONAL } from '../nam
 import { researchSummary } from '../../../frontend/src/navigator/researchSummary.js';
 import { parseRun } from '../../../frontend/src/navigator/contracts.js';
 import { adaptiveFixture, adaptiveProvider } from '../adaptiveFixture.js';
+import { startNavigatorWorker } from '../../src/workers/navigatorWorker.js';
 
 const uri = process.env.NAVIGATOR_TEST_MONGO;
 if (!/^mongodb:\/\/127\.0\.0\.1:\d+\/\?directConnection=true$/.test(uri ?? "")) throw new Error("Run test:navigator:durable to create an isolated local database.");
@@ -37,6 +42,252 @@ const owner = () => randomUUID().replaceAll("-", "").slice(0, 24);
 const code = expected => error => error instanceof NavigatorError && error.code === expected;
 const config = { enabled: true, maxModelCalls: 6, maxToolCalls: 12, globalDailyLimit: 100, userDailyLimit: 20 };
 const limits = { maxModelCalls: 6, maxToolCalls: 12 };
+
+const redisPort = /^127\.0\.0\.1:(\d+)$/.exec(process.env.NAVIGATOR_TEST_REDIS ?? '')?.[1];
+const workerTests = redisPort ? test : test.skip;
+const queueConnection = { host: '127.0.0.1', port: Number(redisPort), maxRetriesPerRequest: null };
+
+async function waitForRun(read, predicate, timeoutMs = 8000) {
+	const deadline = Date.now() + timeoutMs;
+	let run;
+	do {
+		run = await read();
+		if (predicate(run)) return run;
+		await sleep(65);
+	} while (Date.now() < deadline);
+	assert.fail(`Background state did not arrive: ${run?.status} ${JSON.stringify(run?.error)}`);
+}
+
+workerTests('real MongoDB and BullMQ run one HTTP start to clarification, resume it after worker loss and keep the answer private', { timeout: 100000 }, async () => {
+	const { store, db } = await setup({ leaseMs: 20000 }), ownerId = owner(), input = request();
+	const modes = [];
+	let saves = 0, claims = 0;
+	const checkpoint = store.writeCheckpoint, claim = store.claimDispatch;
+	store.writeCheckpoint = (...args) => { saves++; return checkpoint(...args); };
+	store.claimDispatch = (...args) => { claims++; return claim(...args); };
+	const provider = providerFor(async ({ mode, messages }) => {
+		assert.ok(!JSON.stringify(messages).includes('218765'));
+		modes.push(mode);
+		if (modes.length === 1) throw new NavigatorError('PROVIDER_UNAVAILABLE', 'Synthetic HTTP 503');
+		if (mode === 'evidence_answer') return { message: { content: '{"assessments":[]}' } };
+		return response([intentCall({ searchQuery: 'income' })]);
+	});
+	const settings = { background: true, maxAdvanceMs: 15000, config: { ...config, maxModelCalls: 3, timeoutMs: 1000 } };
+	const api = service(store, provider, settings);
+	const app = express();
+	app.use('/api/navigator', createNavigatorRouter({ getRuntime: () => ({ service: api, store, ready: () => true }),
+		authenticate: (req, res, next) => { req.user = { _id: ownerId }; next(); } }));
+	const server = await new Promise(resolve => { const bound = app.listen(0, '127.0.0.1', () => resolve(bound)); });
+	const root = `http://127.0.0.1:${server.address().port}/api/navigator`;
+	const send = (path, body) => fetch(root + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+	const startWorker = () => startNavigatorWorker({ store, service: service(store, provider, settings), connection: queueConnection, relayIntervalMs: 100, onError() {} });
+	let worker, abandoned;
+	try {
+		const starts = await Promise.all([send('/runs', input), send('/runs', input)]);
+		assert.deepEqual(starts.map(res => res.status), [201, 201]);
+		const [first, duplicate] = await Promise.all(starts.map(res => res.json()));
+		const runId = first.run.runId;
+		assert.equal(first.run.status, 'queued');
+		assert.equal(duplicate.run.runId, runId);
+		const read = async () => parseRun((await (await send(`/runs/${runId}`)).json()).run);
+		worker = startWorker();
+		let run = await waitForRun(() => api.get(ownerId, runId), r => r.status === 'awaiting_input', 10000);
+		assert.deepEqual(run.clarification.fields, ['familyIncome']);
+		assert.ok(run.events.some(event => event.type === 'model_retrying'));
+		assert.equal(run.usage.modelCalls, 2);
+		assert.equal(run.revision, 2);
+		assert.equal(claims, 1);
+		const stored = await store.getOwned(ownerId, runId);
+		assert.equal(stored.checkpoints.length, 1);
+		const oldEncoding = Buffer.from(JSON.stringify(await new NavigatorMongoCheckpointer({ store, lease: { ownerId, runId } }).decode(stored.checkpoints[0].checkpoint))).toString('base64');
+		const savedBytes = stored.checkpoints[0].checkpoint.data.length;
+		assert.ok(savedBytes < oldEncoding.length);
+		console.log(`Background clarification: 1 action POST, 1 lease, ${saves} checkpoints; latest encoded payload ${oldEncoding.length} -> ${savedBytes} bytes.`);
+		await worker.close(); worker = null;
+
+		const payload = { revision: run.revision, clarification: { skip: false, answers: { familyIncome: 218765 } } };
+		const submissions = await Promise.all([send(`/runs/${runId}/advance`, payload), send(`/runs/${runId}/advance`, payload)]);
+		assert.deepEqual(submissions.map(res => res.status).sort(), [202, 409]);
+		run = await read();
+		assert.equal(run.status, 'queued');
+		const during = await store.getOwned(ownerId, runId);
+		assert.deepEqual(during.pendingResume, { skip: false, resolvedFields: ['familyIncome'] });
+		assert.ok(!JSON.stringify(run).includes('218765'));
+		abandoned = fork(new URL('./navigator-worker-crash.mjs', import.meta.url), [], {
+			env: { ...process.env, NAVIGATOR_TEST_DB: db.databaseName }, execArgv: [], stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
+		});
+		const startup = AbortSignal.timeout(25000);
+		const [lease] = await Promise.race([
+			once(abandoned, 'message', { signal: startup }),
+			once(abandoned, 'exit', { signal: startup }).then(([code]) => assert.fail(`Crash-test worker exited before claiming work (${code})`)),
+		]);
+		const exited = once(abandoned, 'exit');
+		abandoned.kill('SIGKILL');
+		await exited; abandoned = null;
+		await db.collection('navigator_runs').updateOne({ _id: runId }, { $set: { 'lease.until': new Date(0) } });
+		await assert.rejects(store.appendEvent(lease, 'tool_started'), code('LEASE_LOST'));
+		worker = startWorker();
+		run = await waitForRun(() => api.get(ownerId, runId), r => r.status === 'completed', 55000);
+		assert.equal(run.usage.modelCalls, 3);
+		assert.deepEqual(modes, ['research_intent', 'research_intent', 'evidence_answer']);
+		assert.equal(run.plan.entries[0].matching.status, 'passed');
+		assert.ok(run.plan.entries[0].citations.length > 0);
+		const finished = await store.getOwned(ownerId, runId);
+		assert.deepEqual(finished.privateProfile, {});
+		assert.deepEqual(finished.checkpoints, []);
+		assert.equal(finished.dispatch, null);
+		assert.ok(!JSON.stringify(await read()).includes('218765'));
+	} finally {
+		abandoned?.kill('SIGKILL');
+		await worker?.close();
+		server.closeAllConnections();
+		await new Promise(resolve => server.close(resolve));
+	}
+});
+
+workerTests('built browser continues a saved run through the real API, MongoDB and BullMQ', {
+	skip: process.env.NAVIGATOR_TEST_BROWSER !== 'true' && 'Build frontend and set NAVIGATOR_TEST_BROWSER=true to run the full stack in Chromium.',
+	timeout: 45000,
+}, async () => {
+	const { chromium } = await import('playwright');
+	const { store } = await setup(), ownerId = owner();
+	const provider = providerFor(async () => response([intentCall({ searchQuery: 'income' })]));
+	const agent = service(store, provider, { background: true, config: { ...config, maxModelCalls: 1 } });
+	const worker = startNavigatorWorker({ store, service: agent, connection: queueConnection, relayIntervalMs: 100, onError() {} });
+	const app = express(), dist = fileURLToPath(new URL('../../../frontend/dist/', import.meta.url));
+	app.use('/api/navigator', createNavigatorRouter({ getRuntime: () => ({ service: agent, store, ready: () => true }),
+		authenticate: (req, res, next) => { req.user = { _id: ownerId }; next(); } }));
+	app.use(express.static(dist));
+	app.use((req, res) => res.sendFile('index.html', { root: dist }));
+	const server = await new Promise(resolve => { const bound = app.listen(0, '127.0.0.1', () => resolve(bound)); });
+	const base = `http://127.0.0.1:${server.address().port}`, posts = [];
+	let browser;
+	try {
+		browser = await chromium.launch();
+		const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+		context.setDefaultTimeout(9000);
+		await context.addInitScript(id => {
+			localStorage.setItem('token', 'synthetic-browser-test-token');
+			localStorage.setItem('user', JSON.stringify({ _id: id, name: 'Test student' }));
+		}, ownerId);
+		await context.route('**/api/**', async route => {
+			const url = new URL(route.request().url());
+			if (!url.pathname.startsWith('/api/navigator/')) return route.fulfill({ json: { success: true, data: [], notifications: [], bookmarks: [] } });
+			if (route.request().method() === 'POST') posts.push(url.pathname);
+			const response = await route.fetch({ url: base + url.pathname + url.search });
+			await route.fulfill({ response });
+		});
+		const page = await context.newPage();
+		await page.goto(base + '/navigator');
+		await page.getByLabel('Your research question').fill(request().goal);
+		await page.getByRole('button', { name: 'Start research', exact: true }).click();
+		await page.waitForURL('**/navigator/investigation?run=*');
+		const investigation = page.url(), runId = new URL(investigation).searchParams.get('run');
+		await page.close();
+		await waitForRun(() => agent.get(ownerId, runId), run => run.status === 'awaiting_input');
+		const restored = await context.newPage();
+		await restored.goto(investigation);
+		await restored.getByRole('button', { name: 'Skip for now' }).click();
+		await restored.getByRole('link', { name: 'View your findings' }).click();
+		const card = restored.locator('.rp-card').first();
+		await card.locator('.rp-more > summary').click();
+		await card.getByRole('button', { name: /^Source 1/ }).click();
+		await restored.getByRole('dialog').locator('blockquote').waitFor();
+		assert.deepEqual(posts, ['/api/navigator/runs', `/api/navigator/runs/${runId}/advance`]);
+		assert.equal((await agent.get(ownerId, runId)).usage.modelCalls, 1);
+	} finally {
+		await browser?.close();
+		await worker.close();
+		server.closeAllConnections();
+		await new Promise(resolve => server.close(resolve));
+	}
+});
+
+workerTests('cancellation from an independent API process aborts a running worker and fences the late response', { timeout: 15000 }, async () => {
+	const { store } = await setup(), ownerId = owner();
+	let entered, complete;
+	const started = new Promise(resolve => { entered = resolve; });
+	const provider = providerFor(async ({ signal }) => {
+		entered(signal);
+		return new Promise(resolve => { complete = resolve; });
+	});
+	const api = service(store, provider, { background: true });
+	const worker = startNavigatorWorker({ store, service: service(store, provider, { background: true }), connection: queueConnection, relayIntervalMs: 100, onError() {} });
+	try {
+		const run = await api.start(ownerId, { ...request(), profile: { familyIncome: 218765 } });
+		const signal = await Promise.race([started, sleep(7000, null, { ref: false }).then(() => assert.fail('Worker did not enter inference'))]);
+		const signalled = once(signal, 'abort', { signal: AbortSignal.timeout(5000) });
+		assert.equal((await api.cancel(ownerId, run.runId)).status, 'cancelled');
+		await signalled;
+		complete(response([intentCall()]));
+		const raw = await store.getOwned(ownerId, run.runId);
+		assert.equal(raw.status, 'cancelled');
+		assert.equal(raw.usage.modelCalls, 1);
+		assert.equal(raw.usage.tokenUsageIncomplete, true);
+		assert.deepEqual(raw.checkpoints, []);
+		assert.deepEqual(raw.privateProfile, {});
+		assert.equal(raw.dispatch, null);
+	} finally { await worker.close(); }
+});
+
+test('expired background dispatch can be replaced without granting its stale job a lease', async () => {
+	const { store, db } = await setup(), ownerId = owner();
+	const provider = providerFor(async () => assert.fail('This test never permits a provider call'));
+	const agent = service(store, provider, { background: true });
+	const { runId } = await agent.start(ownerId, request());
+	const before = await store.getOwned(ownerId, runId);
+	await db.collection('navigator_runs').updateOne({ _id: runId }, { $set: { 'dispatch.deadlineAt': new Date(0) } });
+	const timedOut = await agent.get(ownerId, runId);
+	assert.equal(timedOut.status, 'interrupted');
+	assert.equal(timedOut.error.code, 'QUEUE_TIMEOUT');
+	const rescheduled = await advance(agent, ownerId, timedOut);
+	assert.equal(rescheduled.status, 'queued');
+	assert.equal(await store.claimDispatch(runId, before.dispatch.id), null);
+	assert.equal((await agent.get(ownerId, runId)).usage.modelCalls, 0);
+});
+
+test('a lost deterministic batch checkpoint replays with the same reservations and progress sequence', async () => {
+	const { store } = await setup(), ownerId = owner();
+	let fail = true;
+	const write = store.writeCheckpoint;
+	store.writeCheckpoint = (lease, parentId, record, passages) => {
+		if (fail && passages > 0) {
+			fail = false;
+			throw new NavigatorError('PERSISTENCE_UNAVAILABLE', 'Synthetic failure after deterministic retrieval');
+		}
+		return write(lease, parentId, record, passages);
+	};
+	let calls = 0;
+	const provider = providerFor(async () => { calls++; return response([intentCall({ searchQuery: 'income' })]); });
+	const agent = service(store, provider, { config: { ...config, maxToolCalls: 5, maxModelCalls: 1 } });
+	const initial = await agent.start(ownerId, { ...request(), profile: { familyIncome: 0 } });
+	const interrupted = await advance(agent, ownerId, initial);
+	assert.equal(interrupted.error.code, 'PERSISTENCE_UNAVAILABLE');
+	assert.ok(interrupted.usage.toolCalls >= 2);
+	const finished = await advance(agent, ownerId, interrupted);
+	assert.equal(finished.status, 'completed');
+	assert.equal(calls, 1);
+	assert.ok(finished.plan.entries.every(entry => entry.citations.length));
+	const executed = finished.events.filter(event => event.type === 'tool_started');
+	assert.equal(finished.usage.toolCalls, executed.length);
+	assert.equal(new Set(executed.map(event => event.operationId)).size, executed.length);
+	assert.deepEqual(finished.events.map(event => event.sequence), finished.events.map((_, index) => index + 1));
+});
+
+test('a checkpoint from an unsupported version stays readable and can explicitly recover with zero inference', async () => {
+	const { store, db } = await setup(), ownerId = owner();
+	const agent = service(store, providerFor(async () => assert.fail('An incompatible checkpoint must not reach inference')));
+	let run = await agent.start(ownerId, request());
+	await db.collection('navigator_runs').updateOne({ _id: run.runId }, { $set: { checkpointVersion: 999 } });
+	run = await advance(agent, ownerId, run);
+	assert.equal(run.status, 'partial');
+	assert.equal(run.error.code, 'CHECKPOINT_INCOMPATIBLE');
+	assert.equal((await agent.get(ownerId, run.runId)).goal, run.goal);
+	run = await agent.researchCatalogue(ownerId, { runId: run.runId, revision: run.revision });
+	run = await finishCatalogue(agent, ownerId, run);
+	assert.equal(run.plan.aiAssistance, 'not_requested');
+	assert.equal(run.usage.modelCalls, 0);
+});
 
 test('related programme scope survives persistent checkpoints without answering the missing named target', async () => {
   const { store } = await setup(), f = admissionFixture(), ownerId = owner();
@@ -82,18 +333,18 @@ test('frequent execution checks omit research payloads while retaining ownership
   await assert.rejects(store.readControl(lease), code('LEASE_LOST'));
 });
 
-test('Gemini timeout preserves the brief, stage diagnostics and single charged attempt in MongoDB', async () => {
+test('Gemini timeout preserves the brief, stage diagnostics and bounded charged attempts in MongoDB', async () => {
   const budget = researchExecutionBudgets({ timeoutMs: 45000 }), { store } = await setup({ leaseMs: budget.leaseMs });
   let calls = 0;
   const provider = createGeminiProvider({ apiKey: 'synthetic-only', model: 'gemini-3.8-flash', timeoutMs: 8,
     fetchImpl: async () => { calls++; return new Promise(() => {}); } });
   const agent = createDurableNavigator({ store, provider, repository: researchFixture().repository,
-    config, maxAdvanceMs: budget.maxAdvanceMs, env: {}, now: () => FIXTURE_NOW });
+    config: { ...config, timeoutMs: 45000 }, maxAdvanceMs: budget.maxAdvanceMs, env: {}, now: () => FIXTURE_NOW });
   const ownerId = owner(), initial = await agent.start(ownerId, request('Synthetic unchanged question for timeout recovery'));
   const run = await advance(agent, ownerId, initial);
   assert.equal(run.status, 'partial'); assert.equal(run.error.code, 'PROVIDER_TIMEOUT');
-  assert.match(run.error.message, /do not need to rewrite/); assert.equal(run.goal, initial.goal);
-  assert.equal(run.usage.modelCalls, 1); assert.equal(run.usage.toolCalls, 0); assert.equal(calls, 1);
+  assert.match(run.error.message, /Your question is saved/); assert.equal(run.goal, initial.goal);
+  assert.equal(run.usage.modelCalls, 2); assert.equal(run.usage.toolCalls, 0); assert.equal(calls, 2);
   assert.equal(run.events.find(event => event.type === 'model_failed').provider.reason, 'response_timeout');
   assert.equal(run.events.find(event => event.type === 'model_failed').provider.budgetMs, 8);
 });
@@ -431,13 +682,13 @@ const start = (store, ownerId = owner(), input = request()) => store.create({ ..
 const acquire = (store, run, extra = {}) => store.acquire({ ownerId: run.ownerId, runId: run._id, revision: run.revision, ...extra });
 const response = calls => ({ message: { role: "assistant", content: null, tool_calls: calls }, usage: { inputTokens: 100, outputTokens: 20 } });
 const providerFor = complete => ({ name: "fixture", model: "scripted", complete });
-// Keep legacy checkpoint/resume coverage; new production defaults are tested separately below.
-const service = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config, env: {}, workflow: null, ...options });
+// The inline executor uses the same storage and graph as the worker.
+const service = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config, env: {}, ...options });
 const advance = (agent, ownerId, run, extra = {}) => agent.advance(ownerId, { runId: run.runId, revision: run.revision, ...extra });
 
-// Preserve the one-call operator configuration and legacy recovery regressions.
+// Pause between stages when checking intermediate checkpoint contents.
 // The production two-call answer path is exercised separately below.
-const catalogueService = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config: { ...config, maxModelCalls: 1, maxToolCalls: 8 }, env: {}, ...options });
+const catalogueService = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config: { ...config, maxModelCalls: 1, maxToolCalls: 8 }, env: {}, step: true, ...options });
 
 test('one intent correction persists across Mongo reconstruction and leaves the final call for a cited answer', async () => {
  const {store,db}=await setup(), f=adaptiveFixture(), ownerId=owner(), base=adaptiveProvider(f), calls=[];
@@ -448,7 +699,7 @@ test('one intent correction persists across Mongo reconstruction and leaves the 
   return base.complete(request);
  });
  const create=()=>createDurableNavigator({store,provider,repository:f.repository,sourceChecker:f.sourceChecker,
-  config:{...config,adaptiveResearch:true,maxModelCalls:3,maxToolCalls:8},env:{},now:()=>FIXTURE_NOW});
+  config:{...config,adaptiveResearch:true,maxModelCalls:3,maxToolCalls:8},step:true,env:{},now:()=>FIXTURE_NOW});
  let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
  assert.equal(run.status,'ready'); assert.equal(run.usage.modelCalls,1); assert.equal(run.usage.toolCalls,0);
  const raw=await store.getOwned(ownerId,run.runId), decoder=new NavigatorMongoCheckpointer({store,lease:{ownerId,runId:run.runId}});
@@ -471,7 +722,7 @@ test('an interrupted charged correction cannot make a duplicate provider request
   calls++; if(calls===1) return {intentFormat:'json_schema',message:{content:JSON.stringify(bad)}};
   throw new NavigatorError('CANCELLED','Synthetic interruption after correction reservation');
  });
- const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3},env:{}});
+ const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3},step:true,env:{}});
  let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
  assert.equal(run.status,'ready'); run=await advance(create(),ownerId,run);
  assert.equal(run.usage.modelCalls,2); assert.equal(calls,2); assert.equal(run.usage.toolCalls,0);
@@ -484,7 +735,7 @@ test('daily quota blocks correction before inference and cancellation erases its
  const {store,db}=await setup(), f=adaptiveFixture(), ownerId=owner(); let calls=0;
  const bad=structuredClone(f.intent); bad.constraints[0].source.quote='PRIVATE_REJECTED_SOURCE';
  const provider=providerFor(async()=>{calls++;return {intentFormat:'json_schema',message:{content:JSON.stringify(bad)}};});
- const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3,userDailyLimit:1},env:{}});
+ const create=()=>createDurableNavigator({store,provider,repository:f.repository,config:{...config,adaptiveResearch:true,maxModelCalls:3,userDailyLimit:1},step:true,env:{}});
  let run=await create().start(ownerId,request(f.goal)); run=await advance(create(),ownerId,run);
  assert.equal(run.status,'ready'); run=await advance(create(),ownerId,run);
  assert.equal(run.status,'quota_exhausted'); assert.equal(calls,1); assert.equal(run.usage.modelCalls,1); assert.equal(run.usage.toolCalls,0);
@@ -656,7 +907,13 @@ test("a stalled legacy investigation can explicitly recover through authenticate
 	const { db, store } = await setup(), ownerId = owner(); let calls = 0;
 	const provider = providerFor(async () => { calls++; throw new NavigatorError("PROVIDER_QUOTA", "Synthetic limit", { retryAfterSeconds: 42 }); });
 	const agent = service(store, provider);
-	let run = await advance(agent, ownerId, await agent.start(ownerId, request()));
+	const old = await start(store, ownerId);
+	const { lease } = await acquire(store, old);
+	await store.reserveModel(lease, config);
+	await store.cooldown('fixture', 42);
+	await store.release(lease, { status: 'quota_exhausted' });
+	let run = await advance(agent, ownerId, await agent.get(ownerId, old._id));
+	assert.equal(run.error.code, 'CHECKPOINT_INCOMPATIBLE');
 	const usage = structuredClone(run.usage), quota = await db.collection("navigator_quotas").findOne({ _id: "fixture" });
 	await assert.rejects(agent.researchCatalogue(owner(), { runId: run.runId, revision: run.revision }), code("RUN_NOT_FOUND"));
 	const app = express(); app.use("/api/navigator", createNavigatorRouter({ getRuntime: () => ({ service: agent, store, ready: () => true }),
@@ -668,7 +925,7 @@ test("a stalled legacy investigation can explicitly recover through authenticate
 		assert.equal(run.catalogueNoAI, true); assert.equal(run.workflow, "catalogue_v1");
 	} finally { await new Promise(resolve => server.close(resolve)); }
 	run = await finishCatalogue(catalogueService(store, provider), ownerId, run);
-	assert.equal(calls, 1); assert.deepEqual(run.usage, usage); assert.equal(run.plan.aiAssistance, "not_requested");
+	assert.equal(calls, 0); assert.deepEqual(run.usage, usage); assert.equal(run.plan.aiAssistance, "not_requested");
 	assert.equal(run.plan.entries.length, 2); assert.equal((await db.collection("navigator_quotas").findOne({ _id: "fixture" })).used, quota.used);
 });
 
@@ -689,17 +946,13 @@ test("an ambiguous already charged planning attempt is not repeated, and storage
 	assert.equal(failed.status, "partial"); assert.equal(failed.error.code, "PERSISTENCE_UNAVAILABLE"); assert.equal(calls, 0);
 });
 
-test("collected-evidence notes survive a model failure and exhausted budgets with zero further inference", async () => {
+test("collected-evidence notes survive an execution pause with zero further inference", async () => {
 	const { db, store } = await setup(), fixture = researchFixture(), ownerId = owner(); let calls = 0;
-	const provider = providerFor(async () => {
-		calls++;
-		if (calls === 3) throw new NavigatorError("MODEL_PROTOCOL", "Synthetic invalid tool response");
-		return response([calls === 1 ? toolCall("searchScholarships", { query: "income" }) : toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" })]);
-	});
-	const agent = service(store, provider, { repository: fixture.repository, config: { ...config, maxModelCalls: 3, maxToolCalls: 2 } });
+	const provider = providerFor(async () => { calls++; return response([intentCall({ searchQuery: 'income' })]); });
+	const agent = service(store, provider, { repository: fixture.repository, config: { ...config, maxModelCalls: 1, maxToolCalls: 3 }, step: true });
 	let run = await agent.start(ownerId, { ...request(), profile: { familyIncome: 218765 } });
 	for (let i = 0; i < 3; i++) run = await advance(agent, ownerId, run);
-	assert.equal(run.status, "partial"); assert.equal(run.error.code, "MODEL_PROTOCOL");
+	assert.ok(run.collectedPassageCount > 0);
 	const before = JSON.stringify(fixture.state), usage = structuredClone(run.usage);
 	await assert.rejects(agent.prepareNotes(owner(), { runId: run.runId, revision: run.revision }), code("RUN_NOT_FOUND"));
 	await assert.rejects(agent.prepareNotes(ownerId, { runId: run.runId, revision: run.revision, clarification: { skip: true, answers: {} } }), code("INVALID_RUN_INPUT"));
@@ -712,9 +965,9 @@ test("collected-evidence notes survive a model failure and exhausted budgets wit
 		assert.equal(result.status, 200); notes = (await result.json()).run;
 	} finally { await new Promise(resolve => server.close(resolve)); }
 	assert.equal(notes.status, "completed"); assert.equal(notes.plan.preparation, "collected_evidence"); assert.equal(notes.plan.entries.length, 1);
-	assert.equal(notes.plan.entries[0].matching.status, "passed"); assert.equal(calls, 3); assert.deepEqual(notes.usage, usage);
+	assert.equal(notes.plan.entries[0].matching.status, "passed"); assert.equal(calls, 1); assert.deepEqual(notes.usage, usage);
 	assert.ok(!JSON.stringify(notes).includes("218765")); assert.equal(JSON.stringify(fixture.state), before);
-	assert.equal((await db.collection("navigator_quotas").findOne({ _id: "fixture" })).used, 3);
+	assert.equal((await db.collection("navigator_quotas").findOne({ _id: "fixture" })).used, 1);
 	const raw = await store.getOwned(ownerId, run.runId); assert.deepEqual(raw.privateProfile, {}); assert.deepEqual(raw.checkpoints, []);
 });
 
@@ -844,45 +1097,37 @@ test("official-source reservations are atomic, survive reconstruction and reject
 	await assert.rejects(rebuilt.reserveSourceCheck(lease), code("LEASE_LOST"));
 });
 
-test("durable tool execution retains source receipts and reuses cached checks after every service restart", async () => {
+test("durable tool execution retains source receipts across service restarts", async () => {
 	const { store } = await setup(), ownerId = owner(), fixture = researchFixture();
-	const original = JSON.stringify(fixture.state); let models = 0, checks = 0, evidenceId;
-	const provider = providerFor(async ({ messages }) => {
-		models++;
-		const passages = messages.filter(message => message.role === "tool").map(message => JSON.parse(message.content)).find(item => item.kind === "passages");
-		if (passages) evidenceId = passages.passages[0].id;
-		return response([models === 1 ? toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" })
-			: models <= 3 ? toolCall("checkOfficialSource", { schemeId: SCHEME_ID, evidenceId })
-			: models === 4 ? toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] })
-			: toolCall("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: [evidenceId] }] })]);
-	});
-	const options = { repository: fixture.repository, sourceChecker: { async check({ snapshot, reserve }) {
+	const original = JSON.stringify(fixture.state); let models = 0, checks = 0;
+	const provider = providerFor(async () => { models++; return response([intentCall({ searchQuery: 'income', constraints: [{
+		field: 'academicYear', operator: 'include', value: '2026-27', source: { messageIndex: 0, quote: '2026-27' },
+	}] })]); });
+	const options = { step: true, config: { ...config, maxModelCalls: 1 }, repository: fixture.repository, sourceChecker: { async check({ snapshot, reserve }) {
 		await reserve(); checks++;
 		return { snapshotId: String(snapshot._id), url: snapshot.url, checkedAt: new Date().toISOString(), status: "changed", reason: "different_bytes" };
 	} } };
-	let agent = service(store, provider, options), run = await agent.start(ownerId, request("Check current income guideline freshness"));
-	for (let i = 0; i < 6; i++) { agent = service(store, provider, options); run = await advance(agent, ownerId, run); }
-	assert.equal(run.status, "completed"); assert.equal(models, 5); assert.equal(checks, 1);
-	assert.equal(run.plan.entries[0].sourceChecks[0].status, "changed"); assert.equal(run.plan.entries[0].status, "unknown");
+	let agent = service(store, provider, options), run = await agent.start(ownerId, { ...request("Check income guidelines for 2026-27"), profile: { familyIncome: 0 } });
+	for (let i = 0; i < 14 && run.status === 'ready'; i++) { agent = service(store, provider, options); run = await advance(agent, ownerId, run); }
+	assert.equal(run.status, "completed"); assert.equal(models, 1); assert.equal(checks, 1);
+	assert.ok(run.plan.entries.some(entry => entry.sourceChecks.some(check => check.status === "changed")));
 	assert.equal((await store.getOwned(ownerId, run.runId)).sourceCheckAttempts, 1);
 	assert.ok(run.events.some(event => event.tool === "checkOfficialSource" && event.type === "tool_completed"));
 	assert.equal(JSON.stringify(fixture.state), original);
 });
 
-test("cancelling an official-source tool fences its late receipt and clears private execution state", async () => {
-	const { store } = await setup(), ownerId = owner(); let models = 0, ready, finish;
+test("cancelling an official-source tool fences its late receipt and clears private execution state", { timeout: 10000 }, async () => {
+	const { store } = await setup(), ownerId = owner(); let ready, finish;
 	const started = new Promise(resolve => { ready = resolve; });
-	const provider = providerFor(async ({ messages }) => {
-		models++;
-		const last = messages.filter(message => message.role === "tool").at(-1);
-		return response([models === 1 ? toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" }) : toolCall("checkOfficialSource", { schemeId: SCHEME_ID, evidenceId: JSON.parse(last.content).passages[0].id })]);
-	});
+	const provider = providerFor(async () => response([intentCall({ searchQuery: 'income', constraints: [{
+		field: 'academicYear', operator: 'include', value: '2026-27', source: { messageIndex: 0, quote: '2026-27' },
+	}] })]));
 	const agent = service(store, provider, { sourceChecker: { async check({ snapshot, signal, reserve }) {
 		await reserve(); ready(signal); await new Promise(resolve => { finish = resolve; });
 		return { snapshotId: String(snapshot._id), url: snapshot.url, checkedAt: new Date().toISOString(), status: "unchanged", reason: "same_bytes" };
 	} } });
-	let run = await agent.start(ownerId, request()); run = await advance(agent, ownerId, run); run = await advance(agent, ownerId, run);
-	const pending = advance(agent, ownerId, run), signal = await started;
+	const run = await agent.start(ownerId, request("Check income guidelines for 2026-27"));
+	const pending = advance(agent, ownerId, run), signal = await Promise.race([started, pending.then(result => { throw new Error(JSON.stringify(result.error)); })]);
 	await agent.cancel(ownerId, run.runId); const stopped = await pending;
 	assert.equal(stopped.status, "cancelled"); assert.equal(signal.aborted, true);
 	finish(); await new Promise(resolve => setTimeout(resolve, 30));
@@ -890,7 +1135,7 @@ test("cancelling an official-source tool fences its late receipt and clears priv
 	assert.equal(raw.status, "cancelled"); assert.equal(raw.plan, null); assert.deepEqual(raw.checkpoints, []); assert.deepEqual(raw.privateProfile, {}); assert.equal(raw.sourceCheckAttempts, 1);
 });
 
-test("invalid model tool calls persist a safe partial state and require an explicit retry", async () => {
+test("invalid model tool calls persist a safe partial state without repeating invalid inference", async () => {
 	const { store } = await setup(), ownerId = owner(); let calls = 0;
 	const provider = createGroqProvider({ apiKey: "synthetic-only", model: "synthetic-model", fetchImpl: async () => {
 		calls++; return new Response(JSON.stringify({ error: { code: "tool_use_failed", failed_generation: "private failed generation" } }), { status: 400 });
@@ -900,12 +1145,12 @@ test("invalid model tool calls persist a safe partial state and require an expli
 	assert.equal(run.status, "partial"); assert.equal(run.error.code, "MODEL_PROTOCOL"); assert.equal(run.usage.modelCalls, 1); assert.equal(calls, 1);
 	assert.ok(!JSON.stringify(run).includes("private failed generation"));
 	run = await agent.get(ownerId, run.runId); assert.equal(calls, 1);
-	run = await advance(agent, ownerId, run); assert.equal(run.usage.modelCalls, 2); assert.equal(calls, 2); assert.equal(run.status, "partial");
+	run = await advance(agent, ownerId, run); assert.equal(run.usage.modelCalls, 1); assert.equal(calls, 1); assert.equal(run.status, "partial");
 });
 
 test("authenticated HTTP runs enforce ownership, validate bodies, recover notes and delete without private-state leaks", async () => {
 	const { store } = await setup(), ownerId = owner(), stranger = owner(); let calls = 0;
-	const agent = service(store, providerFor(async () => { calls++; return response([toolCall("finishInvestigation", { selections: [] })]); }));
+	const agent = service(store, providerFor(async () => { calls++; return response([intentCall({ searchQuery: "unmatched-only" })]); }), { repository: { ...researchFixture().repository, searchPublished: async () => [] } });
 	const originalFind = User.findById, originalSecret = process.env.JWT_SECRET;
 	process.env.JWT_SECRET = "synthetic-http-auth-test-only";
 	User.findById = id => ({ select: async () => [ownerId, stranger].includes(id) ? { _id: id } : null });
@@ -928,7 +1173,7 @@ test("authenticated HTTP runs enforce ownership, validate bodies, recover notes 
 		for (const [method, suffix, body] of [["GET", "", undefined], ["POST", "/advance", { revision: 0 }], ["POST", "/cancel", {}], ["DELETE", "", undefined]]) assert.equal((await send(`/runs/${run.runId}${suffix}`, method, body, stranger)).status, 404);
 		assert.equal((await send(`/runs/${run.runId}/advance`, "POST", { runId: run.runId, revision: 0 })).status, 400);
 		assert.equal((await send(`/runs/${run.runId}/advance`, "POST", { revision: 99 })).status, 409);
-		for (let i = 0; i < 2; i++) { const result = await send(`/runs/${run.runId}/advance`, "POST", { revision: run.revision }); assert.equal(result.status, 200); run = (await result.json()).run; }
+		const result = await send(`/runs/${run.runId}/advance`, "POST", { revision: run.revision }); assert.equal(result.status, 200); run = (await result.json()).run;
 		assert.equal(run.status, "completed"); assert.equal(run.plan.outcome, "insufficient_evidence"); assert.equal(calls, 1);
 		const notes = await (await send("/runs")).json(); assert.equal(notes.runs.length, 1); assert.ok(!JSON.stringify(notes).includes("112233")); assert.ok(!JSON.stringify(notes).includes("checkpoint"));
 		assert.deepEqual((await (await send("/runs", "GET", undefined, stranger)).json()).runs, []);
@@ -1002,12 +1247,12 @@ test("storage requires indexes and rejects invalid or different owners", async (
 	await assert.rejects(store.getOwned(run.ownerId, { $ne: null }), code("INVALID_RUN_INPUT"));
 });
 
-test("concurrent starts are idempotent and each owner has one active investigation", async () => {
+test("concurrent starts deduplicate the same request and allow independent runs", async () => {
 	const { store } = await setup(), ownerId = owner(), input = request();
 	const runs = await Promise.all(Array.from({ length: 10 }, () => start(store, ownerId, input)));
 	assert.equal(new Set(runs.map(run => run._id)).size, 1);
 	await assert.rejects(start(store, ownerId, { ...input, goal: "Different goal" }), code("IDEMPOTENCY_CONFLICT"));
-	await assert.rejects(start(store, ownerId), code("ACTIVE_RUN_EXISTS"));
+	assert.notEqual((await start(store, ownerId))._id, runs[0]._id);
 	await store.cancel(ownerId, runs[0]._id);
 	assert.notEqual((await start(store, ownerId))._id, runs[0]._id);
 });
@@ -1078,34 +1323,22 @@ test("expired runs cannot be read and do not hold the owner's active slot", asyn
 test("LangGraph resumes from Mongo across fresh service and connection instances to a checked plan", async () => {
 	const { db, store } = await setup(), ownerId = owner();
 	let calls = 0;
-	const provider = providerFor(async ({ messages }) => {
-		calls++;
-		const last = messages.at(-1);
-		if (last.role === "user") return response([toolCall("searchScholarships", {}, "search")]);
-		const output = JSON.parse(last.content);
-		if (output.kind === "search") return response([toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" }, "read"), toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, "match")]);
-		const passages = JSON.parse(messages.find(message => message.role === "tool" && JSON.parse(message.content).kind === "passages").content);
-		return response([toolCall("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: passages.passages.map(passage => passage.id) }] }, "finish")]);
-	});
-	let run = await service(store, provider).start(ownerId, { ...request(), profile: { familyIncome: 218765 } });
-	run = await advance(service(store, provider), ownerId, run);
+	const provider = providerFor(async () => { calls++; return response([intentCall({ searchQuery: 'income' })]); });
+	let run = await catalogueService(store, provider).start(ownerId, { ...request(), profile: { familyIncome: 218765 } });
+	run = await advance(catalogueService(store, provider), ownerId, run);
 	assert.equal(run.status, "ready", JSON.stringify(run.error)); assert.equal(calls, 1);
 	const otherClient = new mongoose.mongo.MongoClient(uri); await otherClient.connect();
 	try {
 		const restarted = createMongoRunStore({ db: otherClient.db(db.databaseName) }); await restarted.initialize();
-		run = await advance(service(restarted, provider), ownerId, run);
-		assert.equal(run.status, "ready"); assert.equal(calls, 2);
+		const agent = catalogueService(restarted, provider);
+		for (let step = 0; !run.collectedPassageCount && step < 6; step++) run = await advance(agent, ownerId, run);
 		const saved = await restarted.getOwned(ownerId, run.runId);
-		assert.ok(saved.checkpoints.length <= 3);
+		assert.equal(saved.checkpoints.length, 1);
 		assert.ok(!JSON.stringify(run).includes("218765"));
-		for (const checkpoint of saved.checkpoints) assert.ok(!Buffer.from(checkpoint.checkpoint.data, "base64").toString().includes("218765"));
-		run = await advance(service(restarted, provider), ownerId, run);
-		assert.equal(run.status, "ready"); assert.equal(calls, 3);
-		run = await advance(service(restarted, provider), ownerId, run);
-		assert.equal(run.status, "completed"); assert.equal(calls, 3);
+		run = await finishCatalogue(agent, ownerId, run);
 		assert.equal(run.plan.entries[0].matching.status, "passed");
-		assert.equal(run.plan.entries[0].citations.length, 1);
-		assert.equal(run.usage.modelCalls, 3); assert.equal(run.usage.toolCalls, 4);
+		assert.ok(run.plan.entries[0].citations.length);
+		assert.equal(run.usage.modelCalls, 1); assert.equal(calls, 1);
 		const finished = await restarted.getOwned(ownerId, run.runId);
 		assert.deepEqual(finished.privateProfile, {}); assert.deepEqual(finished.checkpoints, []);
 	} finally { await otherClient.close(); }
@@ -1115,31 +1348,22 @@ test("clarification answers remain private, refresh matching and survive a crash
 	const { db, store } = await setup(), ownerId = owner();
 	let calls = 0;
 	const provider = providerFor(async ({ messages }) => {
-		calls++;
-		assert.ok(!JSON.stringify(messages).includes("218765"));
-		const last = messages.at(-1);
-		if (last.role === "user") return response([toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" }, "read"), toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, `match-${calls}`)]);
-		const output = JSON.parse(last.content);
-		if (output.kind === "matches" && output.matches[0].status === "unknown") return response([toolCall("requestClarification", { fields: ["familyIncome"] }, "ask")]);
-		if (output.kind === "clarification_result") return response([toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, "rematch")]);
-		const passages = JSON.parse(messages.find(message => message.role === "tool" && JSON.parse(message.content).kind === "passages").content);
-		return response([toolCall("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: passages.passages.map(passage => passage.id) }] }, "finish")]);
+		calls++; assert.ok(!JSON.stringify(messages).includes("218765"));
+		return response([intentCall({ searchQuery: 'income' })]);
 	});
-	let agent = service(store, provider), run = await agent.start(ownerId, request());
-	for (let step = 0; step < 3; step++) run = await advance(agent, ownerId, run);
+	let agent = catalogueService(store, provider, { step: false }), run = await agent.start(ownerId, request());
+	run = await advance(agent, ownerId, run);
 	assert.equal(run.status, "awaiting_input", JSON.stringify(run)); assert.deepEqual(run.clarification.fields, ["familyIncome"]);
 	await assert.rejects(advance(agent, ownerId, run), code("CLARIFICATION_REQUIRED"));
 	await assert.rejects(advance(agent, ownerId, run, { clarification: { skip: false, answers: { percentage: 80 } } }), code("INVALID_CLARIFICATION"));
 	// Simulate death after the atomic answer/lease write, before graph invocation.
 	await store.acquire({ ownerId, runId: run.runId, revision: run.revision, resume: { skip: false, answers: { familyIncome: 218765 } } });
 	await db.collection("navigator_runs").updateOne({ _id: run.runId }, { $set: { "lease.until": new Date(0) } });
-	agent = service(store, provider); run = await agent.get(ownerId, run.runId);
+	agent = catalogueService(store, provider, { step: false }); run = await agent.get(ownerId, run.runId);
 	assert.equal(run.status, "interrupted");
 	run = await advance(agent, ownerId, run);
-	assert.equal(run.status, "ready");
-	for (let step = 0; step < 3 && run.status !== "completed"; step++) run = await advance(service(store, provider), ownerId, run);
 	assert.equal(run.status, "completed"); assert.equal(run.plan.entries[0].matching.status, "passed");
-	assert.ok(!JSON.stringify(run).includes("218765")); assert.equal(calls, 4);
+	assert.ok(!JSON.stringify(run).includes("218765")); assert.equal(calls, 1);
 });
 
 test("quota or unavailable storage prevents inference", async () => {
@@ -1215,45 +1439,35 @@ test("concurrent reservations cannot exceed lifetime model or tool budgets", asy
 
 test("a checkpointed model result is not repeated when the control update fails", async () => {
 	const { store } = await setup(), ownerId = owner(); let calls = 0, fail = true;
-	const provider = providerFor(async () => { calls++; return response([toolCall("finishInvestigation", { selections: [] })]); });
+	const provider = providerFor(async () => { calls++; return response([intentCall({ searchQuery: "unmatched-only" })]); });
+	const options = { repository: { ...researchFixture().repository, searchPublished: async () => [] } };
 	const faulty = { ...store, async release(...args) { if (fail) { fail = false; throw new Error("secret internal failure"); } return store.release(...args); } };
-	let run = await service(faulty, provider).start(ownerId, request());
-	run = await advance(service(faulty, provider), ownerId, run);
+	let run = await service(faulty, provider, options).start(ownerId, request());
+	run = await advance(service(faulty, provider, options), ownerId, run);
 	assert.equal(run.status, "partial"); assert.equal(run.error.code, "ADVANCE_UNAVAILABLE");
 	assert.ok(!JSON.stringify(run).includes("secret internal"));
-	run = await advance(service(store, provider), ownerId, run);
+	run = await advance(service(store, provider, options), ownerId, run);
 	assert.equal(run.status, "completed"); assert.equal(run.plan.outcome, "insufficient_evidence");
-	assert.equal(calls, 1); assert.equal(run.usage.modelCalls, 1); assert.equal(run.usage.toolCalls, 1);
+	assert.equal(calls, 1); assert.equal(run.usage.modelCalls, 1); assert.equal(run.usage.toolCalls, 2);
 });
 
 test("a quota-blocked graph resumes after daily reset without refunding earlier calls", async () => {
 	const { db, store } = await setup(), ownerId = owner(); let calls = 0;
-	const provider = providerFor(async ({ messages }) => {
-		calls++; return response([messages.at(-1).role === "user" ? toolCall("searchScholarships", {}) : toolCall("finishInvestigation", { selections: [] })]);
-	});
-	const agent = service(store, provider, { config: { ...config, globalDailyLimit: 1, userDailyLimit: 1 } });
-	let run = await agent.start(ownerId, request());
-	run = await advance(agent, ownerId, run); run = await advance(agent, ownerId, run);
-	assert.equal(run.status, "quota_exhausted"); assert.equal(calls, 1);
-	await db.collection("navigator_quotas").updateOne({ _id: "fixture" }, { $set: { day: "2000-01-01" } });
-	run = await advance(agent, ownerId, run); run = await advance(agent, ownerId, run);
-	assert.equal(run.status, "completed"); assert.equal(calls, 2); assert.equal(run.usage.modelCalls, 2);
-	assert.equal(run.usage.toolCalls, 2);
+	const provider = providerFor(async () => { calls++; return response([intentCall({ searchQuery: 'income' })]); });
+	const agent = catalogueService(store, provider, { step: false, config: { ...config, maxModelCalls: 1, globalDailyLimit: 1, userDailyLimit: 1 } });
+	await advance(agent, ownerId, await agent.start(ownerId, request()));
+	let run = await advance(agent, ownerId, await agent.start(ownerId, { ...request(), profile: { familyIncome: 0 } }));
+	assert.equal(run.status, 'quota_exhausted'); assert.equal(calls, 1); assert.equal(run.usage.modelCalls, 0);
+	await db.collection('navigator_quotas').updateOne({ _id: 'fixture' }, { $set: { day: '2000-01-01' } });
+	run = await advance(agent, ownerId, run);
+	assert.equal(run.status, 'completed'); assert.equal(calls, 2); assert.equal(run.usage.modelCalls, 1);
 });
 
 test("explicit clarification skip retains unknown matching instead of inventing an answer", async () => {
 	const { store } = await setup(), ownerId = owner();
-	const provider = providerFor(async ({ messages }) => {
-		const last = messages.at(-1), resolved = messages.some(message => message.role === "tool" && JSON.parse(message.content).kind === "clarification_result");
-		if (last.role === "user") return response([toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" }, "read"), toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, "match")]);
-		const output = JSON.parse(last.content);
-		if (output.kind === "matches" && !resolved) return response([toolCall("requestClarification", { fields: ["familyIncome"] }, "ask")]);
-		if (output.kind === "clarification_result") { assert.equal(output.skip, true); return response([toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, "rematch")]); }
-		const passages = JSON.parse(messages.find(message => message.role === "tool" && JSON.parse(message.content).kind === "passages").content);
-		return response([toolCall("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: passages.passages.map(passage => passage.id) }] })]);
-	});
-	const agent = service(store, provider); let run = await agent.start(ownerId, request());
-	for (let step = 0; step < 3; step++) run = await advance(agent, ownerId, run);
+	const provider = providerFor(async () => response([intentCall({ searchQuery: 'income' })]));
+	const agent = catalogueService(store, provider, { step: false }); let run = await agent.start(ownerId, request());
+	run = await advance(agent, ownerId, run);
 	assert.equal(run.status, "awaiting_input");
 	run = await advance(agent, ownerId, run, { clarification: { skip: true, answers: {} } });
 	for (let step = 0; step < 3 && run.status !== "completed"; step++) run = await advance(agent, ownerId, run);
@@ -1409,13 +1623,13 @@ test('default answer workflow uses two bounded calls across restarts, preserves 
   });
   const create = () => createDurableNavigator({ store, repository: fixture.repository, provider, config, env: {} });
   let agent = create(), run = await agent.start(ownerId, { ...request(), profile: { familyIncome: 218765 } });
-  assert.equal(run.limits.maxModelCalls, 2);
+  assert.equal(run.limits.maxModelCalls, 3);
   for (let i = 0; i < 14 && run.status !== 'completed'; i++) { agent = create(); run = await advance(agent, ownerId, run); }
   assert.equal(run.status, 'completed', JSON.stringify(run.error)); assert.equal(calls, 2);
   assert.equal(run.plan.answer.status, 'partial'); assert.equal(run.plan.answer.acceptedAssessments, 1); assert.equal(run.plan.entries[0].answer.conditions[0].basis, 'source_interpretation');
   assert.ok(run.plan.entries[0].answer.conditions[0].evidence.length); assert.equal(run.plan.entries[1].answer.conditions[0].status, 'unknown');
   assert.equal(run.usage.inputTokens, 500); assert.equal(run.usage.outputTokens, 120); assert.equal(run.usage.reportedModelCalls, 2);
-  assert.ok(answerChars <= 16000); assert.ok(run.events.some(e => e.action === 'answer_evidence' && e.type === 'model_completed'));
+  assert.ok(answerChars <= 28000); assert.ok(run.events.some(e => e.action === 'answer_evidence' && e.type === 'model_completed'));
   for (let i = 0; i < 3; i++) assert.deepEqual((await create().get(ownerId, run.runId)).plan.answer, run.plan.answer);
   assert.equal(calls, 2); assert.ok(!JSON.stringify(run).includes('218765'));
   const repeated = await finishCatalogue(create(), ownerId, await create().start(ownerId, { ...request(), profile: { familyIncome: 218765 } }));
@@ -1433,7 +1647,7 @@ test('default answer workflow uses two bounded calls across restarts, preserves 
   t.diagnostic(`Synthetic transport: first investigation 2 calls; repeated question 1; completed read 0; answer input ${answerChars} characters. Token totals are fixture-reported, not measured model usage.`);
 });
 
-test('answer protocol errors, provider timeouts and quota failures retain sources and stop without retries', async () => {
+test('answer failures retain sources and only transient timeouts receive a charged retry', async () => {
   for (const failure of ['INVALID_ASSESSMENT_SCHEMA', 'PROVIDER_TIMEOUT', 'PROVIDER_QUOTA']) {
     const { store } = await setup(), ownerId = owner(); let calls = 0;
     const provider = providerFor(async ({ mode }) => {
@@ -1443,11 +1657,12 @@ test('answer protocol errors, provider timeouts and quota failures retain source
     });
     const agent = catalogueService(store, provider, { config });
     const run = await finishCatalogue(agent, ownerId, await agent.start(ownerId, { ...request(), profile: { familyIncome: 0 } }));
-    assert.equal(calls, 2); assert.equal(run.usage.modelCalls, 2); assert.equal(run.plan.answer.status, 'partial');
+    const expected = failure === 'PROVIDER_TIMEOUT' ? 3 : 2;
+    assert.equal(calls, expected); assert.equal(run.usage.modelCalls, expected); assert.equal(run.plan.answer.status, 'partial');
     assert.equal(run.plan.answer.reason, failure); assert.equal(run.plan.entries.length, 2);
     assert.ok(run.plan.entries.every(e => e.citations.length && e.matching.status === 'passed'));
     assert.ok(run.plan.entries.every(e => e.answer.conditions.every(c => c.status === 'unknown')));
-    await agent.get(ownerId, run.runId); assert.equal(calls, 2);
+    await agent.get(ownerId, run.runId); assert.equal(calls, expected);
   }
 });
 

@@ -93,10 +93,10 @@ export function selectedProfile(values, fields = Object.keys(FIELDS)) {
 export function parseRun(value) {
 	const r = value;
 	if (r?.provider != null && (!['groq', 'gemini'].includes(r.provider) || !string(r.model, 150) || !/^[a-zA-Z\d][a-zA-Z\d._/-]{0,149}$/.test(r.model))) invalid();
-	if (!r || !validRunId(r.runId) || !integer(r.revision) || !["ready", "running", "awaiting_input", "completed", "cancelled", "partial", "interrupted", "quota_exhausted"].includes(r.status)
+	if (!r || !validRunId(r.runId) || !integer(r.revision) || !["ready", "queued", "running", "awaiting_input", "completed", "cancelled", "partial", "interrupted", "quota_exhausted"].includes(r.status)
 		|| !date(r.createdAt) || !date(r.expiresAt) || !string(r.goal, 1000) || !integer(r.limits?.maxModelCalls) || !integer(r.limits?.maxToolCalls)
 		|| !["modelCalls", "toolCalls", "inputTokens", "outputTokens", "reportedModelCalls"].every(key => integer(r.usage?.[key])) || typeof r.usage.tokenUsageIncomplete !== "boolean"
-		|| !Array.isArray(r.events) || r.events.length > 100 || r.events.some(e => !integer(e.sequence) || !["model_started", "model_completed", "model_failed", "tool_started", "tool_completed", "tool_failed"].includes(e.type) || (e.tool != null && !string(e.tool, 80)) || (e.resultCount != null && !integer(e.resultCount)))) invalid();
+		|| !Array.isArray(r.events) || r.events.length > 100 || r.events.some(e => !integer(e.sequence) || !["model_started", "model_completed", "model_failed", "model_retrying", "tool_started", "tool_completed", "tool_failed"].includes(e.type) || (e.tool != null && !string(e.tool, 80)) || (e.resultCount != null && !integer(e.resultCount)))) invalid();
 	if (r.collectedPassageCount != null && (!integer(r.collectedPassageCount) || r.collectedPassageCount > 48)) invalid();
 	if (r.workflow != null && !["legacy", "catalogue_v1", 'adaptive_v2'].includes(r.workflow)) invalid();
 	if (r.catalogueNoAI != null && typeof r.catalogueNoAI !== "boolean") invalid();

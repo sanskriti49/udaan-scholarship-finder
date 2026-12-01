@@ -10,7 +10,7 @@ import { Turnstile } from "react-turnstile";
 import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
 import { ArrowRight, Eye, EyeOff, Check, Sparkles } from "lucide-react";
 import gsap from "gsap";
-import { toggleBookmark } from "../services/scholarshipService";
+import { saveBookmark } from "../services/scholarshipService";
 import { fulfillPendingBookmarkAndRedirect } from "../utils/bookmarkSync";
 
 function GoogleButton({ onClick, loading }) {
@@ -120,7 +120,7 @@ function SignUpContent() {
 		try {
 			await signup({ ...form, turnstileToken: turnstileToken || "dev-bypass" });
 			toast.success("Account created successfully");
-			await fulfillPendingBookmarkAndRedirect(navigate, toggleBookmark, toast);
+			await fulfillPendingBookmarkAndRedirect(navigate, saveBookmark, toast);
 		} catch (err) {
 			toast.error(err.response?.data?.message || "Signup failed");
 			turnstileRef.current?.reset();
@@ -136,15 +136,25 @@ function SignUpContent() {
 				toast.success("Signed in with Google successfully!");
 				await fulfillPendingBookmarkAndRedirect(
 					navigate,
-					toggleBookmark,
+					saveBookmark,
 					toast,
 				);
 			} catch (err) {
-				toast.error(
-					err.response?.data?.message ||
-						err.message ||
-						"Google sign-in failed on the server.",
-				);
+				const errorData = err.response?.data?.error || {};
+				if (errorData.code === "ACCOUNT_LINKING_REQUIRED") {
+					toast.error(
+						err.response?.data?.message ||
+							"An account with this email already exists. Please sign in with your password to link your Google account.",
+					);
+					const targetEmail = errorData.email || "";
+					navigate(`/login${targetEmail ? `?email=${encodeURIComponent(targetEmail)}` : ""}`);
+				} else {
+					toast.error(
+						err.response?.data?.message ||
+							err.message ||
+							"Google sign-in failed on the server.",
+					);
+				}
 			} finally {
 				setGoogleLoading(false);
 			}
@@ -167,7 +177,7 @@ function SignUpContent() {
 					toast.success("Signed in with Demo Google Account (Dev Mode)");
 					await fulfillPendingBookmarkAndRedirect(
 						navigate,
-						toggleBookmark,
+						saveBookmark,
 						toast,
 					);
 				} catch (err) {

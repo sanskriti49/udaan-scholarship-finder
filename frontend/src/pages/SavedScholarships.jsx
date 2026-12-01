@@ -21,7 +21,7 @@ import { useAuth } from "../hooks/useAuth";
 import {
 	getBookmarks,
 	removeBookmark as apiRemoveBookmark,
-	toggleBookmark as apiToggleBookmark,
+	saveBookmark as apiSaveBookmark,
 } from "../services/scholarshipService";
 import EvidenceModal from "../components/EvidenceModal";
 import AuthPromptModal from "../components/AuthPromptModal";
@@ -523,9 +523,11 @@ export default function SavedScholarships() {
 					label: "Undo",
 					onClick: async () => {
 						try {
-							await apiToggleBookmark(id);
+							const result = await apiSaveBookmark(id);
+							if (result.success !== true || result.bookmarked !== true) throw new Error('Save not confirmed');
 							emitBookmarkChanged(id, true);
 							setSavedItems((prev) => {
+								if (prev.some(item => (item._id || item.id) === id)) return prev;
 								const copy = [...prev];
 								if (removedIndex >= 0 && removedIndex <= copy.length) {
 									copy.splice(removedIndex, 0, removedItem);

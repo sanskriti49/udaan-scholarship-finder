@@ -10,7 +10,7 @@ import { Turnstile } from "react-turnstile";
 import { GoogleOAuthProvider, useGoogleLogin } from "@react-oauth/google";
 import { ArrowRight, Eye, EyeOff, Sparkles } from "lucide-react";
 import gsap from "gsap";
-import { toggleBookmark } from "../services/scholarshipService";
+import { saveBookmark } from "../services/scholarshipService";
 import { fulfillPendingBookmarkAndRedirect } from "../utils/bookmarkSync";
 
 function GoogleButton({ onClick, loading }) {
@@ -56,15 +56,19 @@ export default function Login() {
 }
 function LoginContent() {
 	const containerRef = useRef(null);
-	const [form, setForm] = useState({ email: "", password: "" });
+	const navigate = useNavigate();
+	const [searchParams] = useSearchParams();
+	const [form, setForm] = useState({
+		email: searchParams.get("email") || "",
+		password: "",
+	});
 	const [showPassword, setShowPassword] = useState(false);
 	const [turnstileToken, setTurnstileToken] = useState(null);
 	const [googleLoading, setGoogleLoading] = useState(false);
 	const turnstileRef = useRef(null);
 
 	const { login, loginWithGoogle } = useAuth();
-	const navigate = useNavigate();
-	const [searchParams] = useSearchParams();
+
 
 	useEffect(() => {
 		window.scrollTo({ top: 0, left: 0, behavior: "instant" });
@@ -99,7 +103,7 @@ function LoginContent() {
 		try {
 			await login({ ...form, turnstileToken: turnstileToken || "dev-bypass" });
 			toast.success("Logged in successfully");
-			await fulfillPendingBookmarkAndRedirect(navigate, toggleBookmark, toast);
+			await fulfillPendingBookmarkAndRedirect(navigate, saveBookmark, toast);
 		} catch (err) {
 			toast.error(err.response?.data?.message || "Login failed");
 			turnstileRef.current?.reset();
@@ -115,15 +119,26 @@ function LoginContent() {
 				toast.success("Signed in with Google successfully!");
 				await fulfillPendingBookmarkAndRedirect(
 					navigate,
-					toggleBookmark,
+					saveBookmark,
 					toast,
 				);
 			} catch (err) {
-				toast.error(
-					err.response?.data?.message ||
-						err.message ||
-						"Google sign-in failed on the server.",
-				);
+				const errorData = err.response?.data?.error || {};
+				if (errorData.code === "ACCOUNT_LINKING_REQUIRED") {
+					if (errorData.email) {
+						setForm((prev) => ({ ...prev, email: errorData.email }));
+					}
+					toast.error(
+						err.response?.data?.message ||
+							"An account with this email already exists. Please sign in with your password to link your Google account.",
+					);
+				} else {
+					toast.error(
+						err.response?.data?.message ||
+							err.message ||
+							"Google sign-in failed on the server.",
+					);
+				}
 			} finally {
 				setGoogleLoading(false);
 			}
@@ -146,7 +161,7 @@ function LoginContent() {
 					toast.success("Signed in with Demo Google Account (Dev Mode)");
 					await fulfillPendingBookmarkAndRedirect(
 						navigate,
-						toggleBookmark,
+						saveBookmark,
 						toast,
 					);
 				} catch (err) {

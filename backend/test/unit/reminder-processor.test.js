@@ -8,7 +8,7 @@ function harness(overrides = {}) {
 	const scholarship = overrides.scholarship === null ? null : { _id: "scheme", title: "Example grant", publication: { state: "published" }, deadline: "2026-10-31T23:59:59.999Z", ...overrides.scholarship };
 	const notification = overrides.notification === null ? null : { _id: "notification", deliveryChannels: { email: { status: "sent" } } };
 	return { calls, dependencies: {
-		clock: () => new Date("2026-10-13T00:00:00Z"),
+		clock: () => new Date("2026-10-30T00:00:00Z"),
 		Scholarship: { findById: () => ({ lean: async () => scholarship }) },
 		Bookmark: { exists: async () => overrides.bookmarked !== false },
 		notificationService: { getPreferences: async () => prefs, createNotification: async (...args) => { calls.notification.push(args); return notification; } },
@@ -54,4 +54,27 @@ test("a suppressed or previously recorded notification produces no success telem
 	assert.equal((await processReminderJob(job(), h.dependencies)).status, "SKIPPED");
 	assert.equal(h.calls.notification.length, 1);
 	assert.equal(h.calls.logs.length, 0);
+});
+
+test('stale, early and invalid delayed jobs cannot dispatch or consume a deduplication key', async () => {
+	for (const [overrides, data, reason] of [
+		[{}, { deadlineDate: '2026-10-30T23:59:59.999Z' }, 'Scheduled deadline changed'],
+		[{}, { deadlineDate: 'invalid' }, 'Scheduled deadline changed'],
+		[{ scholarship: { deadline: '2026-11-30T00:00:00Z' } }, {}, 'Reminder window has not started'],
+		[{ scholarship: { deadline: 'invalid' } }, {}, 'Invalid current deadline'],
+		[{}, { reminderWindow: 'unknown' }, 'Invalid reminder window'],
+	]) {
+		const h = harness(overrides), pending = job(); Object.assign(pending.data, data);
+		assert.deepEqual(await processReminderJob(pending, h.dependencies), { status: 'SKIPPED', reason });
+		assert.equal(h.calls.notification.length, 0); assert.equal(h.calls.logs.length, 0);
+	}
+});
+
+test('matching cutoff dispatches at the window boundary and suppresses at expiration', async () => {
+	const h = harness(), pending = job('48_hours');
+	pending.data.deadlineDate = '2026-10-31T23:59:59.999Z';
+	h.dependencies.clock = () => new Date('2026-10-29T23:59:59.999Z');
+	assert.equal((await processReminderJob(pending, h.dependencies)).status, 'COMPLETED');
+	h.dependencies.clock = () => new Date(pending.data.deadlineDate);
+	assert.equal((await processReminderJob(pending, h.dependencies)).reason, 'Deadline expired');
 });

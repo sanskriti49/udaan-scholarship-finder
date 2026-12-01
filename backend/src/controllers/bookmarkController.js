@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import Bookmark from "../models/Bookmark.js";
 import Scholarship from "../models/Scholarship.js";
 import User from "../models/User.js";
-import { scheduleDeadlineReminder } from "../queues/reminderQueue.js";
 
 /**
  * GET /api/bookmarks
@@ -46,7 +45,13 @@ export const getBookmarks = async (req, res) => {
  * POST /api/bookmarks/:scholarshipId
  * Toggle bookmark state for a scholarship and schedule BullMQ deadline alerts
  */
-export const toggleBookmark = async (req, res) => {
+export const toggleBookmark = (req, res) => mutateBookmark(req, res, false);
+
+// Desired-state save: safe to repeat after an uncertain response or for Undo.
+// The existing POST toggle and DELETE removal retain their contracts.
+export const saveBookmark = (req, res) => mutateBookmark(req, res, true);
+
+async function mutateBookmark(req, res, saveOnly) {
 	try {
 		const { scholarshipId } = req.params;
 
@@ -70,6 +75,9 @@ export const toggleBookmark = async (req, res) => {
 			scholarship: scholarshipId,
 		});
 
+		if (existing && saveOnly) {
+			return res.status(200).json({ success: true, bookmarked: true, message: "Scholarship already bookmarked" });
+		}
 		if (existing) {
 			await Bookmark.deleteOne({ _id: existing._id });
 			return res.status(200).json({
@@ -99,6 +107,7 @@ export const toggleBookmark = async (req, res) => {
 
 		// Queue real-time BullMQ countdown alerts for active deadline
 		if (scholarship.deadline && new Date(scholarship.deadline).getTime() > Date.now()) {
+			const { scheduleDeadlineReminder } = await import("../queues/reminderQueue.js");
 			const user = await User.findById(req.user._id).select("email").lean();
 			const email = user?.email;
 
@@ -132,7 +141,7 @@ export const toggleBookmark = async (req, res) => {
 		return res.status(201).json({
 			success: true,
 			bookmarked: true,
-			message: "Scholarship bookmarked and deadline alerts queued",
+			message: "Scholarship bookmarked",
 			data: bookmark,
 		});
 	} catch (error) {
@@ -143,7 +152,7 @@ export const toggleBookmark = async (req, res) => {
 			error: error.message,
 		});
 	}
-};
+}
 
 /**
  * DELETE /api/bookmarks/:scholarshipId

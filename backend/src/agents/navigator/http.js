@@ -5,7 +5,7 @@ import { NavigatorError } from "./contracts.js";
 import { parseContract, advanceRunSchema, runIdSchema } from "./durableContracts.js";
 
 const advanceBody = advanceRunSchema.omit({ runId: true });
-const statuses = { RUN_NOT_FOUND: 404, INVALID_RUN_INPUT: 400, INVALID_CLARIFICATION: 400, RUN_CONFLICT: 409, ACTIVE_RUN_EXISTS: 409,
+const statuses = { RUN_NOT_FOUND: 404, INVALID_RUN_INPUT: 400, INVALID_CLARIFICATION: 400, RUN_CONFLICT: 409,
 	IDEMPOTENCY_CONFLICT: 409, RUN_FINISHED: 409, MODEL_CHANGED: 409, CLARIFICATION_REQUIRED: 409, LEASE_LOST: 409, NO_COLLECTED_EVIDENCE: 409, REQUEST_LIMIT: 429 };
 
 /** No body-supplied owner IDs, model switches, URLs or arbitrary tool execution. */
@@ -47,33 +47,18 @@ export function createNavigatorRouter({ getRuntime, getReadiness, authenticate =
 	router.get("/runs", handle("read", async (req, res, service, owner) => res.json({ runs: await service.list(owner) })));
 	router.post("/runs", handle("start", async (req, res, service, owner) => res.status(201).json({ run: await service.start(owner, req.body) })));
 	router.get("/runs/:runId", handle("read", async (req, res, service, owner) => res.json({ run: await service.get(owner, req.params.runId) })));
-	router.post("/runs/:runId/advance", handle("write", async (req, res, service, owner) => {
-		const body = parseContract(advanceBody, req.body), runId = parseContract(runIdSchema, req.params.runId);
-		const controller = new AbortController();
-		const disconnect = () => { if (!res.writableEnded) controller.abort(); };
-		res.once("close", disconnect);
-		try { const run = await service.advance(owner, { ...body, runId }, { signal: controller.signal }); if (!res.destroyed) res.json({ run }); }
-		finally { res.removeListener("close", disconnect); }
-	}));
-	router.post("/runs/:runId/notes", handle("write", async (req, res, service, owner) => {
-		const body = parseContract(advanceBody.omit({ clarification: true }), req.body), runId = parseContract(runIdSchema, req.params.runId);
-		const controller = new AbortController();
-		const disconnect = () => { if (!res.writableEnded) controller.abort(); };
-		res.once("close", disconnect);
-		try { const run = await service.prepareNotes(owner, { ...body, runId }, { signal: controller.signal }); if (!res.destroyed) res.json({ run }); }
-		finally { res.removeListener("close", disconnect); }
-	}));
+	const schedule = (method, schema) => handle("write", async (req, res, service, owner) => {
+		const body = parseContract(schema, req.body), runId = parseContract(runIdSchema, req.params.runId);
+		const run = await service[method](owner, { ...body, runId });
+		if (!res.destroyed) res.status(run.status === "queued" ? 202 : 200).json({ run });
+	});
+	const recoveryBody = advanceBody.omit({ clarification: true });
+	router.post("/runs/:runId/advance", schedule("advance", advanceBody));
+	router.post("/runs/:runId/notes", schedule("prepareNotes", recoveryBody));
+	router.post("/runs/:runId/catalogue", schedule("researchCatalogue", recoveryBody));
 	router.post("/runs/:runId/cancel", handle("write", async (req, res, service, owner) => {
 		parseContract(z.strictObject({}), req.body ?? {});
 		res.json({ run: await service.cancel(owner, req.params.runId) });
-	}));
-	router.post("/runs/:runId/catalogue", handle("write", async (req, res, service, owner) => {
-		const body = parseContract(advanceBody.omit({ clarification: true }), req.body), runId = parseContract(runIdSchema, req.params.runId);
-		const controller = new AbortController();
-		const disconnect = () => { if (!res.writableEnded) controller.abort(); };
-		res.once("close", disconnect);
-		try { const run = await service.researchCatalogue(owner, { ...body, runId }, { signal: controller.signal }); if (!res.destroyed) res.json({ run }); }
-		finally { res.removeListener("close", disconnect); }
 	}));
 	router.delete("/runs/:runId", handle("write", async (req, res, service, owner) => { await service.forget(owner, req.params.runId); res.status(204).end(); }));
 	// Parser errors can carry request bodies. Never forward or log them in the global handler.

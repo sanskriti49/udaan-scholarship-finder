@@ -68,6 +68,11 @@ export const toggleBookmark = async (scholarshipId) => {
 	return response.data;
 };
 
+export const saveBookmark = async (scholarshipId) => {
+	const response = await api.put(`/bookmarks/${encodeURIComponent(scholarshipId)}`);
+	return response.data;
+};
+
 export const removeBookmark = async (scholarshipId) => {
 	const response = await api.delete(`/bookmarks/${scholarshipId}`);
 	return response.data;

@@ -64,7 +64,7 @@ class EmailService {
 			}
 		} else {
 			console.log(
-				"[EmailService] Running in simulated mode (logs to database).",
+				process.env.NODE_ENV === 'production' ? "[EmailService] Email delivery is unavailable: SMTP is not configured." : "[EmailService] Running in simulated mode (logs to database).",
 			);
 		}
 	}
@@ -410,6 +410,10 @@ class EmailService {
 	async sendEmail({ to, type, data, notificationId, userId }) {
 		if (!this.isConfigured && process.env.SMTP_HOST && process.env.SMTP_USER) {
 			this.init();
+		}
+		// A development simulation must never become a production delivery receipt.
+		if (process.env.NODE_ENV === 'production' && (!this.isConfigured || !this.transporter)) {
+			return { success: false, error: 'Email delivery is not configured.' };
 		}
 
 		const { subject, html } = this.renderTemplate(type, data);

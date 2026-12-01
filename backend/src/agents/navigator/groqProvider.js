@@ -88,7 +88,9 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 							throw new NavigatorError("PROVIDER_QUOTA", message, { retryAfterSeconds: limit.seconds });
 						}
 						if ([401, 403].includes(response.status)) throw new NavigatorError("PROVIDER_AUTH", "The configured model or provider key is unavailable.");
-						throw new NavigatorError("PROVIDER_UNAVAILABLE", "The configured model could not complete this request.");
+						const error = new NavigatorError("PROVIDER_UNAVAILABLE", "The configured model could not complete this request.");
+						error.providerDiagnostics = { httpStatus: response.status, reason: "service_unavailable", providerCode: "other" };
+						throw error;
 					}
 					if (!response.headers.get("content-type")?.includes("application/json")) { await response.body?.cancel().catch(() => {}); throw new NavigatorError("PROVIDER_RESPONSE_INVALID", "The model returned an unexpected response type."); }
 					const parsed = responseSchema.safeParse(await readBoundedJson(response));

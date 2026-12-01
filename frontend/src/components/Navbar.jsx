@@ -246,7 +246,7 @@ export default function Navbar() {
 
 						{user ? (
 							<>
-								<NotificationCenter />
+								<NotificationCenter key={user?._id || user?.id || user?.email || "guest"} />
 								<div className="site-nav-anchor">
 									<button
 										type="button"

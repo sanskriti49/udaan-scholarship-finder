@@ -8,6 +8,7 @@ import { findPassages, passageTargets } from '../../src/agents/navigator/passage
 import { selectEvidence } from '../../src/agents/navigator/evidenceSelection.js';
 import { createResearchTools } from '../../src/agents/navigator/researchTools.js';
 import { answerContext, applyEvidenceAnswer, ANSWER_PROMPT } from '../../src/agents/navigator/evidenceAnswer.js';
+import { researchBudget } from '../../src/agents/navigator/executionBudgets.js';
 
 
 test('four excerpts cover later renewal and joint conditions instead of four narrow exclusions', () => {
@@ -109,4 +110,30 @@ test('answer character allocation prefers a compact new question over redundant 
   assert.deepEqual(packet.context.candidates[0].passages.map(p => p.id), ['guard', 'renew']);
   assert.ok(JSON.stringify(packet.messages).length <= budget);
   assert.equal(packet.context.candidates[0].passages[1].quote, f.renewal);
+});
+
+test('a complex brief earns bounded extra coverage and omitted clauses stay explicitly unresolved', async () => {
+  const f = policyFixture();
+  const ceilings = { maxToolCalls: 12, contextChars: 28000, candidates: 5, decisions: 2 };
+  const simple = researchBudget({ requirements: f.retrieval.requirements.slice(0, 1) }, ceilings);
+  const complex = researchBudget(f.retrieval, ceilings);
+  assert.ok(complex.maxToolCalls > simple.maxToolCalls && complex.contextChars > simple.contextChars);
+  assert.ok(complex.candidates <= ceilings.candidates && complex.decisions <= ceilings.decisions);
+  assert.equal(researchBudget(f.retrieval, { ...ceilings, maxToolCalls: 4 }).maxToolCalls, 4);
+
+  const tools = createResearchTools({ repository: f.repository, retrieval: f.retrieval, includeContext: true, now: () => FIXTURE_NOW });
+  const found = await tools.execute('findGuidelinePassages', { schemeId: SCHEME_ID, query: 'degree award' });
+  const plan = await tools.execute('finishInvestigation', { selections: [{ schemeId: SCHEME_ID, evidenceIds: found.passages.map(p => p.id) }] });
+  const session = { goal: 'Find a degree award including renewal', intent: f.intent, retrieval: f.retrieval };
+  const complete = answerContext(session, plan, { maxCharacters: complex.contextChars, maxPassages: complex.passages });
+  assert.ok(complete.context.candidates[0].passages.some(p => p.quote.includes(f.renewal)));
+  const packed = answerContext(session, plan, { maxCharacters: 8000, maxPassages: 1 });
+  assert.ok(packed.omittedConditions.size > 0);
+  const result = applyEvidenceAnswer(plan, packed);
+  assert.equal(result.answer.status, 'partial');
+  assert.equal(result.answer.reason, 'CONTEXT_LIMIT');
+  for (const condition of result.entries[0].answer.conditions.filter(c => packed.omittedConditions.has(`${SCHEME_ID}:${c.requirementId}`))) {
+    assert.equal(condition.status, 'unknown');
+    assert.match(condition.explanation, /could not fit/);
+  }
 });

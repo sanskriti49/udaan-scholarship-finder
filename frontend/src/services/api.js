@@ -1,5 +1,6 @@
 import axios from "axios";
 import { installDatabaseReadRecovery } from './databaseReadiness.js';
+import { installAuthSession } from './authSession.js';
 
 function resolveApiBaseUrl() {
   const envUrl = import.meta.env.VITE_API_URL;
@@ -19,27 +20,7 @@ const api = axios.create({
   withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
 installDatabaseReadRecovery(api, { getSession: () => localStorage.getItem('token') });
-
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response && error.response.status === 401) {
-      const token = localStorage.getItem("token");
-      if (token) {
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-        window.dispatchEvent(new Event("auth-changed"));
-      }
-    }
-    return Promise.reject(error);
-  }
-);
+installAuthSession(api);
 
 export default api;

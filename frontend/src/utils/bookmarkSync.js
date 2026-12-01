@@ -62,24 +62,26 @@ export function onBookmarkChanged(callback) {
  * Fulfills any pending bookmark intent queued before authentication
  * and redirects the user back to their original page context.
  */
-export async function fulfillPendingBookmarkAndRedirect(navigate, toggleBookmarkFn, toastFn) {
+export async function fulfillPendingBookmarkAndRedirect(navigate, saveBookmarkFn, toastFn) {
 	const params = new URLSearchParams(window.location.search);
 	const rawRedirect = params.get("redirect");
 	const redirectUrl = safeReturnPath(rawRedirect);
 
 	const pendingId = getPendingBookmark();
-	if (pendingId) {
-		clearPendingBookmark();
-		if (typeof toggleBookmarkFn === "function") {
-			try {
-				await toggleBookmarkFn(pendingId);
-				emitBookmarkChanged(pendingId, true);
-				if (toastFn?.success) {
-					toastFn.success("Scholarship saved to your bookmarks!");
-				}
-			} catch (err) {
-				console.warn("[Bookmark] Could not auto-save pending scholarship:", err.message);
+	if (pendingId && typeof saveBookmarkFn === "function") {
+		try {
+			const result = await saveBookmarkFn(pendingId);
+			if (result?.success !== true || result.bookmarked !== true) throw new Error("Save not confirmed");
+			if (getPendingBookmark() === pendingId) clearPendingBookmark();
+			emitBookmarkChanged(pendingId, true);
+			if (toastFn?.success) {
+				toastFn.success("Scholarship saved to your bookmarks!");
 			}
+		} catch (err) {
+			console.warn("[Bookmark] Could not auto-save pending scholarship:", err.message);
+			toastFn?.error?.("You're signed in, but the scholarship could not be saved. Try saving it again.", {
+				action: { label: "Retry save", onClick: () => fulfillPendingBookmarkAndRedirect(() => {}, saveBookmarkFn, toastFn) },
+			});
 		}
 	}
 

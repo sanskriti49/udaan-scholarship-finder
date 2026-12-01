@@ -188,12 +188,24 @@ for (const width of [360, 390, 768, 901, 1024, 1440]) test(`map starters stay ed
  await expect(tools.getByRole('link',{name:/Explore the catalogue/})).toHaveAttribute('target','_blank');
  await expect(tools.getByRole('link',{name:/Check eligibility/})).toHaveAttribute('href','/eligibility');
  if (width===1440) expect((await page.locator('.nv-shell').boundingBox()).width).toBeGreaterThanOrEqual(1200);
- expect(await page.locator('.nvd-sidekick-character').evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+ const reducedStyle = await page.locator('.nvd-starter').first().evaluate(el => { const s = getComputedStyle(el); return { animationName: s.animationName, transitionDuration: s.transitionDuration }; });
+ expect(reducedStyle).toEqual({ animationName: 'none', transitionDuration: '0s' });
  if (width===390) {
   await page.getByRole('combobox',{name:'Choose an example question'}).selectOption('1');
   await expect(question).toHaveValue(PROMPTS[1].goal); await expect(question).toBeFocused();
  }
  await page.evaluate(()=>scrollTo(0,0)); await noOverflow(page); await illustrationsStayInFrame(page);
+ const layoutBoxes = await page.evaluate(() => ({
+  head: document.querySelector('.nvd-head').getBoundingClientRect().toJSON(),
+  brief: document.querySelector('.nvd-expedition-brief').getBoundingClientRect().toJSON(),
+  map: document.querySelector('.nvd-field-map').getBoundingClientRect().toJSON(),
+ }));
+ if (width > 900) {
+  expect(layoutBoxes.map.left).toBeGreaterThanOrEqual(layoutBoxes.head.right);
+  expect(Math.abs(layoutBoxes.map.top - layoutBoxes.head.top)).toBeLessThanOrEqual(2);
+ } else {
+  expect(layoutBoxes.map.top).toBeGreaterThanOrEqual(layoutBoxes.brief.bottom);
+ }
  await page.locator('.nvd-field-map').screenshot({path:test.info().outputPath(`question-map-${width}.png`)});
  await page.screenshot({path:test.info().outputPath(`question-desk-${width}.png`),fullPage:true});
  expect(requests.filter(r=>r.method==='POST')).toEqual([]); expect(errors).toEqual([]);
@@ -340,7 +352,7 @@ test('a rejected assessment cannot erase valid findings or leak into notes',asyn
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
 });
 
-test('initialization retries only initial reads; start and advance failures require explicit user actions', async ({ page }) => {
+test('initialization retries only initial reads and a successful start needs no advancement', async ({ page }) => {
  await setup(page); let lists = 0, statuses = 0, starts = 0, advances = 0; const startIds = [];
  await page.route('**/api/navigator/**', async route => {
   const req = route.request(), path = new URL(req.url()).pathname.replace('/api/navigator', '');
@@ -357,8 +369,8 @@ test('initialization retries only initial reads; start and advance failures requ
  await expect(page.getByRole('alert')).toContainText('Udaan is reconnecting');
  await page.waitForTimeout(1700); expect(starts).toBe(1); expect(advances).toBe(0);
  await page.getByRole('button', { name: 'Start research', exact: true }).click();
- await expect.poll(() => advances).toBe(1); await page.waitForTimeout(1700);
- expect(starts).toBe(2); expect(advances).toBe(1); expect(startIds[0]).toBe(startIds[1]);
+ await expect(page.getByRole('button', { name: 'Skip for now' })).toBeVisible();
+ expect(starts).toBe(2); expect(advances).toBe(0); expect(startIds[0]).toBe(startIds[1]);
 });
 
 test('permanent initialization failure is actionable and never triggers startup retries', async ({ page }) => {
@@ -403,11 +415,12 @@ test('a stalled startup stops its bounded read checks and leaves a useful manual
  const {requests,errors} = await setup(page); let statuses = 0;
  await page.clock.install();
  await page.route('**/api/navigator/status', route => { statuses++; return route.fulfill({json:{available:false,state:'initializing',retryable:true,retentionDays:7}}); });
- await page.goto('/navigator'); await expect.poll(() => statuses).toBe(1);
- await page.clock.runFor(600); await expect.poll(() => statuses).toBe(2);
- await page.clock.runFor(1100); await expect.poll(() => statuses).toBe(3);
+ await page.goto('/navigator');
  await page.getByLabel('Your research question').fill('Keep my question if startup takes too long');
- for (let index = 0; index < 16; index++) { await page.clock.runFor(2100); await expect.poll(() => statuses).toBe(4 + index); }
+ for (let index = 0; statuses < 19 && index < 40; index++) {
+  await page.clock.runFor(2100);
+  await page.waitForTimeout(50);
+ }
  await expect(page.getByRole('alert')).toContainText('Reconnect to check again');
  await page.clock.runFor(20000); expect(statuses).toBe(19);
  await expect(page.getByLabel('Your research question')).toHaveValue('Keep my question if startup takes too long');
@@ -437,7 +450,22 @@ test('missing education metadata stays unknown even when an independent income c
  const download=page.waitForEvent('download');await page.getByRole('button',{name:'Save notes',exact:true}).click();expect(await readPdfText(await download)).toContain('Still to check: Confirm: Education level: UG');await noOverflow(page);
 });
 async function setup(page, { signedIn = true, initial = null, stages = ["ready", "awaiting_input"], delay = 0, available = true, provider = null, malformed = false } = {}) {
-	const requests = [], errors = [], plan = await citedPlan(); let run = initial ? { ...baseRun(), ...initial } : null, index = 0;
+	const requests = [], errors = [], plan = await citedPlan(); let run = initial ? { ...baseRun(), ...initial } : null, index = 0, pending = null;
+	const schedule = (status) => {
+		run = { ...run, status: "queued", error: null, clarification: null, revision: run.revision + 1 };
+		pending = { status, after: Date.now() + delay };
+	};
+	const progress = () => {
+		if (!pending || Date.now() < pending.after || run.status === 'cancelled') return;
+		const status = pending.status === "ready" ? "running" : pending.status;
+		run = { ...run, status, revision: run.revision + 1,
+			usage: run.catalogueNoAI ? run.usage : { ...run.usage, modelCalls: run.usage.modelCalls + 1, toolCalls: run.usage.toolCalls + 1 },
+			events: [...run.events, { sequence: run.events.length + 1, type: "tool_completed", tool: "searchScholarships" }],
+			clarification: status === "awaiting_input" ? { kind: "clarification", fields: ["state", "familyIncome", "hasDisability"], optional: true } : null,
+			plan: status === "completed" ? run.catalogueNoAI ? { ...plan, preparation: "catalogue", aiAssistance: "not_requested" } : plan : null,
+			error: status === "quota_exhausted" ? { code: "PROVIDER_QUOTA", message: "The model provider is rate limited. Resume later.", retryAt: new Date(Date.now() + 60000).toISOString() } : null };
+		pending = status === "running" ? { status: stages[Math.min(index++, stages.length - 1)], after: Date.now() + delay } : null;
+	};
 	page.on("pageerror", error => errors.push(error.message));
 	if (signedIn) await page.addInitScript(() => { localStorage.setItem("token", "synthetic-browser-test-token"); localStorage.setItem("user", JSON.stringify({ _id: "333333333333333333333333", name: "Navigator test" })); });
 	await page.route("**/api/**", async route => {
@@ -446,7 +474,7 @@ async function setup(page, { signedIn = true, initial = null, stages = ["ready",
 		const body = request.postDataJSON(); requests.push({ path, method, body });
 		if (path === "/status") return route.fulfill({ json: { available, retentionDays: 7, ...(provider ? { provider } : {}) } });
 		if (path === "/runs" && method === "GET") return route.fulfill({ json: { runs: run ? [run] : [] } });
-		if (path === "/runs" && method === "POST") { run = { ...baseRun(), goal: body.goal }; return route.fulfill({ status: 201, json: { run } }); }
+		if (path === "/runs" && method === "POST") { run = { ...baseRun(), goal: body.goal }; schedule(stages[Math.min(index++, stages.length - 1)]); return route.fulfill({ status: 201, json: { run } }); }
 		if (path === `/runs/${ID}` && method === "DELETE") { run = null; return route.fulfill({ status: 204 }); }
 		if (path === `/runs/${ID}/cancel`) { run = { ...run, revision: run.revision + 1, status: "cancelled", clarification: null }; return route.fulfill({ json: { run } }); }
 		if (path === `/runs/${ID}/notes`) {
@@ -455,22 +483,18 @@ async function setup(page, { signedIn = true, initial = null, stages = ["ready",
 			return route.fulfill({ json: { run } });
 		}
 		if (path === `/runs/${ID}/catalogue`) {
-			run = { ...run, revision: run.revision + 2, status: "ready", error: null, catalogueNoAI: true, workflow: "catalogue_v1", collectedPassageCount: 0 };
-			return route.fulfill({ json: { run } });
+			run = { ...run, revision: run.revision + 2, status: "queued", error: null, catalogueNoAI: true, workflow: "catalogue_v1", collectedPassageCount: 0 };
+			schedule("completed");
+			return route.fulfill({ status: 202, json: { run } });
 		}
 		if (path === `/runs/${ID}/advance`) {
-			if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-			if (run.status !== "cancelled") {
-				const status = body.clarification ? "completed" : stages[Math.min(index++, stages.length - 1)];
-				run = { ...run, status, revision: run.revision + 2, usage: run.catalogueNoAI ? run.usage : { ...run.usage, modelCalls: run.usage.modelCalls + 1, toolCalls: run.usage.toolCalls + 1 },
-					events: [...run.events, { sequence: run.events.length + 1, type: "tool_completed", tool: "searchScholarships" }],
-					clarification: status === "awaiting_input" ? { kind: "clarification", fields: ["state", "familyIncome", "hasDisability"], optional: true } : null,
-					plan: status === "completed" ? run.catalogueNoAI ? { ...plan, preparation: "catalogue", aiAssistance: "not_requested" } : plan : null,
-					error: status === "quota_exhausted" ? { code: "PROVIDER_QUOTA", message: "The model provider is rate limited. Resume later.", retryAt: new Date(Date.now() + 60000).toISOString() } : null };
-			}
-			return route.fulfill({ json: { run: malformed ? { ...run, plan: { kind: "fake" }, status: "completed" } : run } });
+			schedule(body.clarification ? "completed" : stages[Math.min(index++, stages.length - 1)]);
+			return route.fulfill({ status: 202, json: { run } });
 		}
-		if (path === `/runs/${ID}` && run) return route.fulfill({ json: { run: malformed ? { ...run, status: "completed", plan: { kind: "fake" } } : run } });
+		if (path === `/runs/${ID}` && run) {
+			progress();
+			return route.fulfill({ json: { run: malformed && run.status === "completed" ? { ...run, plan: { kind: "fake" } } : run } });
+		}
 		return route.fulfill({ status: 404, json: { error: { code: "RUN_NOT_FOUND", message: "The investigation is unavailable." } } });
 	});
 	return { requests, errors, getRun: () => run };
@@ -486,6 +510,27 @@ async function noOverflow(page) {
    .slice(0, 8).map(el => ({ tag: el.tagName, className: el.className, width: el.getBoundingClientRect().width })) }));
  expect(overflow.actual, JSON.stringify(overflow)).toBeLessThanOrEqual(overflow.width + 1);
 }
+
+test('repeated progress-read failures stop polling and explicit reconnect recovers without advancing research', async ({ page }) => {
+	const { requests, getRun } = await setup(page, { initial: { status: 'running' } });
+	let reads = 0, broken = true;
+	await page.route(`**/api/navigator/runs/${ID}`, async route => {
+		if (route.request().method() !== 'GET') return route.fallback();
+		reads++;
+		if (reads === 1 || !broken) return route.fallback();
+		return route.fulfill({ status: 503, json: { error: { code: 'PERSISTENCE_UNAVAILABLE', message: 'Fixture storage unavailable' } } });
+	});
+	await page.goto(`/navigator/investigation?run=${ID}`);
+	await expect(page.getByText('Saved progress could not be refreshed. Reconnect to check what finished before continuing.', { exact: true })).toBeVisible({ timeout: 22000 });
+	expect(reads).toBe(5);
+	await page.waitForTimeout(2800);
+	expect(reads).toBe(5);
+	broken = false; getRun().status = 'interrupted'; getRun().revision = 2;
+	await page.getByRole('button', { name: 'Reconnect', exact: true }).click();
+	await expect(page.locator('.nv-connection-card')).toHaveCount(0);
+	await expect(page.getByText('Progress saved after interruption', { exact: true }).first()).toBeVisible();
+	expect(requests.filter(request => request.method !== 'GET')).toEqual([]);
+});
 
 test("unresolved semantic conditions remain visible and exportable instead of being presented as verified", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 900 });
@@ -599,7 +644,7 @@ for (const width of [390, 1440]) {
 		await page.screenshot({ path: test.info().outputPath(`navigator-plan-${width}.png`), fullPage: true });
 		const downloaded = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
 		const file = await downloaded, text = await readPdfText(file); expect(text).toContain("SYNTHETIC TEST ONLY"); expect(text).toContain("https://example.invalid/synthetic-guideline");
-		expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(3); expect(requests.find(r => r.body?.clarification)?.body.clarification).toEqual({ skip: true, answers: {} });
+		expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(1); expect(requests.find(r => r.body?.clarification)?.body.clarification).toEqual({ skip: true, answers: {} });
 		await noOverflow(page); expect(errors).toEqual([]);
 	});
 }
@@ -620,7 +665,7 @@ test("reload recovers a run without inference; continue and quota cooldown are e
 	await page.goto(`/navigator/investigation?run=${ID}`); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled();
 	await page.reload(); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled(); expect(requests.filter(r => r.method === "POST")).toEqual([]);
 	await page.getByRole("button", { name: "Continue research" }).click(); await expect(page.getByRole("heading", { name: "Research paused." })).toBeVisible();
-	await expect(page.getByRole("button", { name: "Continue research" })).toBeDisabled(); await expect(page.locator(".nv-status-note[role='status']")).toContainText("No automatic retries");
+	await expect(page.getByRole("button", { name: "Continue research" })).toBeDisabled(); await expect(page.locator(".nv-status-note[role='status']")).toContainText("Your progress is saved");
 	expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(1);
 });
 
@@ -630,7 +675,7 @@ for (const [code, label] of [["QUOTA_EXHAUSTED", "Today’s research allowance i
 		const retryAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
 		const { requests } = await setup(page, { initial: { status: "quota_exhausted", error: { code, message: "Synthetic limit fixture.", retryAt } } });
 		await page.goto(`/navigator/investigation?run=${ID}`);
-		const note = page.locator(".nv-status-note[role='status']"); await expect(note).toContainText(label); await expect(note).toContainText("No automatic retries");
+		const note = page.locator(".nv-status-note[role='status']"); await expect(note).toContainText(label); await expect(note).toContainText("Your progress is saved");
 		await expect(note.locator("time")).toHaveAttribute("datetime", retryAt); await expect(note.locator("time")).toContainText(/IST|GMT\+5:30/);
 		await expect(page.getByRole("button", { name: "Continue research" })).toBeDisabled();
 		if (code === "QUOTA_EXHAUSTED") await expect(note).toContainText("shared daily research allowance");
@@ -647,12 +692,17 @@ test("an elapsed quota wait permits an explicit continue; cancelled runs hide th
 	await expect(page.locator(".nv-status-note")).toHaveCount(0); await expect(page.getByRole("button", { name: "Continue research" })).toHaveCount(0);
 });
 
-test("pause waits for the current checkpoint; cancellation wins over a late response", async ({ page }) => {
-	const { requests } = await setup(page, { delay: 1200, stages: ["ready", "completed"] }); await start(page);
-	await page.getByRole("button", { name: "Pause after this step" }).click(); await expect(page.getByRole("button", { name: "Continue research" })).toBeEnabled();
-	expect(requests.filter(r => r.path.endsWith("/advance"))).toHaveLength(1);
-	await page.getByRole("button", { name: "Continue research" }).click(); await page.getByRole("button", { name: "Cancel research", exact: true }).click();
-	await expect(page.getByRole("heading", { name: "Research cancelled" })).toBeVisible(); await expect(page.getByRole("link", { name: "View your findings" })).toHaveCount(0);
+test("leaving a queued run does not send another execution request, and cancellation stops it", async ({ page }) => {
+	const { requests } = await setup(page, { delay: 7000, stages: ["completed"] });
+	await start(page);
+	await expect(page.getByRole('heading', { name: "Research is queued" })).toBeVisible();
+	await page.goto('/navigator');
+	await page.goto(`/navigator/investigation?run=${ID}`);
+	await expect(page.getByRole('button', { name: "Cancel research", exact: true })).toBeEnabled();
+	await page.getByRole("button", { name: "Cancel research", exact: true }).click();
+	await expect(page.getByRole("heading", { name: "Research cancelled" })).toBeVisible();
+	await expect(page.getByRole("link", { name: "View your findings" })).toHaveCount(0);
+	expect(requests.filter(r => r.method === 'POST').map(r => r.path)).toEqual(['/runs', `/runs/${ID}/cancel`]);
 });
 
 test("guests never start research; unavailable and malformed responses never fabricate a plan", async ({ page }) => {
@@ -752,7 +802,7 @@ test('cooldown scene does not imply active work or automatic retries', async ({ 
  await expect(page.locator('.nv-ring')).toBeVisible();await expect(page.locator('.nv-now')).toHaveCount(0);
  await expect(page.locator('.nv-rail [aria-current]')).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Continue research',exact:true})).toBeDisabled();
- await expect(page.locator('.nv-status-note[role=status]')).toContainText('No automatic retries');
+ await expect(page.locator('.nv-status-note[role=status]')).toContainText('Continue when the allowance is available');
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);await noOverflow(page);
  await page.screenshot({path:'test-results/navigator-motion-desktop.png',fullPage:true});
 });
@@ -870,7 +920,7 @@ for (const width of [390, 1440]) test(`Navigator experience walkthrough covers i
  await drawer.screenshot({path:test.info().outputPath(`source-${width}.png`)});
  await page.keyboard.press('Escape'); await expect(source).toBeFocused();
  await noOverflow(page); await page.locator('.rp-list').screenshot({path:test.info().outputPath(`findings-${width}.png`)});
- expect(requests.filter(r=>r.method==='POST').map(r=>r.path)).toEqual(['/runs',`/runs/${ID}/advance`,`/runs/${ID}/advance`,`/runs/${ID}/advance`]);
+ expect(requests.filter(r=>r.method==='POST').map(r=>r.path)).toEqual(['/runs',`/runs/${ID}/advance`]);
  expect(errors).toEqual([]); expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['token','user']);
 });
 

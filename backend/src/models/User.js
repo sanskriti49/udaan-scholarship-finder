@@ -37,6 +37,16 @@ const userSchema = new mongoose.Schema(
 	{ timestamps: true },
 );
 
+// Enforce database-level uniqueness for non-null Google IDs to prevent
+// check-then-save race conditions and multiple accounts sharing one Google identity.
+userSchema.index(
+	{ googleId: 1 },
+	{
+		unique: true,
+		partialFilterExpression: { googleId: { $type: "string" } },
+	},
+);
+
 userSchema.pre("save", async function () {
 	if (this.authProvider != "local" || !this.isModified("password")) return;
 

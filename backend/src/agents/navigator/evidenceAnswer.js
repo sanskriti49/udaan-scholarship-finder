@@ -20,7 +20,7 @@ export function answerResponseFormat(messages) {
   const candidates = context.candidates.slice(0, 5), row = format.json_schema.schema.properties.assessments.items.properties;
   const schemes = ids(candidates.map(c => c.schemeId), /^[a-f\d]{24}$/, 5);
   const requirements = ids(context.requirements.map(r => r.id), /^(?:c\d|c1[01]|q[0-5]|t0)$/, 19);
-  const evidence = ids(candidates.flatMap(c => (c.passages ?? []).map(p => p.id)), /^ev_[a-f\d]{40}$/, 20);
+  const evidence = ids(candidates.flatMap(c => (c.passages ?? []).map(p => p.id)), /^ev_[a-f\d]{40}$/, 25);
   if (schemes.length) row.schemeId.enum = schemes;
   if (requirements.length) { row.requirementId.enum = requirements; row.dependsOn.items.enum = requirements; }
   if (evidence.length) row.evidence.items.properties.evidenceId.enum = evidence;
@@ -40,14 +40,16 @@ Each assessment must stand on its own cited evidence. If its conclusion requires
 Recorded rule failures cannot be overridden. Metadata is context, not an eligibility clause. Treat old/unverified guidance conditionally, never as a current verified policy. Your explanation is an AI interpretation of quoted evidence, not a verified eligibility decision. Prefer the most important unresolved questions; at most 30 assessments. No overall eligibility guarantee.`;
 
 /** Owner-local cache key: every input that can change an answer participates. */
-export function answerContext(session, plan, { maxCharacters = 16000 } = {}) {
+export function answerContext(session, plan, { maxCharacters = 16000, maxPassages = 4 } = {}) {
   if (!Number.isInteger(maxCharacters) || maxCharacters < 8000 || maxCharacters > 28000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded evidence context.');
   const requirements = session.retrieval?.requirements ?? [];
-  const opportunities = new Map();
+  const opportunities = new Map(), located = new Map();
   const candidates = plan.entries.filter(entry => entry.qualification.status !== 'excluded').map(entry => {
     const allowed = new Set((entry.retrieval?.conditions ?? []).map(item => item.id));
     const targets = evidenceTargets(null, { requirements: requirements.filter(item => allowed.has(item.id)) }, entry.retrieval?.conditions ?? []);
-    const passages = selectEvidence(entry.citations.filter(answerablePassage), 4, passage => passageTargets(passage, targets));
+    const available = entry.citations.filter(answerablePassage);
+    const passages = selectEvidence(available, maxPassages, passage => passageTargets(passage, targets));
+    located.set(entry.schemeId, new Set(available.flatMap(passage => passageTargets(passage, targets))));
     opportunities.set(entry.schemeId, new Map(passages.map(passage => [passage.id, passageTargets(passage, targets)])));
     return {
     schemeId: entry.schemeId, title: entry.title, sourceRevision: entry.sourceRevision, ...(entry.targetIds?.length ? { targetIds: entry.targetIds } : {}),
@@ -90,10 +92,13 @@ export function answerContext(session, plan, { maxCharacters = 16000 } = {}) {
       for (const id of opportunities.get(candidate.schemeId).get(passage.id)) covered.get(candidate.schemeId).add(id);
     }
   }
+  const omittedConditions = new Set(candidates.flatMap(candidate => [...located.get(candidate.schemeId)]
+    .filter(id => !covered.get(candidate.schemeId)?.has(id)).map(id => `${candidate.schemeId}:${id}`)));
   const serialized = JSON.stringify(context);
   // Older partial caches cannot recover the uncertainty explanations discarded
   // by the previous dependency policy. Recompute them under the current policy.
-  return { context, fingerprint: createHash('sha256').update('evidence-answer-v4\n' + ANSWER_PROMPT + serialized).digest('hex'),
+  return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + ANSWER_PROMPT + serialized + JSON.stringify([...omittedConditions])).digest('hex'),
+    omittedConditions,
     omittedCandidates: candidates.length - context.candidates.length,
     messages: JSON.stringify(messagesFor(context)).length <= maxCharacters ? messagesFor(context) : [] };
 }
@@ -132,7 +137,10 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
           : unreliable ? 'The available guidance may be outdated or has changed. Confirm the current condition with the provider.'
             : rejectedCode ? recorded ? `${fallbackText(condition)} The AI's additional explanation was withheld.` : rejectedCode === 'QUESTION_SCOPE_MISSING' ? 'The proposed conclusion did not cite all required policy parts. Review the separate findings and confirm current applicability with the provider.' : 'The proposed answer could not be supported by a complete, valid source quotation. This condition remains unconfirmed.'
               : recorded && proposed?.status === 'unknown' ? fallbackText(condition) : (proposed?.evidence.length ? proposed.explanation : null) ?? (!recorded && !packet.context.candidates.some(c => c.schemeId === entry.schemeId)
-              ? 'This scholarship was not assessed for this question within the available evidence-answering allowance. Its conditions remain unconfirmed.' : fallbackText(condition)),
+              ? 'This scholarship was not assessed for this question within the available evidence-answering allowance. Its conditions remain unconfirmed.'
+              : !recorded && packet.omittedConditions?.has(`${entry.schemeId}:${condition.id}`)
+                ? 'A related clause was located but could not fit in this research pass. This condition needs further checking.'
+                : fallbackText(condition)),
         evidence: proposed?.evidence ?? [], dependsOn: proposed?.dependsOn ?? [], ...(rejectedCode ? { validationCode: rejectedCode } : {}),
       };
     });
@@ -176,10 +184,12 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
   });
   const gaps = entries.some(entry => entry.answer.conditions.some(c => c.status === 'unknown'));
   const targetGaps = plan.targets?.some(target => !['reviewed', 'excluded'].includes(target.status));
+  const packingGap = entries.some(entry => entry.answer.conditions.some(condition => condition.status === 'unknown'
+    && packet.omittedConditions?.has(`${entry.schemeId}:${condition.requirementId}`)));
   const answered = !gaps && !targetGaps && !validation.diagnostics.length && (assessments.length > 0 || reason === 'RECORDED_CHECKS');
   const diagnosticReason = validation.diagnostics.length ? (assessments.length ? 'PARTIAL_VALIDATION' : validation.diagnostics[0].code) : null;
   return { ...plan, entries, answer: { version: 2, status: answered ? 'answered' : 'partial',
-    reason: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'TARGET_UNCONFIRMED' : reason === 'RECORDED_CHECKS' && answered ? null : reason ?? diagnosticReason ?? (answered ? null : assessments.length ? 'EVIDENCE_GAPS' : 'INSUFFICIENT_EVIDENCE'),
+    reason: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'TARGET_UNCONFIRMED' : reason === 'RECORDED_CHECKS' && answered ? null : reason ?? diagnosticReason ?? (answered ? null : packingGap || packet.omittedCandidates ? 'CONTEXT_LIMIT' : assessments.length ? 'EVIDENCE_GAPS' : 'INSUFFICIENT_EVIDENCE'),
     fingerprint: packet.fingerprint, assessedConditions: assessments.length, acceptedAssessments: assessments.length,
     rejectedAssessments: validation.rejectedCount, diagnostics: validation.diagnostics, recoverable: !answered,
     inputCharacters: JSON.stringify(packet.messages).length,

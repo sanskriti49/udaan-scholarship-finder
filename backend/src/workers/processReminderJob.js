@@ -9,6 +9,8 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		reminderWindow,
 	} = job.data;
 
+	if (!["7_days", "48_hours"].includes(reminderWindow)) return { status: "SKIPPED", reason: "Invalid reminder window" };
+
 	console.log(
 		`[ReminderWorker] Processing reminder job ${job.id} for user ${userId} on '${scholarshipName}' (${reminderWindow}).`,
 	);
@@ -27,12 +29,22 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 	}
 
 	const now = clock();
-	if (new Date(scholarship.deadline).getTime() <= now.getTime()) {
+	const cutoff = new Date(scholarship.deadline).getTime();
+	if (!Number.isFinite(cutoff)) return { status: "SKIPPED", reason: "Invalid current deadline" };
+	if (cutoff <= now.getTime()) {
 		console.warn(
 			`[ReminderWorker] Scholarship '${scholarship.title}' has expired. Suppressing reminder.`,
 		);
 		return { status: "SKIPPED", reason: "Deadline expired" };
 	}
+
+	// A delayed job is an intention for one specific cutoff. Never let an old
+	// job consume the new deadline's dedup key after an extension or reopening.
+	if (deadlineDate != null && new Date(deadlineDate).getTime() !== cutoff) {
+		return { status: "SKIPPED", reason: "Scheduled deadline changed" };
+	}
+	const windowMs = (reminderWindow === "7_days" ? 7 * 24 : 48) * 60 * 60 * 1000;
+	if (cutoff - now.getTime() > windowMs) return { status: "SKIPPED", reason: "Reminder window has not started" };
 
 	// Check if user still has this scholarship bookmarked
 	const isStillBookmarked = await Bookmark.exists({

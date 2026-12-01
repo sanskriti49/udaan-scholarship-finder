@@ -16,6 +16,7 @@
     "compare:navigator": "node src/scripts/compareNavigatorProviders.js",
     "evaluate:navigator:students": "node src/scripts/evaluateNavigatorStudents.js",
     "test:navigator:durable": "node test/runNavigatorDurableTests.mjs",
+    "test:auth:concurrency": "node test/runGoogleAuthConcurrencyTest.mjs",
     "test:pipeline": "node --test test/unit/*.test.js test/integration/*.test.js",
     "test:gazette": "node --test test/contract/gazette-service.test.mjs",
     "test:pipeline:browser": "node --test test/browser/adaptive-rendering.test.mjs",

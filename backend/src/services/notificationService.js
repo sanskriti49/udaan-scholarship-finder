@@ -5,7 +5,7 @@ import UserProfile from "../models/UserProfile.js";
 import User from "../models/User.js";
 import Scholarship from "../models/Scholarship.js";
 import Bookmark from "../models/Bookmark.js";
-import { evaluateEligibility } from "../engine/ruleEvaluator.js";
+import { evaluateEligibility, normalizeProfile } from "../engine/ruleEvaluator.js";
 import { emailService } from "./emailService.js";
 import EligibilityAlertDelivery from "../models/EligibilityAlertDelivery.js";
 import { deliverEligibilityNotification } from "./eligibilityDelivery.js";
@@ -522,7 +522,7 @@ class NotificationService {
 					const matched = [];
 					for (const s of activeScholarships) {
 						if (profile) {
-							const cacheKey = `${profile.familyIncome || profile.income}_${profile.stream}_${profile.educationLevel}_${profile.gender}_${profile.state}_${s._id}`;
+							const cacheKey = JSON.stringify([String(s._id), normalizeProfile(profile)]);
 							let evalResult = evalCache.get(cacheKey);
 							if (!evalResult) {
 								evalResult = evaluateEligibility(profile, s);

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { NavigatorError, MAX_SOURCE_CHECKS } from "./contracts.js";
 import { ownerSchema, runIdSchema, parseContract, startRunSchema } from "./durableContracts.js";
+import { mayRetryIntent } from "./executionBudgets.js";
 
 const OPTIONS = { maxTimeMS: 3000, writeConcern: { w: "majority" } };
 const LIVE = { $gt: ["$expiresAt", "$$NOW"] };
@@ -13,6 +14,15 @@ const clone = value => structuredClone(value);
 const hash = value => createHash("sha256").update(value).digest("hex");
 const stable = value => value && typeof value === "object" && !Array.isArray(value)
 	? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : Array.isArray(value) ? value.map(stable) : value;
+const startHash = ({ goal, profile, conversation, provider, model, limits, workflow }) => hash(JSON.stringify(stable({
+	goal, profile, provider, model, limits, ...(workflow ? { workflow } : {}), ...(conversation.length ? { conversation } : {}),
+})));
+const CONTROL = { checkpoints: 0, pendingCheckpointWrites: 0, plan: 0 };
+const DISPATCH_LEASE_FREE = { $lte: [{ $ifNull: ["$lease.until", new Date(0)] }, "$$NOW"] };
+const MAX_DISPATCH_SLICES = 5;
+const DISPATCH_WINDOW_MS = 10 * 60 * 1000;
+const DISPATCH_LIVE = { $gt: ["$dispatch.deadlineAt", "$$NOW"] };
+const dispatchTimeout = { code: "QUEUE_TIMEOUT", message: "Background research reached its waiting limit. Continue from saved progress." };
 
 /**
  * Explicitly initialized native collections; never reads MONGO_URI or connects.
@@ -26,20 +36,21 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 	async function call(fn) { guard(); try { return await fn(); } catch (error) { if (error instanceof NavigatorError) throw error; throw dbFailure(); } }
 	const owned = (ownerId, runId) => ({ _id: parseContract(runIdSchema, runId), ownerId: parseContract(ownerSchema, ownerId), $expr: LIVE });
 	const fenced = lease => ({ ...owned(lease.ownerId, lease.runId), status: "running", "lease.token": lease.token, $expr: { $and: [LIVE, LEASE_LIVE] } });
-	async function getOwned(ownerId, runId) {
-		return call(async () => { const run = await runs.aggregate([{ $match: owned(ownerId, runId) }, { $set: { _serverNow: "$$NOW" } }], { maxTimeMS: 3000 }).next(); if (!run) throw missing(); return run; });
+	async function getOwned(ownerId, runId, projection = null) {
+		return call(async () => { const run = await runs.aggregate([{ $match: owned(ownerId, runId) },
+			...(projection ? [{ $project: projection }] : []), { $set: { _serverNow: "$$NOW" } }], { maxTimeMS: 3000 }).next(); if (!run) throw missing(); return run; });
 	}
 	async function readLease(lease, includeResearchState = true) {
 		return call(async () => { const run = await runs.findOne(fenced(lease), { maxTimeMS: 3000,
-			...(!includeResearchState ? { projection: { checkpoints: 0, pendingCheckpointWrites: 0, plan: 0 } } : {}) }); if (!run) throw lost(); return run; });
+			...(!includeResearchState ? { projection: CONTROL } : {}) }); if (!run) throw lost(); return run; });
 	}
-	async function mutate(lease, update) {
+	async function mutate(lease, update, checkpoint = false) {
 		return call(async () => {
 			for (let attempt = 0; attempt < 8; attempt++) {
-				const run = await readLease(lease);
+				const run = await readLease(lease, checkpoint);
 				const patch = update(clone(run));
 				if (Buffer.byteLength(JSON.stringify(patch), "utf8") > 2 * 1024 * 1024) throw new NavigatorError("CHECKPOINT_LIMIT", "The investigation reached its checkpoint size limit.");
-				const result = await runs.findOneAndUpdate({ ...fenced(lease), _version: run._version }, { $set: patch, $inc: { _version: 1 }, $currentDate: { updatedAt: true } }, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false });
+				const result = await runs.findOneAndUpdate({ ...fenced(lease), _version: run._version }, { $set: patch, $inc: { _version: 1 }, $currentDate: { updatedAt: true } }, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: { checkpoints: 0, pendingCheckpointWrites: 0 } });
 				if (result) return result;
 			}
 			throw retry();
@@ -51,10 +62,16 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 		// Frequent cancellation/budget checks need the same owner/lease/expiry
 		// fence, without transferring serialized research checkpoints again.
 		readControl: lease => readLease(lease, false),
+		async assertLease(lease) {
+			return call(async () => {
+				if (!await runs.findOne(fenced(lease), { maxTimeMS: 3000, projection: { _id: 1 } })) throw lost();
+			});
+		},
 		async initialize() {
 			try {
 				await runs.createIndex({ ownerId: 1, requestId: 1 }, { unique: true, name: "navigator_idempotent_start" });
-				await runs.createIndex({ ownerId: 1 }, { unique: true, partialFilterExpression: { active: true }, name: "navigator_one_active_run" });
+				try { await runs.dropIndex("navigator_one_active_run"); } catch (error) { if (![26, 27].includes(error.code)) throw error; }
+				await runs.createIndex({ "dispatch.id": 1, "lease.until": 1, updatedAt: 1 }, { name: "navigator_pending_work", partialFilterExpression: { "dispatch.id": { $exists: true } } });
 				await runs.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: "navigator_run_retention" });
 				await runs.createIndex({ ownerId: 1, createdAt: -1 }, { name: "navigator_recent_runs" });
 				await runs.createIndex({ ownerId: 1, provider: 1, model: 1, 'plan.answer.fingerprint': 1 }, { name: 'navigator_answer_cache' });
@@ -63,9 +80,31 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 			} catch { throw dbFailure(); }
 		},
 		getOwned, readLease, mutate,
+		getPublic: (ownerId, runId) => getOwned(ownerId, runId, { checkpoints: 0, pendingCheckpointWrites: 0, privateProfile: 0, pendingResume: 0 }),
+		async readCheckpoint(lease) {
+			return call(async () => {
+				const run = await runs.findOne(fenced(lease), { maxTimeMS: 3000, projection: { checkpoints: 1, pendingCheckpointWrites: 1 } });
+				if (!run) throw lost();
+				return run;
+			});
+		},
+		async writeCheckpoint(lease, parentId, record, collectedPassageCount) {
+			return call(async () => {
+				if (Buffer.byteLength(JSON.stringify(record)) > 2 * 1024 * 1024) throw new NavigatorError("CHECKPOINT_LIMIT", "The investigation reached its checkpoint size limit.");
+				const parent = parentId ? { "checkpoints.0.id": parentId } : { "checkpoints.0": { $exists: false } };
+				const result = await runs.updateOne({ ...fenced(lease), ...parent }, {
+					$set: { checkpoints: [record], pendingCheckpointWrites: [], collectedPassageCount, checkpointVersion: 1 },
+					$inc: { _version: 1 }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				if (!result.matchedCount) {
+					await readLease(lease, false);
+					throw new NavigatorError("CHECKPOINT_CONFLICT", "The graph must advance from its current checkpoint.");
+				}
+			});
+		},
 		async findCachedAnswer(lease, fingerprint) {
 			if (!/^[a-f\d]{64}$/.test(fingerprint)) throw new NavigatorError('INVALID_RUN_INPUT', 'Invalid answer cache identity.');
-			const current = await readLease(lease);
+			const current = await readLease(lease, false);
 			return call(async () => {
 				const result = await runs.findOne({ ownerId: current.ownerId, provider: current.provider, model: current.model, status: 'completed',
 					'plan.answer.version': 2, 'plan.answer.acceptedAssessments': { $gt: 0 }, 'plan.answer.fingerprint': fingerprint, $expr: LIVE },
@@ -109,59 +148,103 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				return result.cooldownUntil;
 			});
 		},
-		async create({ ownerId, requestId, goal, profile, conversation = [], provider, model, limits, workflow = null }) {
+		async create({ ownerId, requestId, goal, profile, conversation = [], provider, model, limits, workflow = null, background = false }) {
 			return call(async () => {
 				parseContract(ownerSchema, ownerId);
 				({ requestId, goal, profile, conversation } = parseContract(startRunSchema, { requestId, goal, profile, conversation }));
 				if (typeof provider !== "string" || !/^[a-z][a-z0-9_-]{0,30}$/.test(provider) || typeof model !== "string" || !model || model.length > 150
 					|| !Number.isInteger(limits?.maxModelCalls) || limits.maxModelCalls < 1 || limits.maxModelCalls > 6 || !Number.isInteger(limits?.maxToolCalls) || limits.maxToolCalls < 1 || limits.maxToolCalls > 12) throw new NavigatorError("INVALID_CONFIGURATION", "Configure a pinned model and bounded lifetime run limits.");
 				if (workflow != null && !['catalogue_v1', 'adaptive_v2'].includes(workflow)) throw new NavigatorError("INVALID_CONFIGURATION", "Unknown research workflow.");
-				const requestHash = hash(JSON.stringify(stable({ goal, profile, provider, model, limits, ...(workflow ? { workflow } : {}), ...(conversation.length ? { conversation } : {}) })));
-				const previous = await runs.findOne({ ownerId, requestId }, { maxTimeMS: 3000 });
+				const input = { goal, profile, conversation };
+				const projection = { requestHash: 1, requestInputHash: 1, provider: 1, model: 1, limits: 1, workflow: 1 };
+				const requestInputHash = hash(JSON.stringify(stable(input)));
+				const sameInput = saved => saved.requestInputHash ? saved.requestInputHash === requestInputHash
+					: saved.requestHash === startHash({ ...saved, ...input });
+				const previous = await runs.findOne({ ownerId, requestId }, { maxTimeMS: 3000, projection });
 				if (previous) {
-					if (previous.requestHash !== requestHash) throw new NavigatorError("IDEMPOTENCY_CONFLICT", "This request ID was already used for a different investigation.");
-					return getOwned(ownerId, previous._id);
+					if (!sameInput(previous)) throw new NavigatorError("IDEMPOTENCY_CONFLICT", "This request ID was already used for a different investigation.");
+					return this.getPublic(ownerId, previous._id);
 				}
-				// TTL deletion is asynchronous. Expired runs must not retain the active slot.
-				await runs.updateMany({ ownerId, active: true, $expr: { $lte: ["$expiresAt", "$$NOW"] } }, { $set: { active: false, privateProfile: {}, checkpoints: [], pendingCheckpointWrites: [], pendingResume: null, lease: null } }, OPTIONS);
-				const run = { _id: randomUUID(), ownerId, requestId, requestHash, goal, conversation: clone(conversation), privateProfile: clone(profile), provider, model, limits: clone(limits), ...(workflow ? { workflow } : {}),
-					status: "ready", active: true, revision: 0, _version: 0, lease: null,
+				const run = { _id: randomUUID(), ownerId, requestId, requestInputHash, goal, conversation: clone(conversation), privateProfile: clone(profile), provider, model, limits: clone(limits), ...(workflow ? { workflow } : {}),
+					status: background ? "queued" : "ready", revision: 0, _version: 0, lease: null, checkpointVersion: 1,
 					usage: { modelCalls: 0, toolCalls: 0, reportedModelCalls: 0, inputTokens: 0, outputTokens: 0, tokenUsageIncomplete: false },
 					events: [], checkpoints: [], pendingCheckpointWrites: [], pendingResume: null, clarification: null, plan: null, error: null };
 				try {
 					return await runs.findOneAndUpdate({ _id: run._id }, [{ $replaceWith: { $mergeObjects: [{ $literal: run },
-						{ createdAt: "$$NOW", updatedAt: "$$NOW", expiresAt: { $add: ["$$NOW", retentionDays * 86400000] } }] } }],
+						{ createdAt: "$$NOW", updatedAt: "$$NOW", expiresAt: { $add: ["$$NOW", retentionDays * 86400000] },
+							...(background ? { dispatch: { id: randomUUID(), mode: "research", slices: 0, deadlineAt: { $add: ["$$NOW", DISPATCH_WINDOW_MS] } } } : {}) }] } }],
 					{ ...OPTIONS, upsert: true, returnDocument: "after", includeResultMetadata: false });
 				}
 				catch (error) {
 					if (error.code !== 11000) throw error;
-					const existing = await runs.findOne({ ownerId, requestId }, { maxTimeMS: 3000 });
-					if (existing?.requestHash === requestHash) return getOwned(ownerId, existing._id);
+					const existing = await runs.findOne({ ownerId, requestId }, { maxTimeMS: 3000, projection });
+					if (existing && sameInput(existing)) return this.getPublic(ownerId, existing._id);
 					if (existing) throw new NavigatorError("IDEMPOTENCY_CONFLICT", "This request ID was already used for a different investigation.");
-					throw new NavigatorError("ACTIVE_RUN_EXISTS", "Finish or cancel the current investigation before starting another.");
+					throw retry();
 				}
+			});
+		},
+		async schedule({ ownerId, runId, revision, resume, mode, before }) {
+			return call(async () => {
+				const dispatch = { id: randomUUID(), mode, slices: 0, retryIntent: mayRetryIntent(before.error?.code),
+					deadlineAt: new Date(before._serverNow.getTime() + DISPATCH_WINDOW_MS) };
+				const run = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision, status: before.status,
+					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $not: [DISPATCH_LIVE] }] } }, {
+					$set: { dispatch, status: "queued", error: null, lease: null,
+						...(resume ? { privateProfile: { ...before.privateProfile, ...resume.answers },
+							pendingResume: { skip: resume.skip, resolvedFields: Object.keys(resume.answers) } } : {}) },
+					$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+				}, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: { checkpoints: 0, pendingCheckpointWrites: 0 } });
+				if (!run) throw retry();
+				return run;
+			});
+		},
+		async pendingDispatches(limit = 20) {
+			return call(() => runs.find({ "dispatch.id": { $exists: true }, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } },
+				{ projection: { dispatch: 1 }, maxTimeMS: 3000 }).sort({ updatedAt: 1 }).limit(limit).toArray());
+		},
+		async claimDispatch(runId, dispatchId) {
+			return call(async () => {
+				parseContract(runIdSchema, runId);
+				const filter = { _id: runId, "dispatch.id": dispatchId, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } };
+				const token = randomUUID();
+				const run = await runs.findOneAndUpdate({ ...filter, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE, DISPATCH_LIVE] }, "dispatch.slices": { $lt: MAX_DISPATCH_SLICES } }, [
+					{ $set: { status: "running", lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } },
+						"dispatch.slices": { $add: ["$dispatch.slices", 1] }, revision: { $add: ["$revision", 1] },
+						_version: { $add: ["$_version", 1] }, updatedAt: "$$NOW" } },
+				], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: CONTROL });
+				if (run) return { run, lease: { ownerId: run.ownerId, runId, token } };
+				await runs.updateOne({ ...filter, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $not: [DISPATCH_LIVE] }] } }, {
+					$set: { status: "interrupted", lease: null, error: dispatchTimeout },
+					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				await runs.updateOne({ ...filter, "dispatch.slices": { $gte: MAX_DISPATCH_SLICES } }, {
+					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "Research paused after repeated interruptions. Continue from saved progress." } },
+					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				return null;
 			});
 		},
 		async acquire({ ownerId, runId, revision, resume = null }) {
 			return call(async () => {
-				const run = await getOwned(ownerId, runId);
+				const run = await getOwned(ownerId, runId, CONTROL);
 				if (run.revision !== revision) throw retry();
 				if (["completed", "cancelled"].includes(run.status)) throw new NavigatorError("RUN_FINISHED", "This investigation has already finished.");
 				if ((run.status === "awaiting_input") !== Boolean(resume)) throw new NavigatorError("CLARIFICATION_REQUIRED", "Resume a clarification with answers or an explicit skip.");
 				const token = randomUUID();
-				const result = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision, $expr: { $and: [LIVE, { $or: [{ $eq: ["$lease", null] }, { $lte: ["$lease.until", "$$NOW"] }] }] } }, [
+				const result = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision, "dispatch.id": { $exists: false }, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } }, [
 					{ $set: { status: "running", lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } }, error: null, pendingCheckpointWrites: [],
 						...(resume ? { privateProfile: { $literal: { ...run.privateProfile, ...resume.answers } },
 							pendingResume: { $literal: { skip: resume.skip, resolvedFields: Object.keys(resume.answers) } } } : {}),
 						revision: { $add: ["$revision", 1] }, _version: { $add: ["$_version", 1] }, updatedAt: "$$NOW" } },
-				], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false });
+				], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: CONTROL });
 				if (!result) throw retry();
 				return { lease: { ownerId, runId, token }, run: result };
 			});
 		},
-		async reserveModel(lease, { globalDailyLimit, userDailyLimit, keepRemaining = 0 }) {
+		async reserveModel(lease, { globalDailyLimit, userDailyLimit, keepRemaining = 0, stage }) {
 			return call(async () => {
-				const run = await readLease(lease);
+				const run = await readLease(lease, false);
 				if (![0, 1].includes(keepRemaining)) throw new NavigatorError('INVALID_CONFIGURATION', 'Invalid synthesis headroom.');
 				if (keepRemaining && (userDailyLimit <= keepRemaining || globalDailyLimit <= keepRemaining || run.usage.modelCalls >= run.limits.maxModelCalls - keepRemaining)) throw new NavigatorError('RESEARCH_HEADROOM', 'Keep the remaining allowance for answering.');
 				if (run.usage.modelCalls >= run.limits.maxModelCalls) throw new NavigatorError("MODEL_LIMIT", "The investigation reached its lifetime model-call budget.");
@@ -169,14 +252,11 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				const key = run.provider, userKey = hash(run.ownerId), day = { $dateToString: { format: "%Y-%m-%d", date: "$$NOW", timezone: "UTC" } };
 				try { await quotas.updateOne({ _id: key }, { $setOnInsert: { day: "", used: 0, byUser: {} } }, { ...OPTIONS, upsert: true }); }
 				catch (error) { if (error.code !== 11000) throw error; }
-				const cooling = await quotas.aggregate([{ $match: { _id: key, $expr: { $gt: ["$cooldownUntil", "$$NOW"] } } },
-					{ $project: { seconds: { $ceil: { $divide: [{ $subtract: ["$cooldownUntil", "$$NOW"] }, 1000] } } } }], { maxTimeMS: 3000 }).next();
-				if (cooling) throw new NavigatorError("PROVIDER_QUOTA", "The model provider is cooling down. Saved progress is safe.", { retryAfterSeconds: cooling.seconds });
 				const sameDay = { $eq: ["$day", day] };
 				const reserved = await quotas.findOneAndUpdate({ _id: key, $expr: { $and: [{ $lte: [{ $ifNull: ["$cooldownUntil", "$$NOW"] }, "$$NOW"] }, { $or: [
 					{ $ne: ["$day", day] }, { $and: [{ $lt: ["$used", globalDailyLimit - keepRemaining] }, { $lt: [{ $ifNull: [`$byUser.${userKey}`, 0] }, userDailyLimit - keepRemaining] }] },
 				] }] } }, [{ $set: { day, used: { $add: [{ $cond: [sameDay, "$used", 0] }, 1] },
-					byUser: { $mergeObjects: [{ $cond: [sameDay, "$byUser", {}] }, { [userKey]: { $add: [{ $cond: [sameDay, { $ifNull: [`$byUser.${userKey}`, 0] }, 0] }, 1] } }] }, updatedAt: "$$NOW" } }], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false });
+					byUser: { $mergeObjects: [{ $cond: [sameDay, "$byUser", {}] }, { [userKey]: { $add: [{ $cond: [sameDay, { $ifNull: [`$byUser.${userKey}`, 0] }, 0] }, 1] } }] }, updatedAt: "$$NOW" } }], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: { _id: 1 } });
 				if (!reserved) {
 					const clock = await quotas.aggregate([{ $match: { _id: key } }, { $project: { now: "$$NOW", cooldownUntil: 1 } }], { maxTimeMS: 3000 }).next();
 					if (clock.cooldownUntil > clock.now) throw new NavigatorError("PROVIDER_QUOTA", "The model provider is cooling down. Resume later.", { retryAfterSeconds: Math.ceil((clock.cooldownUntil - clock.now) / 1000) });
@@ -184,23 +264,30 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					throw new NavigatorError("QUOTA_EXHAUSTED", "The daily Navigator allowance is exhausted. Resume after the UTC daily reset.", { retryAfterSeconds: Math.ceil((Date.UTC(clock.now.getUTCFullYear(), clock.now.getUTCMonth(), clock.now.getUTCDate() + 1) - clock.now) / 1000) });
 				}
 				// Separate writes deliberately fail conservatively: never refund an ambiguous reservation.
-				const charged = await runs.updateOne({ ...fenced(lease), "usage.modelCalls": { $lt: run.limits.maxModelCalls } }, { $inc: { "usage.modelCalls": 1, _version: 1 }, $set: { "usage.tokenUsageIncomplete": true }, $currentDate: { updatedAt: true } }, OPTIONS);
-				if (!charged.matchedCount) { await readLease(lease); throw new NavigatorError("MODEL_LIMIT", "The investigation reached its lifetime model-call budget."); }
+				const charged = await runs.updateOne({ ...fenced(lease), "usage.modelCalls": { $lt: run.limits.maxModelCalls } }, {
+					$inc: { "usage.modelCalls": 1, _version: 1, ...(stage ? { [`modelAttempts.${stage}`]: 1 } : {}) },
+					$set: { "usage.tokenUsageIncomplete": true }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				if (!charged.matchedCount) { await readLease(lease, false); throw new NavigatorError("MODEL_LIMIT", "The investigation reached its lifetime model-call budget."); }
 			});
 		},
-		async reserveTool(lease) {
+		async reserveTool(lease, key) {
 			return call(async () => {
-				const run = await readLease(lease);
-				if (run.usage.toolCalls >= run.limits.maxToolCalls) throw new NavigatorError("TOOL_LIMIT", "The investigation reached its lifetime tool budget.");
-				const result = await runs.updateOne({ ...fenced(lease), "usage.toolCalls": { $lt: run.limits.maxToolCalls } }, { $inc: { "usage.toolCalls": 1, _version: 1 }, $currentDate: { updatedAt: true } }, OPTIONS);
-				if (!result.matchedCount) { await readLease(lease); throw new NavigatorError("TOOL_LIMIT", "The investigation reached its lifetime tool budget."); }
+				const result = await runs.updateOne({ ...fenced(lease), ...(key ? { toolReservations: { $ne: key } } : {}),
+					$expr: { $and: [LIVE, LEASE_LIVE, { $lt: ["$usage.toolCalls", "$limits.maxToolCalls"] }] } }, {
+					$inc: { "usage.toolCalls": 1, _version: 1 }, ...(key ? { $addToSet: { toolReservations: key } } : {}), $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				if (!result.matchedCount) {
+					const run = await readLease(lease, false);
+					if (!key || !run.toolReservations?.includes(key)) throw new NavigatorError("TOOL_LIMIT", "The investigation reached its lifetime tool budget.");
+				}
 			});
 		},
 		async reserveSourceCheck(lease) {
 			return call(async () => {
 				const result = await runs.updateOne({ ...fenced(lease), $expr: { $and: [LIVE, LEASE_LIVE, { $lt: [{ $ifNull: ["$sourceCheckAttempts", 0] }, MAX_SOURCE_CHECKS] }] } },
 					{ $inc: { sourceCheckAttempts: 1, _version: 1 }, $currentDate: { updatedAt: true } }, OPTIONS);
-				if (!result.matchedCount) { await readLease(lease); throw new NavigatorError("SOURCE_CHECK_LIMIT", "This investigation used its two official-source checks. Continue with stored evidence and review current instructions manually."); }
+				if (!result.matchedCount) { await readLease(lease, false); throw new NavigatorError("SOURCE_CHECK_LIMIT", "This investigation used its two official-source checks. Continue with stored evidence and review current instructions manually."); }
 			});
 		},
 		async recordUsage(lease, usage) {
@@ -212,21 +299,36 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				tokenUsageIncomplete: run.usage.modelCalls !== run.usage.reportedModelCalls + (usage == null ? 0 : 1) } }));
 		},
 		async appendEvent(lease, type, extra = {}) {
-			return mutate(lease, run => {
-				if (run.events.length >= 100) throw new NavigatorError("EVENT_LIMIT", "The investigation reached its event budget.");
-				return { events: [...run.events, { sequence: run.events.length + 1, type, ...extra }] };
+			return call(async () => {
+				const operation = { type, operationId: extra.operationId };
+				const result = await runs.updateOne({ ...fenced(lease),
+					...(extra.operationId ? { events: { $not: { $elemMatch: operation } } } : {}),
+					$expr: { $and: [LIVE, LEASE_LIVE, { $lt: [{ $size: "$events" }, 100] }] },
+				}, [{ $set: {
+					events: { $concatArrays: ["$events", [{ $mergeObjects: [
+						{ $literal: { type, ...extra } }, { sequence: { $add: [{ $size: "$events" }, 1] } },
+					] }]] },
+					_version: { $add: ["$_version", 1] }, updatedAt: "$$NOW",
+				} }], OPTIONS);
+				if (!result.matchedCount) {
+					const run = await readLease(lease, false);
+					if (!extra.operationId || !run.events.some(event => event.type === type && event.operationId === extra.operationId)) {
+						throw new NavigatorError("EVENT_LIMIT", "The investigation reached its event budget.");
+					}
+				}
 			});
 		},
-		async release(lease, { status, plan = null, clarification = null, error = null }) {
+		async release(lease, { status, plan = null, clarification = null, error = null, continueDispatch = false }) {
 			if (!["ready", "completed", "awaiting_input", "partial", "quota_exhausted", "interrupted"].includes(status)) throw new NavigatorError("INVALID_RUN_STATE", "The investigation returned an invalid execution state.");
-			return mutate(lease, run => ({ status, active: !["completed", "cancelled"].includes(status), lease: null, plan, clarification, error,
-				revision: run.revision + 1, ...(!error ? { pendingResume: null } : {}), ...(["completed", "cancelled"].includes(status) ? { privateProfile: {}, checkpoints: [], pendingCheckpointWrites: [], pendingResume: null } : {}) }));
+			return mutate(lease, run => ({ status: continueDispatch ? "queued" : status, lease: null, plan, clarification, error,
+				revision: run.revision + 1, ...(!continueDispatch ? { dispatch: null } : {}),
+				...(!error && !continueDispatch ? { pendingResume: null } : {}),
+				...(status === "completed" ? { privateProfile: {}, checkpoints: [], pendingCheckpointWrites: [], pendingResume: null } : {}) }));
 		},
 		async cancel(ownerId, runId) {
 			return call(async () => {
-				await getOwned(ownerId, runId);
 				const run = await runs.findOneAndUpdate({ ...owned(ownerId, runId), status: { $nin: ["completed", "cancelled"] } }, {
-					$set: { status: "cancelled", active: false, lease: null, checkpoints: [], pendingCheckpointWrites: [], privateProfile: {}, clarification: null, pendingResume: null },
+					$set: { status: "cancelled", lease: null, dispatch: null, checkpoints: [], pendingCheckpointWrites: [], privateProfile: {}, clarification: null, pendingResume: null, error: null },
 					$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false });
 				return run ?? getOwned(ownerId, runId);

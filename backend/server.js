@@ -22,7 +22,7 @@ import {
 	closeReminderWorker,
 } from "./src/workers/reminderWorker.js";
 import { closeReminderQueue } from "./src/queues/reminderQueue.js";
-import { closeRedisClient, isRedisAvailable } from "./src/config/redis.js";
+import { bullMqConnection, closeRedisClient, isRedisAvailable } from "./src/config/redis.js";
 import { bootstrapDatabase } from "./src/utils/bootstrapDatabase.js";
 
 import { browserHealth, checkBrowserHealth } from "./src/pipeline/core/browserHealth.js";
@@ -118,7 +118,7 @@ navigatorReadiness.initialize(async () => {
 	if (startupController.signal.aborted) return null;
 	await bootstrapDatabase();
 	startBackgroundJobs();
-	return initializeNavigator({ connection: mongoose.connection });
+	return initializeNavigator({ connection: mongoose.connection, queueConnection: bullMqConnection });
 }).then(() => {
 	if (navigatorReadiness.status().state === 'failed') console.error("[Server] Database or research initialization is unavailable. Health endpoints remain available; check configuration and connectivity.");
 });
@@ -274,7 +274,7 @@ const gracefulShutdown = async (signal) => {
 	server.close(async () => {
 		console.log("[Server] HTTP server closed.");
 		try {
-			await closeReminderWorker();
+			await Promise.all([closeReminderWorker(), navigatorReadiness.getRuntime()?.close()]);
 			await closeReminderQueue();
 			await closeRedisClient();
 			await mongoose.disconnect();

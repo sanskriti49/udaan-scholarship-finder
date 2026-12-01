@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { citationLink } from '../utils/sourceNavigation.js';
 
 const failureText = {
+  ANSWER_INTERRUPTED: 'The evidence explanation was interrupted. The checked passages and recorded rules are saved below.',
   PARTIAL_VALIDATION: 'Some proposed answers did not pass source checks. Valid findings were kept; the others were withheld.',
   EVIDENCE_GAPS: 'The available sources leave some of your questions unanswered. Review the individual findings below.',
   QUOTE_BOUNDARY: 'A proposed answer quoted an incomplete source clause. That conclusion was withheld.',

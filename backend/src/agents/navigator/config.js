@@ -28,14 +28,14 @@ export function readNavigatorConfig(env = process.env) {
 	return {
 		enabled: true, provider, model, apiKey,
 		adaptiveResearch: adaptiveResearch === 'true',
-		maxResearchDecisions: integer(env, 'NAVIGATOR_MAX_RESEARCH_DECISIONS', 1, 0, 2),
+		maxResearchDecisions: integer(env, 'NAVIGATOR_MAX_RESEARCH_DECISIONS', 2, 0, 2),
 		maxResearchCandidates: integer(env, 'NAVIGATOR_MAX_RESEARCH_CANDIDATES', 5, 1, 5),
 		timeoutMs: integer(env, "NAVIGATOR_TIMEOUT_MS", provider === 'gemini' ? 45000 : 20000, 1000, provider === 'gemini' ? 60000 : 30000),
 		maxOutputTokens: integer(env, "NAVIGATOR_MAX_OUTPUT_TOKENS", 1000, 100, 2000),
 		answerOutputTokens: integer(env, "NAVIGATOR_ANSWER_OUTPUT_TOKENS", 3000, 1000, 4000),
-		answerContextChars: integer(env, 'NAVIGATOR_ANSWER_CONTEXT_CHARS', 16000, 8000, 28000),
+		answerContextChars: integer(env, 'NAVIGATOR_ANSWER_CONTEXT_CHARS', 28000, 8000, 28000),
 		maxModelCalls: integer(env, "NAVIGATOR_MAX_MODEL_CALLS", 6, 1, 6),
-		maxToolCalls: integer(env, "NAVIGATOR_MAX_TOOL_CALLS", 8, 1, 12),
+		maxToolCalls: integer(env, "NAVIGATOR_MAX_TOOL_CALLS", 12, 1, 12),
 		globalDailyLimit, userDailyLimit,
 	};
 }

@@ -1,6 +1,18 @@
 # Udaan Navigator — implementation increments
 
-All implementation work belongs on `feature/scholarship-research-agent`.
+## Current execution and recovery
+
+- The Express runtime uses the existing Redis connection to run a two-job BullMQ worker per server. A successful authenticated start saves a queued investigation in MongoDB. The worker's relay submits opaque dispatch IDs to Redis. The browser polls progress and can close or reload while research continues.
+- MongoDB owns dispatch state, revision checks, leases, allowance reservations and cancellation. BullMQ redelivery can reclaim an expired lease, and an old worker cannot publish results after losing it. An owner can run independent investigations under the existing start and daily allowances. Matching request IDs deduplicate starts.
+- Each lease runs several LangGraph stages, batching up to three deterministic catalogue actions. Model stages, external source actions and clarification retain recovery boundaries. The worker retains one compressed checkpoint and projected control reads omit research state. Source bodies remain in the existing immutable snapshot collection.
+- Clarification answers are stored with the queued resume in MongoDB. Redis receives only run and dispatch IDs. Cancel, delete, completion and TTL cleanup retain the existing privacy boundaries.
+- Each execution slice is bounded to 40–70 seconds depending on the model window, with at most five slices per dispatch and a ten-minute deadline to claim queued work. The browser can resume a paused investigation from its last checkpoint. Provider timeouts and transient transport failures can receive up to two charged retries when time and quota permit. A 429 establishes provider cooldown. An inference or external fetch interrupted after reservation is not automatically replayed.
+- Current catalogue and adaptive checkpoints can resume. Incompatible or pre-catalogue runs keep their saved status and can explicitly recover collected notes or browse the catalogue. Completed legacy plans stay readable.
+- Simple adaptive research uses up to eight tool actions, four candidates and a 16,000-character answer packet. Complex research can use up to twelve actions, five candidates and 28,000 characters. Operator caps and up to six lifetime model calls still apply. An omitted material clause stays unresolved.
+- Deploy the API and frontend together. Restart Navigator servers on the new version before relying on multiple independent runs per owner because older code recreates the retired unique index. If Redis is temporarily unavailable, MongoDB retains accepted work for relay after reconnect.
+- Run `npm run test:navigator:durable --prefix backend` for isolated MongoDB and Redis tests with scripted inference. After building the frontend, set `NAVIGATOR_TEST_BROWSER=true` to include Chromium through the same local stack.
+
+The increments below record prior behavior and measurements.
 
 ## Source-reviewed student-question evaluation — 27 October 2026
 
