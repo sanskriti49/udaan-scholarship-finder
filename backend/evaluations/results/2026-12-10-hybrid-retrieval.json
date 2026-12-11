@@ -1,0 +1,894 @@
+{
+  "asOf": "2026-11-03T12:00:00.000Z",
+  "schemes": 39,
+  "snapshots": 25,
+  "baseline": {
+    "recall5": 0.7272727272727273,
+    "recall10": 0.9090909090909091,
+    "precision5": 0.14545454545454545,
+    "mrr10": 0.553030303030303,
+    "negativeCasesWithResults": 1,
+    "evidenceHits": 3,
+    "evidenceCases": 6,
+    "citationsVerified": 24,
+    "citations": 24,
+    "discoveryMs": {
+      "p50": 11.603300000000218,
+      "p95": 17.38130000000001
+    },
+    "evidenceMs": {
+      "p50": 12.833599999999933,
+      "p95": 47.59339999999975
+    },
+    "discovery": [
+      {
+        "id": "exact-bengal",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ]
+      },
+      {
+        "id": "exact-pragati",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9e9a"
+        ]
+      },
+      {
+        "id": "engineering-women",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "c42cd9ce5a879322428e6fc1",
+          "d5c8e17ad4788403d7ec282c",
+          "b7543f7d8b5133d3c1488b49",
+          "d99dfbdb812993ed279695f8",
+          "f519a4cd99dc5c1ee53e4234",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6aa58e923d52461bb6eb9e9a",
+          "f853ac7176eb4b21bebd4e76",
+          "1385b34ddb800b59396c4d3e"
+        ]
+      },
+      {
+        "id": "diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "b7543f7d8b5133d3c1488b49",
+          "6aa58e923d52461bb6eb9ea4",
+          "24b6059f65f6ae09b0c2cb9c",
+          "efa53226568e733ab695aa81",
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548"
+        ]
+      },
+      {
+        "id": "boarding",
+        "expected": [
+          "6acb5ed3c4c1eab76fe8a548"
+        ],
+        "returned": [
+          "6acb5ed3c4c1eab76fe8a548",
+          "b7543f7d8b5133d3c1488b49",
+          "6acb5ecec4c1eab76fe8a509",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "b041e53bc9aa02b1f400d8bc"
+        ]
+      },
+      {
+        "id": "west-bengal-merit",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "b041e53bc9aa02b1f400d8bc",
+          "6acb5eebc4c1eab76fe8a5e8",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "b7543f7d8b5133d3c1488b49"
+        ]
+      },
+      {
+        "id": "category-income",
+        "expected": [
+          "6aa58e923d52461bb6eb9f0c"
+        ],
+        "returned": [
+          "d99dfbdb812993ed279695f8",
+          "6acb5ed3c4c1eab76fe8a548",
+          "d5c8e17ad4788403d7ec282c",
+          "f519a4cd99dc5c1ee53e4234",
+          "c918f18561966d1d18839fcb",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5f02c4c1eab76fe8a5f9"
+        ]
+      },
+      {
+        "id": "tribal-aid",
+        "expected": [
+          "6aab6c885aecf98424f6318c"
+        ],
+        "returned": [
+          "d99dfbdb812993ed279695f8",
+          "767dd04b5d942540a355e227",
+          "6aab6c885aecf98424f6318c",
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aa58e923d52461bb6eb9f0c",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548"
+        ]
+      },
+      {
+        "id": "ongc-category",
+        "expected": [
+          "6acb5f12c4c1eab76fe8a60c"
+        ],
+        "returned": [
+          "370c0b9f8f349cd6b9d99902",
+          "c918f18561966d1d18839fcb",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "d8fda9329a6487482f77743d",
+          "1385b34ddb800b59396c4d3e",
+          "8b9aad47b4a416891902b502",
+          "97695ee15c72a4883e9abfd4",
+          "59617799258b3d4802b9893e",
+          "c42cd9ce5a879322428e6fc1"
+        ]
+      },
+      {
+        "id": "maharashtra-restrictions",
+        "expected": [
+          "6acb5ecec4c1eab76fe8a509"
+        ],
+        "returned": [
+          "b041e53bc9aa02b1f400d8bc",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "b7543f7d8b5133d3c1488b49"
+        ]
+      },
+      {
+        "id": "hindi-diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9ea4",
+          "24b6059f65f6ae09b0c2cb9c",
+          "efa53226568e733ab695aa81",
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5eebc4c1eab76fe8a5e8"
+        ]
+      },
+      {
+        "id": "ambiguous",
+        "expected": null,
+        "returned": [
+          "d99dfbdb812993ed279695f8",
+          "c918f18561966d1d18839fcb",
+          "6acb5ed3c4c1eab76fe8a548",
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5ecec4c1eab76fe8a509"
+        ]
+      },
+      {
+        "id": "unrelated",
+        "expected": [],
+        "returned": [
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5eebc4c1eab76fe8a5e8",
+          "6acb5f02c4c1eab76fe8a5f9"
+        ]
+      },
+      {
+        "id": "unavailable-name",
+        "expected": [],
+        "returned": []
+      }
+    ],
+    "evidence": [
+      {
+        "id": "pragati-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+          "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+          "ev_4aaa58b34aa5556257b349185314749664667218",
+          "ev_61abe31fa2657fd512e1653b6f745d2149695454"
+        ]
+      },
+      {
+        "id": "pragati-duration",
+        "hit": false,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+          "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+          "ev_4aaa58b34aa5556257b349185314749664667218",
+          "ev_61abe31fa2657fd512e1653b6f745d2149695454"
+        ]
+      },
+      {
+        "id": "diploma-benefit",
+        "hit": false,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_0b2443d8414d75f77396e5c7713a21251f48e4ed",
+          "ev_d78e235a8f527a64fe541a9842004cb67917227c",
+          "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81",
+          "ev_984d9f5cd5eb9cae112505bf847fc504f83e9d5e"
+        ]
+      },
+      {
+        "id": "hostel-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_28830037d51956739b90bf914242d3ddbcb329fa",
+          "ev_92896ce7a9a6b9203d3642bdfb60d40ac108c183",
+          "ev_4abe465c482e4835088c46bd3a99682a3875758f",
+          "ev_6147597eef142322a9444222969a15e4e8ce3331"
+        ]
+      },
+      {
+        "id": "tribal-income",
+        "hit": false,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_068dc28e17fa063d335b24f582fc12af877727be",
+          "ev_01be947bae947d9775e06671fa3541889c90fa03",
+          "ev_83060df0e96dfa5c3edd8c5f9f41a4d66dd7fef5",
+          "ev_de333b3795c883cfee737969d7c0435338207330"
+        ]
+      },
+      {
+        "id": "maharashtra-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_625da530c3f913587557d6e03bec432ff7e874dc",
+          "ev_1267f023851c64a2b745d72349898e9d74aa0184",
+          "ev_2edd6fbc6f33514dd517798d691fa6e89ce03ebb",
+          "ev_b109000385170e63c58d45c6e381a54f807fe2ab"
+        ]
+      }
+    ]
+  },
+  "index": {
+    "model": "Xenova/multilingual-e5-small@761b726dd34fb83930e26aab4e9ac3899aa1fa78:q8:mean:l2:text-v1",
+    "modelWarmMs": 2194.6852999999996,
+    "indexingMs": 25679.7556,
+    "bsonBytes": 447833,
+    "rssBytes": 685826048,
+    "indexed": 39,
+    "unchanged": 0,
+    "superseded": 0,
+    "failed": 0,
+    "pruned": 0
+  },
+  "vector": {
+    "recall5": 1,
+    "recall10": 1,
+    "precision5": 0.19999999999999998,
+    "mrr10": 0.8863636363636364,
+    "negativeCasesWithResults": 0,
+    "evidenceHits": 3,
+    "evidenceCases": 6,
+    "citationsVerified": 10,
+    "citations": 10,
+    "discoveryMs": {
+      "p50": 24.72320000000036,
+      "p95": 47.08599999999933
+    },
+    "evidenceMs": {
+      "p50": 22.328600000000733,
+      "p95": 67.51219999999739
+    },
+    "discovery": [
+      {
+        "id": "exact-bengal",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ]
+      },
+      {
+        "id": "exact-pragati",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9e9a"
+        ]
+      },
+      {
+        "id": "engineering-women",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9e9a",
+          "b7543f7d8b5133d3c1488b49",
+          "6acb5ed3c4c1eab76fe8a548",
+          "f519a4cd99dc5c1ee53e4234",
+          "c42cd9ce5a879322428e6fc1",
+          "d5c8e17ad4788403d7ec282c",
+          "59617799258b3d4802b9893e",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "d8fda9329a6487482f77743d",
+          "767dd04b5d942540a355e227"
+        ]
+      },
+      {
+        "id": "diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9ea4",
+          "24b6059f65f6ae09b0c2cb9c",
+          "efa53226568e733ab695aa81",
+          "1385b34ddb800b59396c4d3e",
+          "b7543f7d8b5133d3c1488b49",
+          "c42cd9ce5a879322428e6fc1",
+          "56aebbcf538989bbd631fbf2",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "59617799258b3d4802b9893e"
+        ]
+      },
+      {
+        "id": "boarding",
+        "expected": [
+          "6acb5ed3c4c1eab76fe8a548"
+        ],
+        "returned": [
+          "6acb5ed3c4c1eab76fe8a548",
+          "b7543f7d8b5133d3c1488b49",
+          "b041e53bc9aa02b1f400d8bc",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "6acb5ecec4c1eab76fe8a509"
+        ]
+      },
+      {
+        "id": "west-bengal-merit",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "b041e53bc9aa02b1f400d8bc",
+          "b7543f7d8b5133d3c1488b49",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "6acb5eebc4c1eab76fe8a5e8"
+        ]
+      },
+      {
+        "id": "category-income",
+        "expected": [
+          "6aa58e923d52461bb6eb9f0c"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9f0c",
+          "6acb5ed3c4c1eab76fe8a548",
+          "d99dfbdb812993ed279695f8",
+          "6aab6c885aecf98424f6318c",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "f519a4cd99dc5c1ee53e4234",
+          "8b9aad47b4a416891902b502",
+          "c42cd9ce5a879322428e6fc1",
+          "d5c8e17ad4788403d7ec282c",
+          "6acb5ecec4c1eab76fe8a509"
+        ]
+      },
+      {
+        "id": "tribal-aid",
+        "expected": [
+          "6aab6c885aecf98424f6318c"
+        ],
+        "returned": [
+          "6aab6c885aecf98424f6318c",
+          "b041e53bc9aa02b1f400d8bc",
+          "6acb5ed3c4c1eab76fe8a548",
+          "767dd04b5d942540a355e227",
+          "f519a4cd99dc5c1ee53e4234",
+          "1f439ed8407ac75ce3b754d8",
+          "d99dfbdb812993ed279695f8",
+          "6aa58e923d52461bb6eb9e9a",
+          "6acb5f12c4c1eab76fe8a60c",
+          "d5c8e17ad4788403d7ec282c"
+        ]
+      },
+      {
+        "id": "ongc-category",
+        "expected": [
+          "6acb5f12c4c1eab76fe8a60c"
+        ],
+        "returned": [
+          "6acb5f11c4c1eab76fe8a609",
+          "6acb5f12c4c1eab76fe8a60c",
+          "c918f18561966d1d18839fcb",
+          "1385b34ddb800b59396c4d3e",
+          "370c0b9f8f349cd6b9d99902",
+          "1f439ed8407ac75ce3b754d8",
+          "c42cd9ce5a879322428e6fc1",
+          "0a8ab31703e38464468464ca",
+          "b041e53bc9aa02b1f400d8bc",
+          "8b9aad47b4a416891902b502"
+        ]
+      },
+      {
+        "id": "maharashtra-restrictions",
+        "expected": [
+          "6acb5ecec4c1eab76fe8a509"
+        ],
+        "returned": [
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "b041e53bc9aa02b1f400d8bc",
+          "ead6ecbf89ad3e8f2d9199f3"
+        ]
+      },
+      {
+        "id": "hindi-diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9ea4",
+          "1385b34ddb800b59396c4d3e",
+          "24b6059f65f6ae09b0c2cb9c",
+          "d8fda9329a6487482f77743d",
+          "c42cd9ce5a879322428e6fc1",
+          "efa53226568e733ab695aa81",
+          "59617799258b3d4802b9893e",
+          "b7543f7d8b5133d3c1488b49",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5f02c4c1eab76fe8a5f9"
+        ]
+      },
+      {
+        "id": "ambiguous",
+        "expected": null,
+        "returned": [
+          "8b9aad47b4a416891902b502",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "c42cd9ce5a879322428e6fc1",
+          "b7543f7d8b5133d3c1488b49",
+          "97695ee15c72a4883e9abfd4",
+          "d8fda9329a6487482f77743d",
+          "f519a4cd99dc5c1ee53e4234",
+          "6acb5ed3c4c1eab76fe8a548",
+          "59617799258b3d4802b9893e",
+          "6aab6c885aecf98424f6318c"
+        ]
+      },
+      {
+        "id": "unrelated",
+        "expected": [],
+        "returned": []
+      },
+      {
+        "id": "unavailable-name",
+        "expected": [],
+        "returned": []
+      }
+    ],
+    "evidence": [
+      {
+        "id": "pragati-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_d12daac89201a922480642a9d3ac0af960c553f0",
+          "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+          "ev_61abe31fa2657fd512e1653b6f745d2149695454",
+          "ev_76641255dfac467b703a4ed47a58cfe50b442caf"
+        ]
+      },
+      {
+        "id": "pragati-duration",
+        "hit": false,
+        "verified": 0,
+        "total": 0,
+        "returned": []
+      },
+      {
+        "id": "diploma-benefit",
+        "hit": true,
+        "verified": 2,
+        "total": 2,
+        "returned": [
+          "ev_a3c5aac8d78f13778fb354964f5e69f689740ea3",
+          "ev_0b2443d8414d75f77396e5c7713a21251f48e4ed"
+        ]
+      },
+      {
+        "id": "hostel-income",
+        "hit": false,
+        "verified": 0,
+        "total": 0,
+        "returned": []
+      },
+      {
+        "id": "tribal-income",
+        "hit": false,
+        "verified": 1,
+        "total": 1,
+        "returned": [
+          "ev_5584b22145c95d89807619008eac3c9ccf660280"
+        ]
+      },
+      {
+        "id": "maharashtra-income",
+        "hit": true,
+        "verified": 3,
+        "total": 3,
+        "returned": [
+          "ev_625da530c3f913587557d6e03bec432ff7e874dc",
+          "ev_7de1710700ec92d265d14d3da58ed7bb0ce26c6d",
+          "ev_1267f023851c64a2b745d72349898e9d74aa0184"
+        ]
+      }
+    ]
+  },
+  "hybrid": {
+    "recall5": 0.9090909090909091,
+    "recall10": 1,
+    "precision5": 0.1818181818181818,
+    "mrr10": 0.7449494949494948,
+    "negativeCasesWithResults": 1,
+    "evidenceHits": 4,
+    "evidenceCases": 6,
+    "citationsVerified": 24,
+    "citations": 24,
+    "discoveryMs": {
+      "p50": 25.105600000002596,
+      "p95": 37.27429999999731
+    },
+    "evidenceMs": {
+      "p50": 24.64480000000185,
+      "p95": 52.8012000000017
+    },
+    "discovery": [
+      {
+        "id": "exact-bengal",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ]
+      },
+      {
+        "id": "exact-pragati",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9e9a"
+        ]
+      },
+      {
+        "id": "engineering-women",
+        "expected": [
+          "6aa58e923d52461bb6eb9e9a"
+        ],
+        "returned": [
+          "b7543f7d8b5133d3c1488b49",
+          "c42cd9ce5a879322428e6fc1",
+          "d5c8e17ad4788403d7ec282c",
+          "6aa58e923d52461bb6eb9e9a",
+          "f519a4cd99dc5c1ee53e4234",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5ecec4c1eab76fe8a509",
+          "d99dfbdb812993ed279695f8",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "59617799258b3d4802b9893e"
+        ]
+      },
+      {
+        "id": "diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9ea4",
+          "24b6059f65f6ae09b0c2cb9c",
+          "b7543f7d8b5133d3c1488b49",
+          "efa53226568e733ab695aa81",
+          "1385b34ddb800b59396c4d3e",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "c42cd9ce5a879322428e6fc1",
+          "59617799258b3d4802b9893e",
+          "56aebbcf538989bbd631fbf2"
+        ]
+      },
+      {
+        "id": "boarding",
+        "expected": [
+          "6acb5ed3c4c1eab76fe8a548"
+        ],
+        "returned": [
+          "6acb5ed3c4c1eab76fe8a548",
+          "b7543f7d8b5133d3c1488b49",
+          "6acb5ecec4c1eab76fe8a509",
+          "b041e53bc9aa02b1f400d8bc",
+          "ead6ecbf89ad3e8f2d9199f3"
+        ]
+      },
+      {
+        "id": "west-bengal-merit",
+        "expected": [
+          "6acb5eebc4c1eab76fe8a5e8"
+        ],
+        "returned": [
+          "b041e53bc9aa02b1f400d8bc",
+          "6acb5eebc4c1eab76fe8a5e8",
+          "b7543f7d8b5133d3c1488b49",
+          "ead6ecbf89ad3e8f2d9199f3"
+        ]
+      },
+      {
+        "id": "category-income",
+        "expected": [
+          "6aa58e923d52461bb6eb9f0c"
+        ],
+        "returned": [
+          "d99dfbdb812993ed279695f8",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6aa58e923d52461bb6eb9f0c",
+          "f519a4cd99dc5c1ee53e4234",
+          "d5c8e17ad4788403d7ec282c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "c918f18561966d1d18839fcb"
+        ]
+      },
+      {
+        "id": "tribal-aid",
+        "expected": [
+          "6aab6c885aecf98424f6318c"
+        ],
+        "returned": [
+          "6aab6c885aecf98424f6318c",
+          "767dd04b5d942540a355e227",
+          "d99dfbdb812993ed279695f8",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "1f439ed8407ac75ce3b754d8",
+          "6aa58e923d52461bb6eb9f0c"
+        ]
+      },
+      {
+        "id": "ongc-category",
+        "expected": [
+          "6acb5f12c4c1eab76fe8a60c"
+        ],
+        "returned": [
+          "c918f18561966d1d18839fcb",
+          "370c0b9f8f349cd6b9d99902",
+          "1385b34ddb800b59396c4d3e",
+          "6aab6c885aecf98424f6318c",
+          "8b9aad47b4a416891902b502",
+          "c42cd9ce5a879322428e6fc1",
+          "6acb5f11c4c1eab76fe8a609",
+          "97695ee15c72a4883e9abfd4",
+          "6acb5f12c4c1eab76fe8a60c",
+          "59617799258b3d4802b9893e"
+        ]
+      },
+      {
+        "id": "maharashtra-restrictions",
+        "expected": [
+          "6acb5ecec4c1eab76fe8a509"
+        ],
+        "returned": [
+          "6acb5ecec4c1eab76fe8a509",
+          "b041e53bc9aa02b1f400d8bc",
+          "6acb5ed3c4c1eab76fe8a548",
+          "ead6ecbf89ad3e8f2d9199f3",
+          "b7543f7d8b5133d3c1488b49"
+        ]
+      },
+      {
+        "id": "hindi-diploma",
+        "expected": [
+          "6aa58e923d52461bb6eb9ea4"
+        ],
+        "returned": [
+          "6aa58e923d52461bb6eb9ea4",
+          "24b6059f65f6ae09b0c2cb9c",
+          "1385b34ddb800b59396c4d3e",
+          "efa53226568e733ab695aa81",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "59617799258b3d4802b9893e",
+          "c42cd9ce5a879322428e6fc1",
+          "b7543f7d8b5133d3c1488b49",
+          "d8fda9329a6487482f77743d"
+        ]
+      },
+      {
+        "id": "ambiguous",
+        "expected": null,
+        "returned": [
+          "6acb5ed3c4c1eab76fe8a548",
+          "8b9aad47b4a416891902b502",
+          "6acb5f02c4c1eab76fe8a5f9",
+          "d99dfbdb812993ed279695f8",
+          "97695ee15c72a4883e9abfd4",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aab6c885aecf98424f6318c",
+          "c918f18561966d1d18839fcb",
+          "6acb5ecec4c1eab76fe8a509",
+          "6aa58e923d52461bb6eb9e9a"
+        ]
+      },
+      {
+        "id": "unrelated",
+        "expected": [],
+        "returned": [
+          "1385b34ddb800b59396c4d3e",
+          "53936144be348b1d55c0ede3",
+          "6aa58e923d52461bb6eb9e9a",
+          "6aa58e923d52461bb6eb9ea4",
+          "6aa58e923d52461bb6eb9f0c",
+          "6aab6c885aecf98424f6318c",
+          "6acb5ecec4c1eab76fe8a509",
+          "6acb5ed3c4c1eab76fe8a548",
+          "6acb5eebc4c1eab76fe8a5e8",
+          "6acb5f02c4c1eab76fe8a5f9"
+        ]
+      },
+      {
+        "id": "unavailable-name",
+        "expected": [],
+        "returned": []
+      }
+    ],
+    "evidence": [
+      {
+        "id": "pragati-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+          "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+          "ev_4aaa58b34aa5556257b349185314749664667218",
+          "ev_d12daac89201a922480642a9d3ac0af960c553f0"
+        ]
+      },
+      {
+        "id": "pragati-duration",
+        "hit": false,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_3694bc163a1e8db19295ae45fba3fb2bdf1ae011",
+          "ev_f8aa1039accb4c39b8b15702274a23ecf1b9a4ce",
+          "ev_4aaa58b34aa5556257b349185314749664667218",
+          "ev_61abe31fa2657fd512e1653b6f745d2149695454"
+        ]
+      },
+      {
+        "id": "diploma-benefit",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_0b2443d8414d75f77396e5c7713a21251f48e4ed",
+          "ev_d78e235a8f527a64fe541a9842004cb67917227c",
+          "ev_c9422eb76c1e95d7c153ab2c80acbeb14d2b9f81",
+          "ev_a3c5aac8d78f13778fb354964f5e69f689740ea3"
+        ]
+      },
+      {
+        "id": "hostel-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_28830037d51956739b90bf914242d3ddbcb329fa",
+          "ev_92896ce7a9a6b9203d3642bdfb60d40ac108c183",
+          "ev_4abe465c482e4835088c46bd3a99682a3875758f",
+          "ev_6147597eef142322a9444222969a15e4e8ce3331"
+        ]
+      },
+      {
+        "id": "tribal-income",
+        "hit": false,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_068dc28e17fa063d335b24f582fc12af877727be",
+          "ev_01be947bae947d9775e06671fa3541889c90fa03",
+          "ev_83060df0e96dfa5c3edd8c5f9f41a4d66dd7fef5",
+          "ev_5584b22145c95d89807619008eac3c9ccf660280"
+        ]
+      },
+      {
+        "id": "maharashtra-income",
+        "hit": true,
+        "verified": 4,
+        "total": 4,
+        "returned": [
+          "ev_625da530c3f913587557d6e03bec432ff7e874dc",
+          "ev_1267f023851c64a2b745d72349898e9d74aa0184",
+          "ev_2edd6fbc6f33514dd517798d691fa6e89ce03ebb",
+          "ev_7de1710700ec92d265d14d3da58ed7bb0ce26c6d"
+        ]
+      }
+    ]
+  },
+  "fallbackStages": [],
+  "toolChecks": {
+    "baseline": {
+      "matching": "failed",
+      "excludedFromShortlist": true,
+      "qualification": "excluded",
+      "recordedStatus": "closed",
+      "citationsAccepted": 2
+    },
+    "hybrid": {
+      "matching": "failed",
+      "excludedFromShortlist": true,
+      "qualification": "excluded",
+      "recordedStatus": "closed",
+      "citationsAccepted": 2
+    }
+  }
+}

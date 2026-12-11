@@ -12,8 +12,20 @@ export async function initializeNavigator({ connection, env = process.env, fetch
 	const budgets = researchExecutionBudgets(config);
 	const store = createMongoRunStore({ db: connection.db, leaseMs: budgets.leaseMs });
 	await store.initialize();
-	const service = createDurableNavigator({ store, repository: createMongoResearchRepository(), provider: createResearchProvider({ ...config, fetchImpl }), sourceChecker: createOfficialSourceChecker(), config, maxAdvanceMs: budgets.maxAdvanceMs, env,
+	let semantic;
+	let repository;
+	if (env.NAVIGATOR_HYBRID_RETRIEVAL === 'true') {
+		const [{ startSemanticRetrieval }, { calibratedDiscovery, NAVIGATOR_DISCOVERY_POLICY }] = await Promise.all([
+			import('./semanticRuntime.js'), import('./discoveryPolicy.js'),
+		]);
+		semantic = startSemanticRetrieval(connection.db);
+		repository = createMongoResearchRepository({
+			semantic: semantic.index, selectDiscovery: calibratedDiscovery(NAVIGATOR_DISCOVERY_POLICY),
+		});
+	} else repository = createMongoResearchRepository();
+	const service = createDurableNavigator({ store, repository, provider: createResearchProvider({ ...config, fetchImpl }), sourceChecker: createOfficialSourceChecker(), config, maxAdvanceMs: budgets.maxAdvanceMs, env,
 		background: Boolean(queueConnection) });
 	const worker = queueConnection ? (await import("../../workers/navigatorWorker.js")).startNavigatorWorker({ store, service, connection: queueConnection }) : null;
-	return { store, service, provider: config.provider, model: config.model, ready: () => connection.readyState === 1, close: () => worker?.close() };
+	return { store, service, provider: config.provider, model: config.model, ready: () => connection.readyState === 1,
+		async close() { await Promise.all([worker?.close(), semantic?.close()]); } };
 }

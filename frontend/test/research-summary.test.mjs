@@ -49,6 +49,7 @@ test('backend relevance ordering is preserved inside each presentation group and
   assert.deepEqual(researchSummary({ entries: [first, second] }).entries.map(item => item.schemeId), ['Relevant first', 'Other second']);
   const empty = researchSummary({ entries: [] });
   assert.equal(empty.heading, 'A useful shortlist is still missing.');
+  assert.match(empty.message, /Try adding the course, state, or type of support/);
   assert.equal(empty.nextField, null);
   assert.equal(empty.retainedCount, 0);
 });

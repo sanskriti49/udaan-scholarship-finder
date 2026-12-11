@@ -1,0 +1,114 @@
+{
+  "memory": {
+    "baseline": 121798656,
+    "baselineWarm": 122335232,
+    "modelWarm": 452722688,
+    "afterIndex": 694280192,
+    "afterQueries": 787804160
+  },
+  "modelColdMs": 3260.3135,
+  "indexingMs": 106187.20079999999,
+  "backfill": {
+    "indexed": 167,
+    "unchanged": 0,
+    "superseded": 0,
+    "failed": 0,
+    "pruned": 0
+  },
+  "baselineCold": {
+    "p50": 73.11160000000018,
+    "p95": 73.11160000000018
+  },
+  "baselineWarm": {
+    "p50": 29.586199999999735,
+    "p95": 82.55320000000029
+  },
+  "warm": {
+    "p50": 106.99499999999534,
+    "p95": 154.67819999999483
+  },
+  "concurrent": {
+    "timing": {
+      "p50": 533.3074000000051,
+      "p95": 709.4002000000037
+    },
+    "fallbacks": 3
+  },
+  "events": [
+    "discovery"
+  ],
+  "evidence": [
+    {
+      "id": "e01",
+      "originalHybrid": {
+        "hit": true,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e02",
+      "originalHybrid": {
+        "hit": true,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e03",
+      "originalHybrid": {
+        "hit": false,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e04",
+      "originalHybrid": {
+        "hit": true,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e05",
+      "originalHybrid": {
+        "hit": false,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e06",
+      "originalHybrid": {
+        "hit": true,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e07",
+      "originalHybrid": {
+        "hit": false,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e08",
+      "originalHybrid": {
+        "hit": false,
+        "count": 4,
+        "verified": true
+      }
+    },
+    {
+      "id": "e09",
+      "originalHybrid": {
+        "hit": true,
+        "count": 4,
+        "verified": true
+      }
+    }
+  ]
+}

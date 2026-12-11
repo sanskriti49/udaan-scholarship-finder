@@ -1,5 +1,49 @@
 # Udaan Navigator — implementation increments
 
+## Opt-in hybrid retrieval
+
+1. The existing intent step builds a validated search plan. Exact named targets use the existing identity lookup. Opt-in topical discovery uses normalized E5 vectors on candidates scoped by the existing publication and metadata predicates. If the semantic scan is partial or unavailable, the existing lexical and structured search runs.
+2. A gate fitted on positive and negative queries applies only to complete scans. Below the fitted score, the tool returns the existing empty result, which the graph can finalize as insufficient evidence. Accepted searches hydrate current records by MongoDB ID and recheck their hashes. Vector ordering had stronger MRR than the fusion methods on the broader held-out comparison. Candidate qualification and source preflight still run on that pool.
+3. The guideline tool rebuilds eligible, checksum-verified passage windows from stored snapshots. It intersects those IDs with indexed passages for that scheme and may add one semantically relevant clause. Restriction passages, anchored clauses and question coverage in the lexical packet take priority. Newly acquired snapshots can be read immediately through the existing passage tool and get semantic coverage when ingestion binds them to the catalogue.
+4. The deterministic rule engine evaluates income, education, domicile and other recorded conditions. Navigator's existing finish and answer validation paths recheck record revisions, exact quotes, source offsets and hashes before accepting a citation. Embeddings and similarity scores are absent from checkpoints and the client API. The LangGraph and BullMQ research stages use the existing tools across clarification and resumption.
+
+The configured Atlas deployment reported MongoDB 8.0 and 167 published, non-legacy scholarships in a read-only probe, with zero Search indexes on the scholarship collection. [Atlas documents Vector Search support and tier limits](https://www.mongodb.com/docs/vector-search/deployment/compatibility-limitations/). The probe did not create an index or establish its build permissions. For this catalogue size a bounded exact scan over packed vectors avoids Atlas Search provisioning, a search daemon for local MongoDB, or a second service such as Qdrant. MongoDB's existing collection ID indexes provide storage and joins. Scans above 1,000 filtered records fall back to lexical retrieval. A larger corpus would warrant measuring a native Search index or a dedicated ANN service.
+
+Hybrid mode runs pinned [multilingual E5 small](https://huggingface.co/intfloat/multilingual-e5-small) (MIT) with the [quantized ONNX conversion](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78) in [Transformers.js](https://github.com/huggingface/transformers) (Apache 2.0). It uses CPU inference with two inference threads, the model's `query:` and `passage:` prefixes, mean pooling and normalized 384-dimensional vectors. The benchmark includes one Hindi query. ONNX weights and tokenizer use approximately 135 MB on disk. The optional npm runtime occupied about 472 MiB on the test host and varies by platform. Each packed vector uses 1,536 bytes before BSON overhead. A scholarship stores one catalogue vector and up to 64 evidence vectors.
+
+Reconciliation runs after startup and roughly every ten minutes while enabled. It consumes the existing ingested public records and immutable source snapshots, so pipeline replays, skipped crawls and non-pipeline updates converge through the same path. SHA-256 fingerprints cover normalized catalogue input and source bindings. Unchanged text and immutable passage IDs reuse their vectors. Index writes compare an observed generation and re-read the current public record after encoding. Retrieval checks current catalogue hashes and exact evidence IDs again. Closed records retain their recorded status for historical research. Unpublished and deleted records are screened at query time and pruned by reconciliation. Failed records retry on the next pass. The job works without Redis. Long passage representations use overlapping token windows so that the end of the recorded clause remains searchable. Citations still point to the original exact span.
+
+An unavailable encoder, slow index, full inference queue or corpus above the scan limit leaves the normal ordered lexical results available. The optional lookup has an 800 ms deadline and rate-limited backend diagnostics. All research requests in a backend process share one lazily loaded encoder and a bounded queue. Repeated lookups share in-flight inference and can reuse the last 64 query vectors for up to five minutes. Cache keys are digests of normalized topical text. The cache stays in RAM. Model inference is local after download. The authorized profile is used by the rule engine. Stored vectors represent public content and carry the catalogue ID and model version.
+
+### Setup and evaluation
+
+Run from the repository root with Node 22 and the normal backend dependencies installed. Supply an explicit `MONGO_URI` for the backfill. The benchmark uses a disposable database on your loopback MongoDB instance and does not read `.env`.
+
+```bash
+npm ci --prefix backend/semantic-runtime
+npm run prepare:navigator:embeddings --prefix backend
+npm run index:navigator:embeddings --prefix backend
+npm run benchmark:navigator:retrieval --prefix backend -- --port=27017
+```
+
+Use `NAVIGATOR_HYBRID_RETRIEVAL=true` in the backend environment to enable the experiment. `NAVIGATOR_EMBEDDING_CACHE` optionally points to a persistent cache path shared by model preparation and the backend. Model downloads happen during explicit preparation. To measure the existing retrieval alone, add `--baseline` to the original benchmark arguments. See [the stabilization evaluation](evaluations/RETRIEVAL-STABILITY.md) and [the original benchmark](evaluations/HYBRID-RETRIEVAL.md).
+
+### Rollback
+
+Set `NAVIGATOR_HYBRID_RETRIEVAL=false` or remove the setting, then restart each backend process that runs Navigator. A restart releases the model and in-memory cache. Lexical search starts without the optional npm package, model cache, or embedding reconciliation. Keep the derived `navigator_embeddings` collection for a later opt-in. Existing scholarship, source and checkpoint formats require no migration. After restarting, verify Navigator status and complete an ordinary catalogue investigation. Re-enable with the documented model preparation and backfill only when an opt-in deployment is intended.
+
+### Redis and browser verification
+
+The durability runner starts disposable MongoDB and Redis containers on random loopback ports. It uses no application Redis or MongoDB credentials. An occupied port 6379 does not prevent the runner from starting its own Redis. From the repository root in PowerShell, run:
+
+```powershell
+docker version
+npm run build --prefix frontend
+$env:NAVIGATOR_TEST_BROWSER = 'true'
+npm run test:navigator:durable --prefix backend
+Remove-Item Env:NAVIGATOR_TEST_BROWSER
+```
+
 ## Current execution and recovery
 
 - The Express runtime uses the existing Redis connection to run a two-job BullMQ worker per server. A successful authenticated start saves a queued investigation in MongoDB. The worker's relay submits opaque dispatch IDs to Redis. The browser polls progress and can close or reload while research continues.

@@ -6,7 +6,7 @@ import { evaluationProfileSchema } from "../../engine/ruleSchema.js";
 import { computeStatus } from "../../pipeline/core/status.js";
 import { verifyEvidence } from "../../pipeline/core/evidence.js";
 import { NavigatorError, parseToolArguments, CLARIFICATION_FIELDS, sourceCheckSchema } from "./contracts.js";
-import { findPassages, isIntactSnapshot, safeSourceUrl, schemeEvidenceReferences } from "./passages.js";
+import { findPassagesHybrid, isIntactSnapshot, safeSourceUrl, schemeEvidenceReferences } from "./passages.js";
 import { qualifyCandidate, prioritizeCandidates, ruleReasons, candidateRelevance, matchingProfile } from './candidateQualification.js';
 import { assessRetrieval, evidenceQueries, evidenceTargets } from './retrievalCoverage.js';
 import { sourceSpanEdges } from './quotationSpan.js';
@@ -139,7 +139,7 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 			});
 			const scoped = { ...scheme, fieldEvidence: [...scheme.fieldEvidence ?? [], ...newRefs] };
 			const targets = candidatePlan ? evidenceTargets(scheme, candidatePlan).filter(target => !args.focus?.length || args.focus.includes(target.id)) : null;
-			const found = findPassages(scoped, snapshots, args.query, { includeContext, queries: candidatePlan ? [...(args.focus?.length ? [args.query] : []), ...evidenceQueries(scheme, candidatePlan, targets)] : null, targets, excludeEvidenceIds: args.excludeEvidenceIds })
+			const found = (await findPassagesHybrid(scoped, snapshots, args.query, { includeContext, queries: candidatePlan ? [...(args.focus?.length ? [args.query] : []), ...evidenceQueries(scheme, candidatePlan, targets)] : null, targets, excludeEvidenceIds: args.excludeEvidenceIds }, repository.rankPassages))
 				.map(passage => ({ ...passage, evidence: { ...passage.evidence, snapshotId: String(passage.evidence.snapshotId) } }));
 			for (const passage of found) passages.set(passage.id, { ...passage, ...(acquired.some(item => item.snapshotId === String(passage.evidence.snapshotId)) ? { acquired: true } : {}), revision: revisionOf(scheme) });
 			const coverage = candidatePlan ? assessRetrieval(scheme, candidatePlan, found) : null;

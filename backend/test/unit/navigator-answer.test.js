@@ -59,6 +59,28 @@ test('failed private rule is retained as exclusion and cannot be overridden by m
   assert.equal(applyEvidenceAnswer(prepared.plan, prepared.packet).entries[0].qualification.status, 'excluded');
 });
 
+test('a valid quotation about the award amount cannot establish an unknown family income limit', async () => {
+  const prepared = await prepare({ text: 'The award pays Rs 300000 in tuition reimbursements.',
+    constraints: [condition('incomeCeiling', 300000)] });
+  const result = applyEvidenceAnswer(prepared.plan, prepared.packet, response([assessment(prepared, 'supported', {
+    explanation: 'The recorded amount establishes a family income ceiling of Rs 300000.',
+  })]));
+  assert.equal(result.entries[0].answer.conditions[0].status, 'unknown');
+  assert.equal(result.entries[0].answer.conditions[0].validationCode, 'QUESTION_SCOPE_MISSING');
+  assert.equal(result.entries[0].qualification.status, 'needs_verification');
+});
+
+test('an inclusive income ceiling passes at the boundary and excludes one rupee above it', async () => {
+  for (const [income, expected] of [[299999, 'passed'], [300000, 'passed'], [300001, 'failed']]) {
+    const prepared = await prepare({ text: 'Annual family income must not exceed Rs 300000.',
+      rules: [{ id: 'income', field: 'familyIncome', operator: 'LTE', targetValue: 300000 }],
+      profile: { familyIncome: income } });
+    const result = applyEvidenceAnswer(prepared.plan, prepared.packet);
+    assert.equal(result.entries[0].matching.status, expected);
+    assert.equal(result.entries[0].qualification.status, income > 300000 ? 'excluded' : 'needs_verification');
+  }
+});
+
 test('source-only category contradiction suppresses a recommendation without fabricating a verified rule', async () => {
   const prepared = await prepare({ text: 'Only applicants belonging to SC or ST may apply.', constraints: [condition('category', 'OBC')] });
   const plan = applyEvidenceAnswer(prepared.plan, prepared.packet, response([assessment(prepared, 'contradicted')]));

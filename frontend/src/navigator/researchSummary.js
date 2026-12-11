@@ -41,6 +41,7 @@ export function researchSummary(plan) {
         : 'A useful shortlist is still missing.';
   const message = alternatives ? 'The named scheme is still unconfirmed. These related programmes were researched using your stated details. Check each programme’s course, community, domicile and other conditions before applying.' : counts.promising ? `${counts.promising} ${counts.promising === 1 ? 'option has' : 'options have'} supporting findings. This does not confirm that every eligibility condition is met.`
     : counts.concern || counts.excluded || useful ? 'The findings below explain what fits, what still needs checking, and what does not fit. No suitable scholarship has been established yet.'
-      : 'The checked information has not established which scholarship fits your request. Your sources are saved below; a related title alone is not enough.';
+      : entries.length ? 'The checked information has not established which scholarship fits your request. Your sources are saved below; a related title alone is not enough.'
+        : 'This search did not find a suitable scholarship. Try adding the course, state, or type of support you need.';
   return { entries, counts, heading, message, retainedCount: retained.length, nextField: nextField ? FIELDS[nextField].label : null };
 }

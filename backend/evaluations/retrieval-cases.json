@@ -1,0 +1,27 @@
+{
+  "asOf": "2026-11-03T12:00:00.000Z",
+  "discovery": [
+    {"id":"exact-bengal","query":"Swami Vivekananda Merit-cum-Means Scholarship","target":"Swami Vivekananda Merit-cum-Means Scholarship","expected":["6acb5eebc4c1eab76fe8a5e8"]},
+    {"id":"exact-pragati","query":"AICTE Pragati Scholarship technical degree","target":"AICTE Pragati Scholarship technical degree","expected":["6aa58e923d52461bb6eb9e9a"]},
+    {"id":"engineering-women","query":"financial assistance for women pursuing a bachelors in engineering","filters":{"level":"UG"},"expected":["6aa58e923d52461bb6eb9e9a"]},
+    {"id":"diploma","query":"support for girls doing polytechnic","filters":{"level":"Diploma"},"expected":["6aa58e923d52461bb6eb9ea4"]},
+    {"id":"boarding","query":"help paying for lodging while pursuing a professional course","filters":{"states":["Maharashtra"]},"expected":["6acb5ed3c4c1eab76fe8a548"]},
+    {"id":"west-bengal-merit","query":"tuition aid for academically strong low income students","filters":{"states":["West Bengal"]},"expected":["6acb5eebc4c1eab76fe8a5e8"]},
+    {"id":"category-income","query":"college funding for scheduled caste applicants with family income under eight lakhs","expected":["6aa58e923d52461bb6eb9f0c"]},
+    {"id":"tribal-aid","query":"stipend for indigenous students at university","expected":["6aab6c885aecf98424f6318c"]},
+    {"id":"ongc-category","query":"ONGC award for other backward class students","expected":["6acb5f12c4c1eab76fe8a60c"]},
+    {"id":"maharashtra-restrictions","query":"post secondary aid for scheduled caste in Maharashtra with income below two and a half lakh","filters":{"states":["Maharashtra"],"incomeCeiling":250000},"expected":["6acb5ecec4c1eab76fe8a509"]},
+    {"id":"hindi-diploma","query":"तकनीकी डिप्लोमा करने वाली छात्राओं के लिए आर्थिक सहायता","filters":{"level":"Diploma"},"expected":["6aa58e923d52461bb6eb9ea4"]},
+    {"id":"ambiguous","query":"help with college costs","expected":null},
+    {"id":"unrelated","query":"repair a punctured bicycle tyre","expected":[]},
+    {"id":"unavailable-name","query":"Neptune Interplanetary Astrobiology Prize","target":"Neptune Interplanetary Astrobiology Prize","expected":[]}
+  ],
+  "evidence": [
+    {"id":"pragati-income","schemeId":"6aa58e923d52461bb6eb9e9a","query":"How much may my household earn altogether every year?","contains":"family income from all sources should not be more than rs. 8 lakh"},
+    {"id":"pragati-duration","schemeId":"6aa58e923d52461bb6eb9e9a","query":"For how long will the award keep paying?","contains":"maximum 4 years"},
+    {"id":"diploma-benefit","schemeId":"6aa58e923d52461bb6eb9ea4","query":"What is the yearly payment for a polytechnic student?","contains":"50,000/- per annum"},
+    {"id":"hostel-income","schemeId":"6acb5ed3c4c1eab76fe8a548","query":"What is the earnings cutoff for parents?","contains":"applicants parents annual income should be less than or equal to rs. 1 lac"},
+    {"id":"tribal-income","schemeId":"6aab6c885aecf98424f6318c","query":"What is the maximum combined annual household earnings?","contains":"should not exceed rs.6.0 lakh per annum"},
+    {"id":"maharashtra-income","schemeId":"6acb5ecec4c1eab76fe8a509","query":"How much can the people financially responsible for the applicant earn?","contains":"parents/guardian annual income shall be less than or equal to rs. 2,50,000"}
+  ]
+}

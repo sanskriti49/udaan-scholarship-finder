@@ -97,13 +97,13 @@ export function passageTargets(passage, targets) {
 }
 
 /** Shared listing snapshots expose ONLY the exact excerpts bound to this scheme. */
-export function findPassages(scheme, snapshots, query, { includeContext = false, queries = null, targets = null, excludeEvidenceIds = [] } = {}) {
+export function preparePassages(scheme, snapshots, query, { includeContext = false, queries = null, targets = null, excludeEvidenceIds = [], collectUnmatched = false } = {}) {
 	const schemeId = String(scheme._id ?? scheme.id);
 	const requests = (queries?.length ? queries : [query]).map(text => ({ terms: queryTerms(text), topics: policyTopics(text) }))
 		.filter(request => request.terms.length);
 	const termGroups = requests.map(request => request.terms);
 	const topicGroups = requests.map(request => request.topics);
-	if (!termGroups.length && !includeContext) return [];
+	if (!termGroups.length && !includeContext && !collectUnmatched) return { ranked: [], questions: [] };
 	const references = schemeEvidenceReferences(scheme);
 	const passages = new Map();
 	for (const original of snapshots.slice(0, 12)) {
@@ -130,7 +130,7 @@ export function findPassages(scheme, snapshots, query, { includeContext = false,
 			const words = new Set(normalizeRetrievalText(text).match(/[\p{L}\p{N}]+/gu) || []);
 			const scores = termGroups.map(terms => scoreText(words, terms));
 			const score = scores.reduce((sum, value) => sum + value, 0);
-			if (!score && !includeContext) continue;
+			if (!score && !includeContext && !collectUnmatched) continue;
 			const lastPage = snapshot.pages.findLast(page => page.start < end)?.page;
 			const firstPage = snapshot.pages.findLast(page => page.start <= start)?.page;
 			const evidence = makeEvidence(snapshot, text, { field: "navigator.excerpt", fromIndex: start,
@@ -197,9 +197,45 @@ export function findPassages(scheme, snapshots, query, { includeContext = false,
 	const policy = p => Number(answerablePassage(p));
 	const material = p => Number(p.policyTopics.some(topic => !['benefits', 'application'].includes(topic)));
 	const ranked = [...passages.values()].filter(passage => !excludeEvidenceIds.includes(passage.id)).sort((a, b) => policy(b) - policy(a) || Number(b.fieldAnchored ?? false) - Number(a.fieldAnchored ?? false) || b.policyPriority - a.policyPriority || material(b) - material(a) || b.score - a.score || a.id.localeCompare(b.id));
-	const useful = ranked.some(policy) ? ranked.filter(policy) : ranked;
 	const questions = targets?.length ? targets : termGroups.map((terms, index) => ({ id: String(index), terms,
 		topics: topicGroups[index]?.filter(topic => topic !== 'eligibility') ?? [] }));
-	return selectEvidence(useful, 4, passage => passageTargets(passage, questions))
-		.map(({ score, scores, topicScores, ...passage }) => passage);
+	return { ranked, questions };
+}
+
+function selectRanked(ranked, questions) {
+	const useful = ranked.some(answerablePassage) ? ranked.filter(answerablePassage) : ranked;
+	return selectEvidence(useful, 4, passage => passageTargets(passage, questions));
+}
+
+const publicPassages = items => items.map(({ score, scores, topicScores, ...passage }) => passage);
+
+export function findPassages(scheme, snapshots, query, options) {
+	const { ranked, questions } = preparePassages(scheme, snapshots, query, options);
+	return publicPassages(selectRanked(ranked, questions));
+}
+
+/** Reserve at most one passage for semantic exploration. Existing restriction,
+ * anchored-field and explicit-question coverage survives fusion. */
+export async function findPassagesHybrid(scheme, snapshots, query, options = {}, rankPassages, mode = 'hybrid') {
+	if (!rankPassages) return findPassages(scheme, snapshots, query, options);
+	const { ranked, questions } = preparePassages(scheme, snapshots, query, { ...options, collectUnmatched: true });
+	const lexical = ranked.filter(item => options.includeContext || item.score > 0);
+	const selected = selectRanked(lexical, questions);
+	const eligible = ranked.filter(answerablePassage);
+	const ordered = await rankPassages(scheme, eligible, options.queries?.length ? options.queries.join(' ') : query);
+	if (ordered == null || (!ordered.length && mode !== 'vector')) return publicPassages(selected);
+	const byId = new Map(eligible.map(item => [item.id, item]));
+	const semantic = ordered.map(id => byId.get(id)).filter(Boolean);
+	if (mode === 'vector') return publicPassages(selectRanked(semantic, questions));
+	const addition = semantic.find(item => !selected.includes(item));
+	if (!addition) return publicPassages(selected);
+	if (selected.length < 4) return publicPassages([...selected, addition]);
+	const covered = new Set([addition, ...selected].flatMap(item => passageTargets(item, questions)));
+	const replacement = selected.findLastIndex((item, index) => {
+		if (item.fieldAnchored || item.policyRole === 'exclusion') return false;
+		const remaining = new Set([addition, ...selected.filter((_, i) => i !== index)].flatMap(p => passageTargets(p, questions)));
+		return [...covered].every(id => remaining.has(id));
+	});
+	if (replacement !== -1) selected[replacement] = addition;
+	return publicPassages(selected);
 }

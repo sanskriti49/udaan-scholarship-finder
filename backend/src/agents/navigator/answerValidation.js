@@ -76,6 +76,10 @@ export function validateEvidenceAnswer(plan, packet, response) {
       if (topics.some(topic => !evidence.some(proof => policyTopics(proof.quote).includes(topic)))) return fail('QUESTION_SCOPE_MISSING');
     }
     const recorded = candidate.requirements.find(c => c.id === row.requirementId);
+    // A verbatim award amount or expense cap can still be unrelated to the
+    // applicant income limit. Unknown recorded income needs a scoped clause.
+    if (requirement?.field === 'incomeCeiling' && recorded.status === 'unknown' && row.status !== 'unknown'
+      && !evidence.some(proof => policyTopics(proof.quote).includes('income'))) return fail('QUESTION_SCOPE_MISSING');
     // Necessary evidence-coverage check, NOT semantic proof: a named category
     // cannot be positively generalized from text naming only other categories.
     // Missing audience language stays unknown, never an ineligibility decision.
