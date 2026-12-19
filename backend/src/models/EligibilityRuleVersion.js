@@ -11,6 +11,7 @@ const schema = new mongoose.Schema({
 	evidence: { type: [mongoose.Schema.Types.Mixed], immutable: true },
 	verified: { type: Boolean, required: true, immutable: true },
 	observedAt: { type: Date, required: true, immutable: true },
+	publicationState: { type: String, enum: ["published", "staged"], default: "published", index: true },
 	alert: {
 		status: { type: String, enum: ["none", "pending", "queued", "completed", "suppressed"], default: "none" },
 		queuedAt: Date,

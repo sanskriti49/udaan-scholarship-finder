@@ -200,13 +200,15 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 			});
 		},
 		async pendingDispatches(limit = 20) {
-			return call(() => runs.find({ "dispatch.id": { $exists: true }, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } },
+			await this.recoverStaleRuns({ includeRunning: false, purgeExpired: false });
+			return call(() => runs.find({ "dispatch.id": { $exists: true }, "dispatch.slices": { $lt: MAX_DISPATCH_SLICES },
+				$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, DISPATCH_LIVE] } },
 				{ projection: { dispatch: 1 }, maxTimeMS: 3000 }).sort({ updatedAt: 1 }).limit(limit).toArray());
 		},
 		async claimDispatch(runId, dispatchId) {
 			return call(async () => {
 				parseContract(runIdSchema, runId);
-				const filter = { _id: runId, "dispatch.id": dispatchId, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } };
+				const filter = { _id: runId, "dispatch.id": dispatchId, status: { $nin: ["completed", "cancelled"] }, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } };
 				const token = randomUUID();
 				const run = await runs.findOneAndUpdate({ ...filter, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE, DISPATCH_LIVE] }, "dispatch.slices": { $lt: MAX_DISPATCH_SLICES } }, [
 					{ $set: { status: "running", lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } },
@@ -232,8 +234,9 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				if (["completed", "cancelled"].includes(run.status)) throw new NavigatorError("RUN_FINISHED", "This investigation has already finished.");
 				if ((run.status === "awaiting_input") !== Boolean(resume)) throw new NavigatorError("CLARIFICATION_REQUIRED", "Resume a clarification with answers or an explicit skip.");
 				const token = randomUUID();
-				const result = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision, "dispatch.id": { $exists: false }, $expr: { $and: [LIVE, DISPATCH_LEASE_FREE] } }, [
-					{ $set: { status: "running", lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } }, error: null, pendingCheckpointWrites: [],
+				const result = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision,
+					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $or: [{ $eq: [{ $ifNull: ["$dispatch.id", null] }, null] }, { $not: [DISPATCH_LIVE] }] }] } }, [
+					{ $set: { status: "running", dispatch: null, lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } }, error: null, pendingCheckpointWrites: [],
 						...(resume ? { privateProfile: { $literal: { ...run.privateProfile, ...resume.answers } },
 							pendingResume: { $literal: { skip: resume.skip, resolvedFields: Object.keys(resume.answers) } } } : {}),
 						revision: { $add: ["$revision", 1] }, _version: { $add: ["$_version", 1] }, updatedAt: "$$NOW" } },
@@ -264,11 +267,18 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					throw new NavigatorError("QUOTA_EXHAUSTED", "The daily Navigator allowance is exhausted. Resume after the UTC daily reset.", { retryAfterSeconds: Math.ceil((Date.UTC(clock.now.getUTCFullYear(), clock.now.getUTCMonth(), clock.now.getUTCDate() + 1) - clock.now) / 1000) });
 				}
 				// Separate writes deliberately fail conservatively: never refund an ambiguous reservation.
-				const charged = await runs.updateOne({ ...fenced(lease), "usage.modelCalls": { $lt: run.limits.maxModelCalls } }, {
+				const charged = await runs.updateOne({
+					...fenced(lease),
+					$expr: { $and: [LIVE, LEASE_LIVE, { $lt: ["$usage.modelCalls", { $subtract: ["$limits.maxModelCalls", keepRemaining] }] }] },
+				}, {
 					$inc: { "usage.modelCalls": 1, _version: 1, ...(stage ? { [`modelAttempts.${stage}`]: 1 } : {}) },
 					$set: { "usage.tokenUsageIncomplete": true }, $currentDate: { updatedAt: true },
 				}, OPTIONS);
-				if (!charged.matchedCount) { await readLease(lease, false); throw new NavigatorError("MODEL_LIMIT", "The investigation reached its lifetime model-call budget."); }
+				if (!charged.matchedCount) {
+					await readLease(lease, false);
+					if (keepRemaining) throw new NavigatorError('RESEARCH_HEADROOM', 'Keep the remaining allowance for answering.');
+					throw new NavigatorError("MODEL_LIMIT", "The investigation reached its lifetime model-call budget.");
+				}
 			});
 		},
 		async reserveTool(lease, key) {
@@ -332,6 +342,45 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false });
 				return run ?? getOwned(ownerId, runId);
+			});
+		},
+		async recoverStaleRuns({ ownerId = null, includeRunning = true, purgeExpired = true } = {}) {
+			return call(async () => {
+				const scope = ownerId ? { ownerId: parseContract(ownerSchema, ownerId) } : {};
+				const timedOutDispatches = await runs.updateMany({
+					...scope, "dispatch.id": { $exists: true }, status: { $nin: ["completed", "cancelled"] },
+					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $not: [DISPATCH_LIVE] }] },
+				}, {
+					$set: { status: "interrupted", lease: null, error: dispatchTimeout },
+					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				const exhaustedDispatches = await runs.updateMany({
+					...scope, "dispatch.id": { $exists: true }, status: { $nin: ["completed", "cancelled"] }, "dispatch.slices": { $gte: MAX_DISPATCH_SLICES },
+					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE] },
+				}, {
+					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "Research paused after repeated interruptions. Continue from saved progress." } },
+					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+				}, OPTIONS);
+				let expiredLeases = { modifiedCount: 0 };
+				if (includeRunning) {
+					expiredLeases = await runs.updateMany({
+						...scope, status: "running",
+						$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $or: [{ $eq: [{ $ifNull: ["$dispatch.id", null] }, null] }, { $not: [DISPATCH_LIVE] }] }] },
+					}, {
+						$set: { status: "interrupted", lease: null, dispatch: null, error: { code: "LEASE_EXPIRED", message: "The previous execution stopped before finishing. Resume from saved progress." } },
+						$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
+					}, OPTIONS);
+				}
+				let purgedExpired = { deletedCount: 0 };
+				if (purgeExpired) {
+					purgedExpired = await runs.deleteMany({ ...scope, $expr: { $not: [LIVE] } }, OPTIONS);
+				}
+				return {
+					timedOutDispatches: timedOutDispatches.modifiedCount,
+					exhaustedDispatches: exhaustedDispatches.modifiedCount,
+					expiredLeases: expiredLeases.modifiedCount,
+					purgedExpired: purgedExpired.deletedCount,
+				};
 			});
 		},
 	};

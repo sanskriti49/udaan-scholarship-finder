@@ -12,6 +12,7 @@ export async function initializeNavigator({ connection, env = process.env, fetch
 	const budgets = researchExecutionBudgets(config);
 	const store = createMongoRunStore({ db: connection.db, leaseMs: budgets.leaseMs });
 	await store.initialize();
+	await store.recoverStaleRuns?.();
 	let semantic;
 	let repository;
 	if (env.NAVIGATOR_HYBRID_RETRIEVAL === 'true') {
@@ -26,6 +27,12 @@ export async function initializeNavigator({ connection, env = process.env, fetch
 	const service = createDurableNavigator({ store, repository, provider: createResearchProvider({ ...config, fetchImpl }), sourceChecker: createOfficialSourceChecker(), config, maxAdvanceMs: budgets.maxAdvanceMs, env,
 		background: Boolean(queueConnection) });
 	const worker = queueConnection ? (await import("../../workers/navigatorWorker.js")).startNavigatorWorker({ store, service, connection: queueConnection }) : null;
+	const recoveryTimer = !queueConnection && store.recoverStaleRuns
+		? setInterval(() => { store.recoverStaleRuns().catch(() => {}); }, Math.max(30000, budgets.leaseMs)).unref()
+		: null;
 	return { store, service, provider: config.provider, model: config.model, ready: () => connection.readyState === 1,
-		async close() { await Promise.all([worker?.close(), semantic?.close()]); } };
+		async close() {
+			if (recoveryTimer) clearInterval(recoveryTimer);
+			await Promise.all([worker?.close(), semantic?.close()]);
+		} };
 }

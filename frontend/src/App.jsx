@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import {
 	createBrowserRouter,
+	Link,
 	Navigate,
 	RouterProvider,
 	useLocation,
@@ -29,6 +30,7 @@ const TrustShield = lazy(() => import("./pages/TrustShield"));
 const DocumentVault = lazy(() => import("./pages/DocumentVault"));
 const SavedScholarships = lazy(() => import("./pages/SavedScholarships"));
 const Navigator = lazy(() => import("./navigator/Navigator"));
+const AdminReview = lazy(() => import("./pages/AdminReview"));
 const NotFoundPage = lazy(() => import("./pages/NotFoundPage"));
 
 const withSuspense = (Component) => (
@@ -48,6 +50,32 @@ function RequireAuth({ children }) {
 	return <Navigate to={`/login?redirect=${back}`} replace />;
 }
 
+function RequireAdmin({ children }) {
+	const { user } = useAuth();
+	const location = useLocation();
+	if (!user) {
+		const back = encodeURIComponent(location.pathname + location.search + location.hash);
+		return <Navigate to={`/login?redirect=${back}`} replace />;
+	}
+	if (user.role !== "admin") {
+		return (
+			<main className="min-h-[60vh] bg-[#fbfaf7] flex items-center justify-center px-4">
+				<div className="max-w-md w-full bg-[#fffef9] border-[1.5px] border-[#022c22] rounded-md p-6 shadow-[4px_4px_0_#022c22]">
+					<p className="text-xs font-extrabold uppercase tracking-widest text-[#991b1b] mb-2">403 · Restricted Access</p>
+					<h1 className="text-xl font-bold text-[#022c22] mb-2">Administrator access required</h1>
+					<p className="text-sm text-[#355246] mb-4">
+						Ingestion review and publishing actions are limited to authorized Udaan administrators.
+					</p>
+					<Link to="/scholarships" className="inline-block bg-[#065f46] text-[#fffef9] font-bold text-sm px-4 py-2 rounded border border-[#022c22]">
+						Back to Scholarships
+					</Link>
+				</div>
+			</main>
+		);
+	}
+	return children;
+}
+
 // Login/Signup are for guests only.
 function GuestOnly({ children }) {
 	const { user } = useAuth();
@@ -64,6 +92,10 @@ function LegacyScannerRedirect() {
 
 const withAuth = (Component) => (
 	<RequireAuth>{withSuspense(Component)}</RequireAuth>
+);
+
+const withAdmin = (Component) => (
+	<RequireAdmin>{withSuspense(Component)}</RequireAdmin>
 );
 
 const router = createBrowserRouter([
@@ -87,6 +119,8 @@ const router = createBrowserRouter([
 			{ path: "application-guide", element: withSuspense(ApplicationGuide) },
 			{ path: "how-to-apply", element: withSuspense(HowToApply) },
 			{ path: "settings", element: withAuth(Settings) },
+			{ path: "admin/review", element: withAdmin(AdminReview) },
+			{ path: "admin/review/:issueId", element: withAdmin(AdminReview) },
 			{ path: "*", element: withSuspense(NotFoundPage) },
 		],
 	},

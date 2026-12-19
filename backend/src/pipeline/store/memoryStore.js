@@ -53,17 +53,20 @@ export class MemoryStore {
 		return clone(this.snapshots.get(String(id))) || null;
 	}
 	async saveSnapshot(snapshot) {
+		const htmlHash = snapshot.html != null
+			? crypto.createHash("sha256").update(snapshot.html).digest("hex")
+			: "";
 		for (const s of this.snapshots.values()) {
-			if (s.url === snapshot.url && s.textHash === snapshot.textHash) {
+			const existingHtmlHash = s.htmlHash ?? (s.html != null ? crypto.createHash("sha256").update(s.html).digest("hex") : "");
+			if (s.url === snapshot.url && s.textHash === snapshot.textHash && existingHtmlHash === htmlHash) {
 				s.lastSeenAt = snapshot.fetchedAt;
 				s.fetchMethod = snapshot.fetchMethod || "static";
-				if (snapshot.html) s.html = snapshot.html;
 				s.etag = snapshot.fetchMethod === "dynamic" ? null : snapshot.etag ?? s.etag;
 				s.lastModified = snapshot.fetchMethod === "dynamic" ? null : snapshot.lastModified ?? s.lastModified;
 				return { ...clone(s), reused: true };
 			}
 		}
-		const saved = { ...clone(snapshot), id: newId(), firstSeenAt: snapshot.fetchedAt, lastSeenAt: snapshot.fetchedAt };
+		const saved = { ...clone(snapshot), htmlHash, id: newId(), firstSeenAt: snapshot.fetchedAt, lastSeenAt: snapshot.fetchedAt };
 		this.snapshots.set(saved.id, saved);
 		return { ...clone(saved), reused: false };
 	}
@@ -95,12 +98,68 @@ export class MemoryStore {
 			.filter((s) => !primarySourceId || s.primarySourceId === primarySourceId)
 			.map(clone);
 	}
-	async saveScholarship(record) {
-		const saved = { ...clone(record), id: record.id || newId() };
+	async saveScholarship(record, { at = new Date() } = {}) {
+		const prev = this.scholarships.get(record.schemeKey);
+		const lockExpiry = prev?.reviewLock?.expiresAt ? new Date(prev.reviewLock.expiresAt) : null;
+		if (prev?.reviewLock && lockExpiry && lockExpiry > at) {
+			const lockErr = new Error("Scholarship is currently locked by an active admin review.");
+			lockErr.code = "REVIEW_LOCK_ACTIVE";
+			lockErr.status = 409;
+			throw lockErr;
+		}
+		const saved = {
+			...clone(record),
+			id: record.id || prev?.id || newId(),
+			reviewVersion: (prev?.reviewVersion ?? 0) + 1,
+		};
 		if (record.legacySchemeKeyFrom) this.scholarships.delete(record.legacySchemeKeyFrom);
 		delete saved.legacySchemeKeyFrom;
 		this.scholarships.set(saved.schemeKey, saved);
 		return clone(saved);
+	}
+	async claimScholarshipLock(schemeKey, { claimId, issueId = null, fence = 0, at = new Date(), leaseMs = 30_000 } = {}) {
+		const s = this.scholarships.get(schemeKey);
+		if (!s) return null;
+		const exp = s.reviewLock?.expiresAt ? new Date(s.reviewLock.expiresAt) : null;
+		if (s.reviewLock && exp && exp > at) return null;
+		s.reviewLock = { claimId, issueId, fence, claimedAt: at, expiresAt: new Date(at.getTime() + leaseMs) };
+		return clone(s);
+	}
+	async renewScholarshipLock(schemeKey, { claimId, fence, at = new Date(), leaseMs = 30_000 } = {}) {
+		const s = this.scholarships.get(schemeKey);
+		if (!s || s.reviewLock?.claimId !== claimId) return null;
+		if (fence !== undefined && s.reviewLock.fence !== fence) return null;
+		s.reviewLock.expiresAt = new Date(at.getTime() + leaseMs);
+		return clone(s);
+	}
+	async releaseScholarshipLock(schemeKey, claimId) {
+		const s = this.scholarships.get(schemeKey);
+		if (s && s.reviewLock?.claimId === claimId) s.reviewLock = null;
+	}
+	async saveScholarshipWithCas(record, { expectedId = null, expectedReviewVersion = 0, expectedDataHash = undefined, expectedExists = true, lock = null } = {}) {
+		const existing = this.scholarships.get(record.schemeKey);
+		if (!expectedExists) {
+			if (existing) return { ok: false, reason: "CAS_MISMATCH" };
+			const created = { ...clone(record), id: record.id || newId(), reviewVersion: 1, reviewLock: null };
+			this.scholarships.set(created.schemeKey, created);
+			return { ok: true, doc: clone(created) };
+		}
+		if (!existing) return { ok: false, reason: "CAS_MISMATCH" };
+		if (expectedId && String(existing.id) !== String(expectedId)) return { ok: false, reason: "CAS_MISMATCH" };
+		if ((existing.reviewVersion ?? 0) !== expectedReviewVersion) return { ok: false, reason: "CAS_MISMATCH" };
+		if (expectedDataHash !== undefined && (existing.dataHash ?? null) !== expectedDataHash) return { ok: false, reason: "CAS_MISMATCH" };
+		if (lock) {
+			if (existing.reviewLock?.claimId !== lock.claimId) return { ok: false, reason: "CAS_MISMATCH" };
+			if (lock.fence !== undefined && existing.reviewLock.fence !== lock.fence) return { ok: false, reason: "CAS_MISMATCH" };
+		}
+		const saved = {
+			...clone(record),
+			id: existing.id,
+			reviewVersion: (existing.reviewVersion ?? 0) + 1,
+			reviewLock: null,
+		};
+		this.scholarships.set(saved.schemeKey, saved);
+		return { ok: true, doc: clone(saved) };
 	}
 
 	cycleId(schemeKey, ay, type) {
@@ -121,7 +180,13 @@ export class MemoryStore {
 	}
 
 	async addVersion(version) {
-		this.versions.push({ ...clone(version), id: newId() });
+		if (version.versionKey) {
+			const existing = this.versions.find((v) => v.versionKey === version.versionKey);
+			if (existing) return clone(existing);
+		}
+		const saved = { ...clone(version), id: newId() };
+		this.versions.push(saved);
+		return clone(saved);
 	}
 	async getEligibilityVersion(id) {
 		return clone(this.eligibilityVersions.get(String(id))) || null;
@@ -136,38 +201,159 @@ export class MemoryStore {
 	async listVersions(schemeKey) {
 		return this.versions.filter((v) => v.schemeKey === schemeKey).map(clone);
 	}
+	async publishStagedRecords({ scholarshipVersionId = null, eligibilityVersionId = null } = {}) {
+		if (scholarshipVersionId) {
+			for (const v of this.versions) {
+				if (String(v.id) === String(scholarshipVersionId) && v.publicationState === "staged") {
+					v.publicationState = "published";
+				}
+			}
+		}
+		if (eligibilityVersionId) {
+			const ev = this.eligibilityVersions.get(String(eligibilityVersionId));
+			if (ev && ev.publicationState === "staged") {
+				ev.publicationState = "published";
+			}
+		}
+	}
 
 	async upsertIssue(issue) {
 		const key = issueKey(issue);
 		const existing = this.issues.get(key);
+		const incomingHash = issue.proposal?.proposalHash ?? null;
+		const unchangedRejection = existing?.status === "rejected"
+			&& existing.lastRejectedHash != null
+			&& incomingHash != null
+			&& existing.lastRejectedHash === incomingHash;
+		const nextStatus = unchangedRejection ? "rejected" : "open";
 		if (existing) {
+			const reopened = ["resolved", "rejected", "approved"].includes(existing.status) && nextStatus === "open";
+			const trail = [...(existing.auditTrail || [])];
+			if (reopened) {
+				trail.push({
+					action: "reopened",
+					reason: "Subsequent ingestion run detected issue again or extracted updated proposal data.",
+					proposalHash: incomingHash,
+					at: issue.seenAt,
+				});
+			}
 			Object.assign(existing, clone(issue), {
-				status: "open",
+				issueScope: issue.issueScope || (issue.schemeKey ? "scholarship" : "page"),
+				status: nextStatus,
 				lastSeenAt: issue.seenAt,
+				...(reopened ? { resolvedAt: null } : {}),
+				auditTrail: trail,
 				occurrences: existing.occurrences + 1,
 			});
 		} else {
-			this.issues.set(key, { ...clone(issue), key, status: "open", firstSeenAt: issue.seenAt, lastSeenAt: issue.seenAt, occurrences: 1 });
+			this.issues.set(key, {
+				id: newId(),
+				...clone(issue),
+				key,
+				issueScope: issue.issueScope || (issue.schemeKey ? "scholarship" : "page"),
+				status: "open",
+				auditTrail: [],
+				firstSeenAt: issue.seenAt,
+				lastSeenAt: issue.seenAt,
+				occurrences: 1,
+			});
 		}
 	}
 	async resolveIssues({ sourceId, schemeKey, keepKeys, at }) {
 		for (const issue of this.issues.values()) {
-			if (issue.sourceId !== sourceId || issue.status !== "open") continue;
+			if (issue.sourceId !== sourceId || !["open", "acknowledged"].includes(issue.status)) continue;
 			if (schemeKey !== undefined && (issue.schemeKey || null) !== schemeKey) continue;
 			if (!keepKeys.has(issue.key)) {
 				issue.status = "resolved";
 				issue.resolvedAt = at;
+				issue.auditTrail = [...(issue.auditTrail || []), {
+					action: "auto_resolved",
+					reason: "Resolved automatically after a subsequent clean ingestion run.",
+					at,
+				}];
 			}
 		}
+	}
+	async getIssueById(id) {
+		for (const issue of this.issues.values()) {
+			if (String(issue.id) === String(id) || issue.key === id) return clone(issue);
+		}
+		return null;
 	}
 	async listIssues(filter = {}) {
 		return [...this.issues.values()]
 			.filter((i) => Object.entries(filter).every(([k, v]) => i[k] === v))
 			.map(clone);
 	}
+	async claimIssueReview(id, { claimId, requestId = null, at = new Date(), leaseMs = 30_000 } = {}) {
+		for (const issue of this.issues.values()) {
+			if (String(issue.id) !== String(id)) continue;
+			if (!["open", "acknowledged"].includes(issue.status)) return null;
+			const activeExpiry = issue.reviewClaim?.expiresAt ? new Date(issue.reviewClaim.expiresAt) : null;
+			if (issue.reviewClaim && activeExpiry && activeExpiry > at) return null;
+			issue.reviewFence = (issue.reviewFence ?? 0) + 1;
+			issue.reviewClaim = {
+				claimId,
+				requestId,
+				claimedAt: at,
+				expiresAt: new Date(at.getTime() + leaseMs),
+			};
+			return clone(issue);
+		}
+		return null;
+	}
+	async renewIssueReviewClaim(id, { claimId, fence, at = new Date(), leaseMs = 30_000 } = {}) {
+		for (const issue of this.issues.values()) {
+			if (String(issue.id) !== String(id)) continue;
+			if (issue.reviewClaim?.claimId !== claimId) return null;
+			if (fence !== undefined && (issue.reviewFence ?? 0) !== fence) return null;
+			issue.reviewClaim.expiresAt = new Date(at.getTime() + leaseMs);
+			return clone(issue);
+		}
+		return null;
+	}
+	async releaseIssueReviewClaim(id, claimId) {
+		for (const issue of this.issues.values()) {
+			if (String(issue.id) === String(id) && issue.reviewClaim?.claimId === claimId) {
+				issue.reviewClaim = null;
+			}
+		}
+	}
+	async updateIssueReview(id, { filter = {}, set = {}, pushAudit = null } = {}) {
+		const getPath = (obj, path) => path.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+		const setPath = (obj, path, val) => {
+			const parts = path.split(".");
+			let cur = obj;
+			for (const p of parts.slice(0, -1)) {
+				if (cur[p] == null || typeof cur[p] !== "object") cur[p] = {};
+				cur = cur[p];
+			}
+			cur[parts[parts.length - 1]] = val;
+		};
+		for (const issue of this.issues.values()) {
+			if (String(issue.id) !== String(id)) continue;
+			for (const [fk, fv] of Object.entries(filter)) {
+				const actual = getPath(issue, fk);
+				if (fv && typeof fv === "object" && !Array.isArray(fv) && "$in" in fv) {
+					if (!fv.$in.includes(actual)) return null;
+				} else if (actual !== fv) {
+					return null;
+				}
+			}
+			for (const [sk, sv] of Object.entries(set)) {
+				setPath(issue, sk, clone(sv));
+			}
+			if (pushAudit) issue.auditTrail = [...(issue.auditTrail || []), clone(pushAudit)];
+			return clone(issue);
+		}
+		return null;
+	}
 
 	async saveRun(run) {
 		this.runs.push(clone(run));
+	}
+	async getRunById(runId) {
+		return clone(this.runs.find((r) => r.runId === runId) || null);
 	}
 	async listRuns(sourceId) {
 		return this.runs.filter((r) => !sourceId || r.sourceId === sourceId).map(clone);

@@ -17,7 +17,6 @@ import {
 	Sparkles,
 } from "lucide-react";
 
-/* ---------- shared helpers ---------- */
 
 // Full literal class strings so Tailwind can see them.
 const SH2 = "shadow-[2px_2px_0px_0px_rgba(2,44,34,1)]";
@@ -26,11 +25,6 @@ const SH5 = "shadow-[5px_5px_0px_0px_rgba(2,44,34,1)]";
 const FOCUS =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200";
 
-/* =========================================================================
-   1. Deadline countdown
-   Four tiers instead of two: calm (8d+), soon (≤7d), urgent (≤48h), closed.
-   Students should feel the difference between "next month" and "tomorrow".
-   ========================================================================= */
 
 function timeLeftUntil(deadline) {
 	const diff = new Date(deadline).getTime() - Date.now();
@@ -184,15 +178,7 @@ function DeadlineCountdown({ deadline, compact }) {
 	);
 }
 
-/* =========================================================================
-   2. Repeat-action microcopy hook
-   ========================================================================= */
 
-/* =========================================================================
-   3. Save button ("pin to desk")
-   The joke escalates across *different* scholarships you pin in one session,
-   not when you toggle the same one on and off.
-   ========================================================================= */
 
 const PIN_COPIES = [
 	"Pinned to desk",
@@ -253,12 +239,6 @@ export function PhysicalPinButton({
 	);
 }
 
-/* =========================================================================
-   4. Eligibility check
-   Now honest: each check carries pass/fail, and the stamp reflects the real
-   result. A failing check shows how to fix it. Skippable, and instant under
-   reduced-motion.
-   ========================================================================= */
 
 const DEFAULT_CHECKS = [
 	{
@@ -445,11 +425,6 @@ export function TypewriterMatchCheck({
 	);
 }
 
-/* =========================================================================
-   5. Application progress
-   Tiles become checkable when onToggle is passed, and the next document is
-   called out so students know exactly what to do.
-   ========================================================================= */
 
 const DEFAULT_STEPS = [
 	{ id: "personal", title: "Student profile", done: true },
@@ -544,11 +519,6 @@ export function PaperStackProgress({ steps = DEFAULT_STEPS, onToggle }) {
 	);
 }
 
-/* =========================================================================
-   6. Submitted
-   Removed the dead `dispatched` state (it was never set, so the envelope
-   animation never ran). Added copy-reference, which is what students need.
-   ========================================================================= */
 
 const SUBMISSION_VOICES = [
 	"Sent. Go touch grass.",
@@ -656,12 +626,6 @@ export function PostmarkSubmission({
 	);
 }
 
-/* =========================================================================
-   7. Empty state
-   Says what happened and what to do next; suggestions are one tap away.
-   Dropped "caste category" from the copy: it reads as a prompt to hide
-   identity. The fix is broader filters, not fewer details.
-   ========================================================================= */
 
 export function HonestEmptyState({
 	query = "",
@@ -723,12 +687,6 @@ export function HonestEmptyState({
 	);
 }
 
-/* =========================================================================
-   8. Secret tip
-   Knock animation stops after the first open. Esc closes. The default tip no
-   longer quotes an unsourced "4x fewer applicants" figure: in a product whose
-   promise is "verified", a made-up stat costs more trust than it earns.
-   ========================================================================= */
 
 export function SecretCornerKnock({
 	tip = "Get your income and domicile certificates early. Local offices issue them, and they're what usually holds an application up.",
@@ -785,12 +743,6 @@ export function SecretCornerKnock({
 	);
 }
 
-/* =========================================================================
-   9. Onboarding
-   Adds: Back, a selected state before the card slides, segmented progress,
-   "Prefer not to say" on sensitive questions (mark them `optional: true`),
-   and a finishing state.
-   ========================================================================= */
 
 const DEFAULT_QUESTIONS = [
 	{

@@ -11,7 +11,13 @@ import {
 } from "../src/scanner/extract.js";
 import { evaluate, validRule } from "../src/scanner/rules.js";
 import { validateFile } from "../src/scanner/process.js";
-import { readableText } from "../src/scanner/text.js";
+import {
+  readableText,
+  assemblePdfPageText,
+  reconstructOcrText,
+  scoreOcrResult,
+  shouldPreferRetry,
+} from "../src/scanner/text.js";
 const page = (text) => [{ text, page: 2, method: "ocr" }];
 test("Indian dates are strict and never use JS date guessing", () => {
   for (const date of [
@@ -290,4 +296,105 @@ test("catalogue metadata cannot manufacture certificate compliance", () => {
 test('explicit labelled course wording has evidence and can support a degree prefill',()=>{
  const fields=extract('bonafide',page('BONAFIDE CERTIFICATE\nCourse: B.Tech in Computer Science\nSemester: 3'));
  assert.equal(fields.course.value,'B.Tech in Computer Science');assert.equal(fields.course.evidence[0].page,2);
+});
+
+test("coordinate-aware PDF assembly avoids split tokens and restores visual row order", () => {
+  const items = [
+    // Out-of-order value painted before label at y=680
+    { str: "14", transform: [12, 0, 0, 12, 220, 680], width: 13 },
+    { str: "/", transform: [12, 0, 0, 12, 233, 680], width: 4 },
+    { str: "01", transform: [12, 0, 0, 12, 237, 680], width: 13 },
+    { str: "/", transform: [12, 0, 0, 12, 250, 680], width: 4 },
+    { str: "2025", transform: [12, 0, 0, 12, 254, 680], width: 26 },
+    // Header at top y=740
+    { str: "INCOME", transform: [14, 0, 0, 14, 60, 740], width: 55 },
+    { str: "CERTIFICATE", transform: [14, 0, 0, 14, 121, 740], width: 90 },
+    // Split Devanagari word at y=710
+    { str: "आवेदक का नाम:", transform: [12, 0, 0, 12, 60, 710], width: 80 },
+    { str: "अन", transform: [12, 0, 0, 12, 220, 710], width: 14 },
+    { str: "िल", transform: [12, 0, 0, 12, 234, 710], width: 10 },
+    { str: "कुमार", transform: [12, 0, 0, 12, 250, 710], width: 32 },
+    // Left label at y=680
+    { str: "Date of Issue:", transform: [12, 0, 0, 12, 60, 680], width: 75 },
+    // Diagonal watermark across page should be ignored when upright text exists
+    { str: "SPECIMEN", transform: [30, 30, -30, 30, 150, 400], width: 140 },
+  ];
+  const assembled = assemblePdfPageText(items);
+  assert.equal(
+    assembled,
+    "INCOME CERTIFICATE\nआवेदक का नाम:  अनिल कुमार\nDate of Issue:  14/01/2025",
+  );
+  const extracted = extract("income", [{ text: assembled, page: 1, method: "pdf" }]);
+  assert.equal(extracted.studentName.value, "अनिल कुमार");
+  assert.equal(extracted.issueDate.value, "2025-01-14");
+});
+
+test("readableText rejects cid-encoded and symbol-soup PDF streams", () => {
+  assert.equal(readableText("(cid:12)(cid:19)(cid:42) ".repeat(15)), false);
+  assert.equal(readableText("~^`|{}~^`|{}~^`|{} ".repeat(10) + "abcd".repeat(12)), false);
+  assert.equal(readableText("a b c d e f g h i j k l m n o p q r s t u v w x y z 1 2 3 4 5 6 7 8 9 0 a b c d"), false);
+});
+
+test("OCR reconstruction merges split two-column blocks, filters noise, and prevents sparse retry truncation", () => {
+  const blocks = [
+    {
+      paragraphs: [
+        {
+          lines: [
+            { text: "|||", bbox: { x0: 10, y0: 5, x1: 20, y1: 18 }, confidence: 12 },
+            { text: "Applicant Name:", bbox: { x0: 50, y0: 60, x1: 220, y1: 90 }, confidence: 88 },
+            { text: "Annual family income:", bbox: { x0: 50, y0: 120, x1: 260, y1: 150 }, confidence: 85 },
+          ],
+        },
+      ],
+    },
+    {
+      paragraphs: [
+        {
+          lines: [
+            { text: "Anil Kumar", bbox: { x0: 320, y0: 61, x1: 450, y1: 89 }, confidence: 90 },
+            { text: "Rs. 2,50,000/-", bbox: { x0: 320, y0: 121, x1: 480, y1: 149 }, confidence: 84 },
+          ],
+        },
+      ],
+    },
+  ];
+  const text = reconstructOcrText({ blocks, confidence: 86 });
+  assert.equal(text, "Applicant Name:  Anil Kumar\nAnnual family income:  Rs. 2,50,000/-");
+  const fields = extract("income", [{ text, page: 1, method: "ocr" }]);
+  assert.equal(fields.studentName.value, "Anil Kumar");
+  assert.equal(fields.annualIncome.value, "250000");
+
+  // Sparse retry with higher mean confidence over 3 words must NOT discard a rich 25-line reading.
+  const rich = scoreOcrResult({ confidence: 52 }, "INCOME CERTIFICATE\nApplicant Name: Anil Kumar\nFather name: Ramesh Kumar\nDate of Issue: 14/01/2025\nAnnual family income: Rs. 2,50,000/-");
+  const sparse = scoreOcrResult({ confidence: 82 }, "INCOME\nTehsildar");
+  assert.equal(shouldPreferRetry(rich, sparse), false);
+  // Empty/near-empty primary reading DOES accept a richer retry.
+  const empty = scoreOcrResult({ confidence: 20 }, "||");
+  assert.equal(shouldPreferRetry(empty, rich), true);
+});
+
+test("extract handles certification sentences, OCR-spaced dates/money, and multi-word castes safely", () => {
+  const prose = extract(
+    "income",
+    page(
+      "CERTIFICATE OF INCOME\n1. This is to certify that Shri Anil Kumar S/o Ramesh Kumar is a resident.\nTotal annual family income: Rs. 2, 50, 000/- only (Rupees Two Lakh Fifty Thousand)\nDate of Issue - Jan 14, 2025\nF.Y.2025-26",
+    ),
+  );
+  assert.equal(prose.documentLabel.value, "Income certificate");
+  assert.equal(prose.studentName.value, "Anil Kumar");
+  assert.equal(prose.annualIncome.value, "250000");
+  assert.equal(prose.issueDate.value, "2025-01-14");
+  assert.equal(prose.period.value, "2025-2026");
+
+  const caste = extract(
+    "caste",
+    page(
+      "CASTE CERTIFICATE\nName:- Priya Patel  Date of Issue: 14 / 01 / 2025\nThis is to certify that she belongs to the Kurmi Patel community, which is recognized as Other Backward Class",
+    ),
+  );
+  assert.equal(caste.studentName.value, "Priya Patel");
+  assert.equal(caste.issueDate.value, "2025-01-14");
+  assert.equal(caste.casteCategory.value, "OBC");
+  assert.equal(caste.subCaste.value, "Kurmi Patel");
 });

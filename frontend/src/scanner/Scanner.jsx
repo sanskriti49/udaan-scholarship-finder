@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
 	ArrowRight,
 	ArrowUpRight,
+	Check,
+	Copy,
 	Download,
 	FileText,
 	Info,
@@ -200,6 +202,7 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 	const [savedId, setSavedId] = useState(null);
 	const [language, setLanguage] = useState("mixed");
 	const [forceOCR, setForceOCR] = useState(false);
+	const [activePage, setActivePage] = useState("all");
 	const reviewHeading = useRef(null),
 		resultHeading = useRef(null);
 	const busy = scanner.stage === "processing";
@@ -214,9 +217,18 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 		educationLevel: "Level of study",
 	};
 	const currentStep = report ? 3 : reviewing ? 2 : 1;
+	const totalFields = Object.keys(schemas[type].fields).length;
 	const recorded = Object.values(scanner.fields).filter(
 		(field) => field.value.trim() && !field.ambiguous,
 	).length;
+	const selectedPage =
+		activePage !== "all" && scanner.pages.some((p) => p.page === activePage)
+			? activePage
+			: "all";
+	const visiblePages =
+		selectedPage === "all"
+			? scanner.pages
+			: scanner.pages.filter((p) => p.page === selectedPage);
 	useEffect(() => {
 		if (scanner.stage === "review") reviewHeading.current?.focus();
 		if (scanner.stage === "results") resultHeading.current?.focus();
@@ -227,8 +239,15 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 		setSavedId(null);
 		setApproved({});
 		setConsent(false);
+		setActivePage("all");
 	};
-	const another = () => { scanner.reset(); setApproved({}); setConsent(false); setSavedId(null); };
+	const another = () => {
+		scanner.reset();
+		setApproved({});
+		setConsent(false);
+		setSavedId(null);
+		setActivePage("all");
+	};
 	function transfer() {
 		const selected = Object.fromEntries(
 			transferable.filter(([key]) => approved[key]),
@@ -426,10 +445,17 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 							<ConfusedDetective size={84} className="scanner-reading-kid" />
 						</div>
 						<h2>Reading your document…</h2>
-						<p role="status">{scanner.status}</p>
-						<progress aria-label="Processing document locally" />
+						<p role="status">
+							{scanner.status}
+							{scanner.progress > 0 ? ` (${scanner.progress}%)` : ""}
+						</p>
+						<progress
+							value={scanner.progress > 0 ? scanner.progress : undefined}
+							max={100}
+							aria-label="Processing document locally"
+						/>
 						<p>
-							This scan loads {readingLanguages[language].label} OCR assets from Udaan. This can take
+							This scan loads {readingLanguages[scanner.lastOptions.language || language].label} OCR assets from Udaan. This can take
 							longer on a phone.
 						</p>
 						<button type="button" onClick={reset} className="scanner-secondary">
@@ -447,16 +473,102 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 							unknown details blank. Dates use YYYY-MM-DD; income means annual
 							family income.
 						</p>
-						{scanner.pages.some(page => page.needsReview) && <p role="status" className="scanner-reading-warning">Some text was difficult to read. Open the detected text and compare it with your document before using the details.</p>}
-						{scanner.pages.length > 0 && <details className="scanner-read-text">
+						{scanner.pages.some(page => page.needsReview) && <p role="status" className="scanner-reading-warning">Some text was difficult to read. Compare the detected text and page preview with your original before using the details.</p>}
+						{scanner.pages.length > 0 && <details className="scanner-read-text" open>
 							<summary>View all detected text ({scanner.pages.length} {scanner.pages.length === 1 ? "page" : "pages"})</summary>
-							<p>Reading text and filling fields are separate steps. Copy any missed detail into the matching field below. This text stays in this tab until you reset or leave.</p>
-							{scanner.pages.map(page => <section key={page.page} aria-label={`Detected text on page ${page.page}`}>
-								<h3>Page {page.page} · {origins[page.method]}</h3>
-								{page.needsReview && <p className="scanner-reading-warning">Some text was difficult to read. Compare this page carefully with the original.</p>}
-								<pre dir="auto">{page.text.trim() || "No readable text on this page."}</pre>
-							</section>)}
+							<div className="scanner-doc-toolbar">
+								<p>Reading text and filling fields are separate steps. Compare the page image with the detected text, or copy any missed detail into the matching field below. This stays in this tab until you reset or leave.</p>
+								{scanner.hasFile && (
+									<div className="scanner-doc-actions">
+										{scanner.pages.some((p) => p.method === "pdf") && (
+											<button
+												type="button"
+												className="scanner-mini-btn"
+												onClick={() => {
+													setForceOCR(true);
+													scanner.rescan({ language, forceOCR: true });
+												}}
+											>
+												<RotateCcw size={13} /> Text incomplete? Re-read with OCR
+											</button>
+										)}
+										{scanner.pages.some((p) => p.method === "ocr") && (
+											<label className="scanner-inline-lang">
+												<span>OCR language</span>
+												<select
+													value={language}
+													aria-label="Re-scan document language"
+													onChange={(event) => {
+														const next = event.target.value;
+														setLanguage(next);
+														scanner.rescan({ language: next });
+													}}
+												>
+													{Object.entries(readingLanguages).map(([key, reading]) => (
+														<option key={key} value={key}>{reading.label}</option>
+													))}
+												</select>
+											</label>
+										)}
+									</div>
+								)}
+								{scanner.pages.length > 1 && (
+									<div className="scanner-page-tabs" role="group" aria-label="Filter scanned pages">
+										<button
+											type="button"
+											className={`scanner-page-tab ${selectedPage === "all" ? "is-active" : ""}`}
+											onClick={() => setActivePage("all")}
+										>
+											All pages ({scanner.pages.length})
+										</button>
+										{scanner.pages.map((p) => (
+											<button
+												type="button"
+												key={p.page}
+												className={`scanner-page-tab ${selectedPage === p.page ? "is-active" : ""}`}
+												onClick={() => setActivePage(p.page)}
+											>
+												Page {p.page}
+											</button>
+										))}
+									</div>
+								)}
+							</div>
+							{visiblePages.map((page) => {
+								const trimmed = page.text.trim();
+								const linesCount = trimmed ? trimmed.split(/\r?\n/).filter(Boolean).length : 0;
+								const wordsCount = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+								return (
+									<section key={page.page} className="scanner-doc-page" aria-label={`Detected text on page ${page.page}`}>
+										<div className="scanner-doc-page-header">
+											<div>
+												<h3>Page {page.page} · {origins[page.method]}</h3>
+												<span className={`scanner-clarity-pill ${page.needsReview ? "is-warn" : "is-ok"}`}>
+													{page.needsReview ? "Faint or uneven text" : "Readable text"}
+												</span>
+												<span className="scanner-doc-stats">
+													{linesCount} {linesCount === 1 ? "line" : "lines"} · {wordsCount} {wordsCount === 1 ? "word" : "words"}
+												</span>
+											</div>
+											{trimmed && <CopyTextButton text={trimmed} />}
+										</div>
+										{page.needsReview && <p className="scanner-reading-warning">Some text was difficult to read. Compare this page carefully with the original.</p>}
+										<div className={`scanner-doc-page-body ${page.preview ? "has-preview" : ""}`}>
+											{page.preview && <PagePreview preview={page.preview} pageNumber={page.page} />}
+											<pre dir="auto">{trimmed || "No readable text on this page."}</pre>
+										</div>
+									</section>
+								);
+							})}
 						</details>}
+						<div className="scanner-extraction-summary" role="status">
+							<strong>{recorded} of {totalFields} fields matched automatically</strong>
+							<span>
+								{recorded === 0
+									? "Review the detected text above and fill in what you can read."
+									: "Verify every auto-filled value against your original before continuing."}
+							</span>
+						</div>
 						<form
 							autoComplete="off"
 							onSubmit={(event) => {
@@ -564,6 +676,22 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 							<summary>Recorded and optional details ({other.length})</summary>
 							{other.map(observation)}
 						</details>
+						{scanner.pages.length > 0 && (
+							<details className="scanner-read-text scanner-read-text--compact">
+								<summary>Reference: scanned document text ({scanner.pages.length} {scanner.pages.length === 1 ? "page" : "pages"})</summary>
+								{scanner.pages.map((page) => (
+									<section key={page.page} className="scanner-doc-page" aria-label={`Reference text on page ${page.page}`}>
+										<div className="scanner-doc-page-header">
+											<div>
+												<h3>Page {page.page} · {origins[page.method]}</h3>
+											</div>
+											{page.text.trim() && <CopyTextButton text={page.text.trim()} />}
+										</div>
+										<pre dir="auto">{page.text.trim() || "No readable text on this page."}</pre>
+									</section>
+								))}
+							</details>
+						)}
 						<div className="scanner-notice">
 							<strong>
 								Scholarship-specific compliance:{" "}
@@ -657,6 +785,65 @@ function Workflow({ type, scheme, privateSet, onKeep, onClearPrivate }) {
 				)}
 			</section>
 		</>
+	);
+}
+function PagePreview({ preview, pageNumber }) {
+	const canvasRef = useRef(null);
+	const [expanded, setExpanded] = useState(false);
+	useEffect(() => {
+		const canvas = canvasRef.current;
+		if (!canvas || !preview) return;
+		canvas.width = preview.width;
+		canvas.height = preview.height;
+		const ctx = canvas.getContext("2d");
+		ctx?.putImageData(preview, 0, 0);
+		return () => {
+			canvas.width = 0;
+			canvas.height = 0;
+		};
+	}, [preview]);
+	if (!preview) return null;
+	return (
+		<div className={`scanner-page-preview ${expanded ? "is-expanded" : ""}`}>
+			<div className="scanner-page-preview-bar">
+				<span>Page {pageNumber} preview</span>
+				<button
+					type="button"
+					className="scanner-mini-btn"
+					onClick={() => setExpanded((prev) => !prev)}
+					aria-pressed={expanded}
+				>
+					{expanded ? "Fit" : "Zoom"}
+				</button>
+			</div>
+			<div className="scanner-page-canvas-wrap">
+				<canvas
+					ref={canvasRef}
+					aria-label={`Visual preview of page ${pageNumber}`}
+				/>
+			</div>
+		</div>
+	);
+}
+function CopyTextButton({ text }) {
+	const [copied, setCopied] = useState(false);
+	const timerRef = useRef(null);
+	useEffect(() => () => clearTimeout(timerRef.current), []);
+	async function handleCopy() {
+		try {
+			await navigator.clipboard?.writeText(text);
+			setCopied(true);
+			clearTimeout(timerRef.current);
+			timerRef.current = setTimeout(() => setCopied(false), 1800);
+		} catch {
+			/* Clipboard access can be denied in restricted embeds. */
+		}
+	}
+	return (
+		<button type="button" className="scanner-mini-btn" onClick={handleCopy}>
+			{copied ? <Check size={13} /> : <Copy size={13} />}
+			{copied ? "Copied" : "Copy text"}
+		</button>
 	);
 }
 function Evidence({ field }) {

@@ -49,6 +49,8 @@ const scholarshipVersionSchema = new mongoose.Schema(
 		evidence: [mongoose.Schema.Types.Mixed],
 		sourceSnapshotUrl: String,
 		contentHash: String,
+		versionKey: { type: String, unique: true, sparse: true, immutable: true },
+		publicationState: { type: String, enum: ["published", "staged"], default: "published", index: true },
 		// Entries created by the old bootstrap script were invented; they are kept for audit only.
 		legacyUnverified: { type: Boolean, default: false, index: true },
 	},

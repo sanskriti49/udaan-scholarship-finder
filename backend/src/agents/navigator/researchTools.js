@@ -6,11 +6,12 @@ import { evaluationProfileSchema } from "../../engine/ruleSchema.js";
 import { computeStatus } from "../../pipeline/core/status.js";
 import { verifyEvidence } from "../../pipeline/core/evidence.js";
 import { NavigatorError, parseToolArguments, CLARIFICATION_FIELDS, sourceCheckSchema } from "./contracts.js";
-import { findPassagesHybrid, isIntactSnapshot, safeSourceUrl, schemeEvidenceReferences } from "./passages.js";
+import { answerablePassage, findPassagesHybrid, isIntactSnapshot, passageTargets, safeSourceUrl, schemeEvidenceReferences } from "./passages.js";
 import { qualifyCandidate, prioritizeCandidates, ruleReasons, candidateRelevance, matchingProfile } from './candidateQualification.js';
 import { assessRetrieval, evidenceQueries, evidenceTargets } from './retrievalCoverage.js';
 import { sourceSpanEdges } from './quotationSpan.js';
 import { inspectCandidateEvidence } from './candidateResearch.js';
+import { isRestrictiveClause } from './evidenceSelection.js';
 import { validatedJsonPolicyEdges } from '../../pipeline/adapters/mySchemeEvidence.js';
 import { mySchemePolicyEvidence } from '../../pipeline/adapters/mySchemeEvidence.js';
 import { makeEvidence } from '../../pipeline/core/evidence.js';
@@ -48,15 +49,33 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 	// Copy selected inputs and never attach them to model-facing results or events.
 	const privateProfile = matchingProfile(normalizeProfile(structuredClone(parsedProfile.data)), retrieval);
 	const evaluations = new Map(), passages = new Map(), sourceChecks = new Map(), acquiredSources = new Map(), alternativeSchemeIds = new Set();
+	const trimmed = { passages: 0, evaluations: 0, schemes: new Set(), omittedTargetsByScheme: new Map() };
 	const relatedPlan = relatedRetrieval(retrieval);
 	const planFor = id => alternativeSchemeIds.has(id) ? relatedPlan : retrieval;
 	if (checkpoint != null) {
+		const targetSchema = z.string().regex(/^(?:c\d|c1[01]|q[0-5]|t0)$/);
+		const schemeKeySchema = z.string().min(1).max(64);
+		const trimmedSchema = z.strictObject({
+			passages: z.number().int().min(0).max(10000),
+			evaluations: z.number().int().min(0).max(10000),
+			schemes: z.array(schemeKeySchema).max(60),
+			omittedTargetsByScheme: z.record(schemeKeySchema, z.array(targetSchema).max(20)).refine(obj => Object.keys(obj).length <= 60),
+		}).optional();
 		const parsed = z.strictObject({ version: z.literal(1), evaluations: z.array(z.tuple([z.string(), z.object({ revision: z.string().regex(/^[a-f\d]{64}$/), summary: z.object({ schemeId: z.string(), status: z.enum(["passed", "failed", "unknown"]), missingFields: z.array(z.enum(CLARIFICATION_FIELDS)) }).passthrough() }).strict()])).max(60),
 			passages: z.array(z.tuple([z.string(), z.object({ id: z.string(), schemeId: z.string(), revision: z.string().regex(/^[a-f\d]{64}$/), evidence: z.object({ quote: z.string(), snapshotId: z.unknown() }).passthrough() }).passthrough()])).max(48),
 			sourceChecks: z.array(z.tuple([z.string(), z.strictObject({ schemeId: z.string().regex(/^[a-f\d]{24}$/i), revision: z.string().regex(/^[a-f\d]{64}$/), textHash: z.string(), sha256: z.string().nullable(), check: sourceCheckSchema })])).max(12).optional(),
 			alternativeSchemeIds: z.array(z.string().regex(/^[a-f\d]{24}$/i)).max(8).optional(),
-			acquiredSources: z.array(z.tuple([z.string(), z.strictObject({ schemeId: z.string().regex(/^[a-f\d]{24}$/i), revision: z.string().regex(/^[a-f\d]{64}$/), snapshotId: z.string().regex(/^[a-f\d]{24}$/i), role: z.enum(['guidelines', 'detail']) })])).max(2).optional() }).safeParse(checkpoint);
+			acquiredSources: z.array(z.tuple([z.string(), z.strictObject({ schemeId: z.string().regex(/^[a-f\d]{24}$/i), revision: z.string().regex(/^[a-f\d]{64}$/), snapshotId: z.string().regex(/^[a-f\d]{24}$/i), role: z.enum(['guidelines', 'detail']) })])).max(2).optional(),
+			trimmed: trimmedSchema }).safeParse(checkpoint);
 		if (!parsed.success || JSON.stringify(checkpoint).length > 160000) throw new NavigatorError("CHECKPOINT_INVALID", "Research context is invalid or exceeds its size budget.");
+		if (parsed.data.trimmed) {
+			trimmed.passages = parsed.data.trimmed.passages;
+			trimmed.evaluations = parsed.data.trimmed.evaluations;
+			for (const schemeId of parsed.data.trimmed.schemes) trimmed.schemes.add(schemeId);
+			for (const [schemeId, targetList] of Object.entries(parsed.data.trimmed.omittedTargetsByScheme)) {
+				trimmed.omittedTargetsByScheme.set(schemeId, new Set(targetList));
+			}
+		}
 		for (const id of parsed.data.alternativeSchemeIds ?? []) {
 			if (!relatedPlan) throw new NavigatorError("CHECKPOINT_INVALID", "Alternative scope has no grounded applicant or funding conditions.");
 			alternativeSchemeIds.add(id);
@@ -141,7 +160,15 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 			const targets = candidatePlan ? evidenceTargets(scheme, candidatePlan).filter(target => !args.focus?.length || args.focus.includes(target.id)) : null;
 			const found = (await findPassagesHybrid(scoped, snapshots, args.query, { includeContext, queries: candidatePlan ? [...(args.focus?.length ? [args.query] : []), ...evidenceQueries(scheme, candidatePlan, targets)] : null, targets, excludeEvidenceIds: args.excludeEvidenceIds }, repository.rankPassages))
 				.map(passage => ({ ...passage, evidence: { ...passage.evidence, snapshotId: String(passage.evidence.snapshotId) } }));
-			for (const passage of found) passages.set(passage.id, { ...passage, ...(acquired.some(item => item.snapshotId === String(passage.evidence.snapshotId)) ? { acquired: true } : {}), revision: revisionOf(scheme) });
+			const recoveryTargets = candidatePlan?.requirements?.length ? evidenceTargets(scheme, candidatePlan) : [];
+			for (const passage of found) {
+				passages.set(passage.id, { ...passage, ...(acquired.some(item => item.snapshotId === String(passage.evidence.snapshotId)) ? { acquired: true } : {}), revision: revisionOf(scheme) });
+				if (recoveryTargets.length && trimmed.omittedTargetsByScheme.has(passage.schemeId)) {
+					const omitted = trimmed.omittedTargetsByScheme.get(passage.schemeId);
+					for (const targetId of passageTargets(passage, recoveryTargets)) omitted.delete(targetId);
+					if (!omitted.size) trimmed.omittedTargetsByScheme.delete(passage.schemeId);
+				}
+			}
 			const coverage = candidatePlan ? assessRetrieval(scheme, candidatePlan, found) : null;
 			return { kind: "passages", schemeId: args.schemeId, passages: found, ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage, found) } : {}),
 				caveat: "Quotes are checked against stored snapshots. Their applicability and interpretation still require review; missing results do not establish absence of a benefit." };
@@ -255,6 +282,74 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 				caveat: "This is a research shortlist, not an eligibility certificate, application submission or award guarantee. No profile, bookmark or notification was changed." };
 		}
 	}
+	function trimState({ maxPassages = 48, maxEvaluations = 60, maxChars = 155000 } = {}) {
+		const allTargets = retrieval?.requirements?.length ? evidenceTargets(null, retrieval, []) : [];
+		while (evaluations.size > maxEvaluations) {
+			const retainedSchemes = new Set([...passages.values()].map(p => p.schemeId));
+			const victimId = [...evaluations.keys()].find(id => !retainedSchemes.has(id)) ?? evaluations.keys().next().value;
+			evaluations.delete(victimId);
+			trimmed.evaluations++;
+			trimmed.schemes.add(victimId);
+		}
+		const evictOne = () => {
+			if (!passages.size) return false;
+			const counts = new Map();
+			const targetCounts = new Map();
+			const coveredByPassage = new Map();
+			for (const [id, p] of passages) {
+				counts.set(p.schemeId, (counts.get(p.schemeId) ?? 0) + 1);
+				if (allTargets.length) {
+					const covered = passageTargets(p, allTargets);
+					coveredByPassage.set(id, covered);
+					for (const targetId of covered) {
+						const key = `${p.schemeId}:${targetId}`;
+						targetCounts.set(key, (targetCounts.get(key) ?? 0) + 1);
+					}
+				}
+			}
+			let victim = null, victimPassage = null, worstScore = Infinity;
+			let idx = 0;
+			for (const [id, p] of passages) {
+				const covered = coveredByPassage.get(id) ?? [];
+				const soleCover = covered.some(targetId => targetCounts.get(`${p.schemeId}:${targetId}`) === 1);
+				const excess = Math.max(0, (counts.get(p.schemeId) ?? 0) - 5);
+				const score = (soleCover ? 500 : 0)
+					+ (answerablePassage(p) ? 100 : 0)
+					+ (p.policyRole === 'exclusion' ? 125 : isRestrictiveClause(p) ? 75 : 0)
+					+ (p.acquired ? 20 : 0)
+					- excess * 200
+					+ idx * 0.001;
+				if (score < worstScore) { worstScore = score; victim = id; victimPassage = p; }
+				idx++;
+			}
+			if (!victim || !passages.delete(victim)) return false;
+			trimmed.passages++;
+			trimmed.schemes.add(victimPassage.schemeId);
+			for (const targetId of coveredByPassage.get(victim) ?? []) {
+				if ((targetCounts.get(`${victimPassage.schemeId}:${targetId}`) ?? 0) <= 1) {
+					if (!trimmed.omittedTargetsByScheme.has(victimPassage.schemeId)) trimmed.omittedTargetsByScheme.set(victimPassage.schemeId, new Set());
+					trimmed.omittedTargetsByScheme.get(victimPassage.schemeId).add(targetId);
+				}
+			}
+			return true;
+		};
+		while (passages.size > maxPassages && evictOne());
+		const serialize = () => {
+			const trimmedSummary = trimmed.passages > 0 || trimmed.evaluations > 0 ? {
+				passages: trimmed.passages,
+				evaluations: trimmed.evaluations,
+				schemes: [...trimmed.schemes].slice(0, 60),
+				omittedTargetsByScheme: Object.fromEntries([...trimmed.omittedTargetsByScheme].slice(0, 60).map(([id, set]) => [id, [...set].slice(0, 20)])),
+			} : null;
+			return { version: 1, evaluations: [...evaluations], passages: [...passages], sourceChecks: [...sourceChecks],
+				...(acquiredSources.size ? { acquiredSources: [...acquiredSources] } : {}),
+				...(alternativeSchemeIds.size ? { alternativeSchemeIds: [...alternativeSchemeIds] } : {}),
+				...(trimmedSummary ? { trimmed: trimmedSummary } : {}) };
+		};
+		let exported = serialize();
+		while (JSON.stringify(exported).length > maxChars && evictOne()) exported = serialize();
+		return exported;
+	}
 	return { execute: async (...args) => structuredClone(await execute(...args)),
-		exportState: () => structuredClone({ version: 1, evaluations: [...evaluations], passages: [...passages], sourceChecks: [...sourceChecks], ...(acquiredSources.size ? { acquiredSources: [...acquiredSources] } : {}), ...(alternativeSchemeIds.size ? { alternativeSchemeIds: [...alternativeSchemeIds] } : {}) }) };
+		exportState: () => structuredClone(trimState()) };
 }

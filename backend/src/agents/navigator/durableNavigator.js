@@ -16,6 +16,9 @@ import {
 	CATALOGUE_WORKFLOW,
 	createCatalogueGraph,
 	initialCatalogueSession,
+	nextStageNeedsModel,
+	sessionCoverage,
+	sessionIntentReport,
 } from "./catalogueWorkflow.js";
 import { intentMessages, validateResearchIntent } from "./researchIntent.js";
 import { ADAPTIVE_WORKFLOW } from "./adaptiveResearch.js";
@@ -125,6 +128,7 @@ export function createDurableNavigator({
 	const service = {
 		async list(ownerId) {
 			parseContract(ownerSchema, ownerId);
+			await store.recoverStaleRuns?.({ ownerId });
 			return (await store.listOwned(ownerId)).map(publicRun);
 		},
 		async forget(ownerId, runId) {
@@ -135,6 +139,7 @@ export function createDurableNavigator({
 		async start(ownerId, input) {
 			parseContract(ownerSchema, ownerId);
 			const request = parseContract(startRunSchema, input);
+			await store.recoverStaleRuns?.({ ownerId });
 			return publicRun(
 				await store.create({
 					...request,
@@ -213,7 +218,8 @@ export function createDurableNavigator({
 			});
 			if (
 				before.revision !== request.revision ||
-				(before.dispatch?.id && !expiredDispatch(before))
+				(before.dispatch?.id && !expiredDispatch(before)) ||
+				(before.lease?.until && before.lease.until > before._serverNow)
 			)
 				throw new NavigatorError(
 					"RUN_CONFLICT",
@@ -353,16 +359,21 @@ export function createDurableNavigator({
 			runSignal.addEventListener("abort", abort, { once: true });
 			if (runSignal.aborted) abort();
 		});
+		const checkLease = store.assertLease ?? store.readControl ?? store.readLease;
 		let watch;
 		const watchLease = async () => {
 			try {
-				await store.assertLease(lease);
+				await checkLease.call(store, lease);
 			} catch (error) {
 				if (error.code === "LEASE_LOST") controller.abort(error);
 			}
-			if (!runSignal.aborted) watch = setTimeout(watchLease, 2500);
+			if (!runSignal.aborted) {
+				watch = setTimeout(watchLease, 2500);
+				watch.unref?.();
+			}
 		};
-		if (run.dispatch) watch = setTimeout(watchLease, 2500);
+		watch = setTimeout(watchLease, 2500);
+		watch.unref?.();
 		const work = async () => {
 			if (
 				!notesOnly &&
@@ -478,9 +489,9 @@ export function createDurableNavigator({
 					plan: {
 						...plan,
 						preparation: "collected_evidence",
-						intent: savedSession?.intentReport ?? null,
-						...(savedSession?.coverage
-							? { coverage: savedSession.coverage }
+						intent: sessionIntentReport(savedSession),
+						...(sessionCoverage(savedSession)
+							? { coverage: sessionCoverage(savedSession) }
 							: {}),
 						caveat: `These notes use up to five schemes with already collected excerpts, without another AI call. They are not a completed AI investigation or a relevance ranking. ${plan.caveat}`,
 					},
@@ -540,13 +551,32 @@ export function createDurableNavigator({
 					session.status === "awaiting_input" &&
 					!snapshot.tasks?.some((task) => task.interrupts?.length);
 				const status = questionPending ? "ready" : session.status;
-				const next = snapshot.next?.[0],
-					nextWindow =
-						next === "clarify"
-							? 1000
-							: next === "tool"
-								? 12000
-								: timeoutMs + 3000;
+				const next = snapshot.next?.[0];
+				const needsModel =
+					next && ["model", "decide", "decideModel", "answer"].includes(next)
+						? nextStageNeedsModel(
+								session,
+								store.readControl ? await store.readControl(lease) : run,
+								{
+									noAI: catalogueOnly || run.catalogueNoAI,
+									adaptive:
+										run.workflow === ADAPTIVE_WORKFLOW &&
+										!catalogueOnly &&
+										!run.catalogueNoAI,
+									maxResearchDecisions: config.maxResearchDecisions ?? 1,
+									maxResearchCandidates: config.maxResearchCandidates ?? 5,
+									next,
+								},
+							)
+						: false;
+				const nextWindow =
+					next === "clarify" || next === "prepareClarification"
+						? 1000
+						: next === "externalTool"
+							? 12000
+							: needsModel
+								? timeoutMs + 2000
+								: 2500;
 				if (status === "ready" && !next)
 					throw new NavigatorError(
 						"CHECKPOINT_INVALID",

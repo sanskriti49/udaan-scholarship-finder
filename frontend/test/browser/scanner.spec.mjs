@@ -629,3 +629,95 @@ test("drag-and-drop, oversized dimensions and empty text provide safe review", a
     page.getByLabel("Institution name", { exact: true }),
   ).toHaveValue("");
 });
+
+test("shadowed tinted certificate image OCR enhances readability and renders page preview", async ({ page }, testInfo) => {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page);
+  const shadowedPng = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1400;
+    canvas.height = 850;
+    const ctx = canvas.getContext("2d");
+    // Tinted cream paper + uneven diagonal shadow gradient simulating a phone photo
+    const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
+    bg.addColorStop(0, "#b8ae8e");
+    bg.addColorStop(0.45, "#dfd7b8");
+    bg.addColorStop(1, "#f7f2dc");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = "#2b362e";
+    ctx.font = "36px Arial";
+    [
+      "INCOME CERTIFICATE",
+      "Applicant Name:  Anil Kumar",
+      "Date of Issue:  14/01/2025",
+      "Annual family income:  Rs. 2,50,000/-",
+      "Financial year:  2025-26",
+      "Tehsildar",
+    ].forEach((line, i) => ctx.fillText(line, 70, 100 + i * 115));
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  await page.locator("#certificate").setInputFiles({
+    name: "shadowed-certificate.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(shadowedPng, "base64"),
+  });
+  await expect(page.locator("#review-title")).toBeVisible({ timeout: 90000 });
+  await expect(page.locator(".scanner-read-text")).toHaveAttribute("open", "");
+  await expect(page.locator(".scanner-read-text pre")).toBeVisible();
+  await expect(page.locator(".scanner-page-preview canvas")).toBeVisible();
+  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("Anil Kumar");
+  await expect(page.getByLabel("Issue date", { exact: true })).toHaveValue("2025-01-14");
+  await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("250000");
+  await expect(page.getByLabel("Financial year / applicable period", { exact: true })).toHaveValue("2025-2026");
+  await page.locator(".scanner-workspace").screenshot({ path: testInfo.outputPath("shadowed-review.png") });
+  await page.getByRole("button", { name: "Zoom", exact: true }).click();
+  await expect(page.locator(".scanner-page-preview")).toHaveClass(/is-expanded/);
+  await page.getByRole("button", { name: "Fit", exact: true }).click();
+  await expect(page.locator(".scanner-page-preview")).not.toHaveClass(/is-expanded/);
+  await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("one-click OCR re-read from review recovers hybrid PDF without re-uploading", async ({ page }) => {
+  await open(page);
+  const buffer = await readFile(new URL("../fixtures/hindi-english-income.png", import.meta.url));
+  const pixels = await page.evaluate(async base64 => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${base64}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width; canvas.height = image.height;
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const rgba = context.getImageData(0, 0, canvas.width, canvas.height).data;
+    const rgb = new Uint8Array(canvas.width * canvas.height * 3);
+    for (let source = 0, target = 0; source < rgba.length; source += 4) {
+      rgb[target++] = rgba[source];
+      rgb[target++] = rgba[source + 1];
+      rgb[target++] = rgba[source + 2];
+    }
+    let binary = "";
+    for (let offset = 0; offset < rgb.length; offset += 0x8000)
+      binary += String.fromCharCode(...rgb.subarray(offset, offset + 0x8000));
+    return { width: canvas.width, height: canvas.height, data: btoa(binary) };
+  }, buffer.toString("base64"));
+  const hex = deflateSync(Buffer.from(pixels.data, "base64")).toString("hex") + ">";
+  const commands = "q 560 0 0 367.5 26 300 cm /Im0 Do Q BT /F1 8 Tf 20 20 Td (This incomplete text layer contains only a long scanner watermark and no certificate details.) Tj ET";
+  const hybrid = assemblePdf([
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im0 5 0 R >> /Font << /F1 6 0 R >> >> /Contents 4 0 R >>",
+    `<< /Length ${commands.length} >>\nstream\n${commands}\nendstream`,
+    `<< /Type /XObject /Subtype /Image /Width ${pixels.width} /Height ${pixels.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate false /Filter [/ASCIIHexDecode /FlateDecode] /Length ${hex.length} >>\nstream\n${hex}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+  ]);
+  await page.locator("#certificate").setInputFiles({ name: "hybrid-rescan.pdf", mimeType: "application/pdf", buffer: hybrid });
+  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("");
+  await page.getByRole("button", { name: /Text incomplete\? Re-read with OCR/ }).click();
+  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
+  await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("250000");
+  await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
+});

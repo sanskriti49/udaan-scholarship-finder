@@ -201,6 +201,8 @@ const scholarshipSchema = new mongoose.Schema(
 			unknownFields: [String],
 		},
 		dataHash: String,
+		reviewVersion: { type: Number, default: 0 },
+		reviewLock: { type: mongoose.Schema.Types.Mixed, default: null },
 		// true only when published, has an official current cycle and was re-verified recently
 		verified: { type: Boolean, default: false },
 		popular: { type: Boolean, default: false },

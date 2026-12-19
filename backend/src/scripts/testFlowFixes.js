@@ -49,9 +49,7 @@ async function runFlowTests() {
 	await connectDB();
 
 	try {
-		// ----------------------------------------------------
 		// 1. FLOW A: Full-Text Search Index Alignment
-		// ----------------------------------------------------
 		console.log("--- 1. FLOW A: Text Index & Search Verification ---");
 		const textIndexName = "ScholarshipTextSearchIndex";
 		const indexes = await Scholarship.collection.indexes();
@@ -69,9 +67,7 @@ async function runFlowTests() {
 		}
 		console.log("✓ FLOW A PASSED: Native $text search and scoring functional\n");
 
-		// ----------------------------------------------------
 		// 2. FLOW B: Eligibility Optimization & Auto-Persistence
-		// ----------------------------------------------------
 		console.log("--- 2. FLOW B: Eligibility Pre-filter, Cache & Persistence ---");
 		let testUser = await User.findOne({ email: "flowtest.student@udaan.edu" });
 		if (!testUser) {
@@ -119,9 +115,7 @@ async function runFlowTests() {
 
 		// FLOW C (deadline stability) is now covered by `npm test` (backend/test/pipeline.integration.test.js).
 
-		// ----------------------------------------------------
 		// 4. FLOW D: Bookmarks CRUD & BullMQ Delayed Reminders
-		// ----------------------------------------------------
 		console.log("--- 4. FLOW D: Bookmarks & BullMQ Reminders ---");
 		const sampleScholarship = await Scholarship.findOne({ deadline: { $gt: new Date() } });
 		if (!sampleScholarship) {
@@ -154,9 +148,7 @@ async function runFlowTests() {
 		console.log(`Second toggle result: bookmarked=${bmRes2.jsonData?.bookmarked} (successfully untoggled)`);
 		console.log("✓ FLOW D PASSED: Bookmarks API and BullMQ queue scheduling operational\n");
 
-		// ----------------------------------------------------
 		// 5. FLOW E: Auth Bypass Gating & Rate Limiter
-		// ----------------------------------------------------
 		console.log("--- 5. FLOW E: Security Gating & Rate Limiting ---");
 		// Test 5A: Dev-bypass blocked when NODE_ENV is production
 		const originalEnv = process.env.NODE_ENV;

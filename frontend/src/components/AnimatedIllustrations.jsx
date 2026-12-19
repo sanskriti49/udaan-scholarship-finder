@@ -103,7 +103,6 @@ function Sticker({
 	);
 }
 
-/* ---------- tiny face parts shared by every character ---------- */
 
 // JSX callers also supply numeric strings. Convert before addition so an eye
 // at cy="70" stays at 72 rather than becoming a path at coordinate "702".
@@ -143,7 +142,6 @@ const Sparkle4 = ({ x, y, s = 1, fill = C.yellow }) => (
 	/>
 );
 
-/* ------------------------------------------------------------------ */
 
 /**
  * "No way, me?!" — huge sparkly eyes, tiny "o" mouth, hands squishing

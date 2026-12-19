@@ -44,12 +44,21 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
   if (!Number.isInteger(maxCharacters) || maxCharacters < 8000 || maxCharacters > 28000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded evidence context.');
   const requirements = session.retrieval?.requirements ?? [];
   const opportunities = new Map(), located = new Map();
+  const storedByScheme = new Map();
+  for (const [, passage] of session.context?.passages ?? []) {
+    if (!answerablePassage(passage)) continue;
+    if (!storedByScheme.has(passage.schemeId)) storedByScheme.set(passage.schemeId, []);
+    storedByScheme.get(passage.schemeId).push(passage);
+  }
   const candidates = plan.entries.filter(entry => entry.qualification.status !== 'excluded').map(entry => {
     const allowed = new Set((entry.retrieval?.conditions ?? []).map(item => item.id));
     const targets = evidenceTargets(null, { requirements: requirements.filter(item => allowed.has(item.id)) }, entry.retrieval?.conditions ?? []);
     const available = entry.citations.filter(answerablePassage);
+    const seenIds = new Set(available.map(p => p.id));
+    const allLocatedPassages = [...available, ...(storedByScheme.get(entry.schemeId) ?? []).filter(p => !seenIds.has(p.id))];
     const passages = selectEvidence(available, maxPassages, passage => passageTargets(passage, targets));
-    located.set(entry.schemeId, new Set(available.flatMap(passage => passageTargets(passage, targets))));
+    const trimmedTargets = (session.context?.trimmed?.omittedTargetsByScheme?.[entry.schemeId] ?? []).filter(id => allowed.has(id));
+    located.set(entry.schemeId, new Set([...allLocatedPassages.flatMap(passage => passageTargets(passage, targets)), ...trimmedTargets]));
     opportunities.set(entry.schemeId, new Map(passages.map(passage => [passage.id, passageTargets(passage, targets)])));
     return {
     schemeId: entry.schemeId, title: entry.title, sourceRevision: entry.sourceRevision, ...(entry.targetIds?.length ? { targetIds: entry.targetIds } : {}),
@@ -94,12 +103,22 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
   }
   const omittedConditions = new Set(candidates.flatMap(candidate => [...located.get(candidate.schemeId)]
     .filter(id => !covered.get(candidate.schemeId)?.has(id)).map(id => `${candidate.schemeId}:${id}`)));
+  const trimmed = session.context?.trimmed;
+  const omittedCandidates = candidates.length - context.candidates.length;
+  const truncation = trimmed?.passages || trimmed?.evaluations || omittedConditions.size || omittedCandidates ? {
+    trimmedPassages: trimmed?.passages ?? 0,
+    trimmedEvaluations: trimmed?.evaluations ?? 0,
+    truncatedSchemes: [...new Set([...(trimmed?.schemes ?? []), ...[...omittedConditions].map(k => k.split(':')[0])])].slice(0, 60),
+    omittedConditionsCount: omittedConditions.size,
+    omittedCandidates,
+  } : null;
   const serialized = JSON.stringify(context);
   // Older partial caches cannot recover the uncertainty explanations discarded
   // by the previous dependency policy. Recompute them under the current policy.
-  return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + ANSWER_PROMPT + serialized + JSON.stringify([...omittedConditions])).digest('hex'),
+  return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + ANSWER_PROMPT + serialized + JSON.stringify([...omittedConditions]) + JSON.stringify(truncation ?? null)).digest('hex'),
     omittedConditions,
-    omittedCandidates: candidates.length - context.candidates.length,
+    omittedCandidates,
+    truncation,
     messages: JSON.stringify(messagesFor(context)).length <= maxCharacters ? messagesFor(context) : [] };
 }
 
@@ -185,15 +204,20 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
   const gaps = entries.some(entry => entry.answer.conditions.some(c => c.status === 'unknown'));
   const targetGaps = plan.targets?.some(target => !['reviewed', 'excluded'].includes(target.status));
   const packingGap = entries.some(entry => entry.answer.conditions.some(condition => condition.status === 'unknown'
-    && packet.omittedConditions?.has(`${entry.schemeId}:${condition.requirementId}`)));
+    && (packet.omittedConditions?.has(`${entry.schemeId}:${condition.requirementId}`)
+      || packet.truncation?.truncatedSchemes?.includes(entry.schemeId))));
+  const stateTruncated = Boolean(packet.truncation?.trimmedPassages);
   const answered = !gaps && !targetGaps && !validation.diagnostics.length && (assessments.length > 0 || reason === 'RECORDED_CHECKS');
   const diagnosticReason = validation.diagnostics.length ? (assessments.length ? 'PARTIAL_VALIDATION' : validation.diagnostics[0].code) : null;
+  const missingTargets = (plan.targets ?? []).filter(target => target.status === 'not_found').map(target => target.name).filter(Boolean);
   return { ...plan, entries, answer: { version: 2, status: answered ? 'answered' : 'partial',
-    reason: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'TARGET_UNCONFIRMED' : reason === 'RECORDED_CHECKS' && answered ? null : reason ?? diagnosticReason ?? (answered ? null : packingGap || packet.omittedCandidates ? 'CONTEXT_LIMIT' : assessments.length ? 'EVIDENCE_GAPS' : 'INSUFFICIENT_EVIDENCE'),
+    reason: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'TARGET_UNCONFIRMED' : reason === 'RECORDED_CHECKS' && answered ? null : reason ?? diagnosticReason ?? (answered ? null : packingGap || packet.omittedCandidates || stateTruncated ? 'CONTEXT_LIMIT' : assessments.length ? 'EVIDENCE_GAPS' : 'INSUFFICIENT_EVIDENCE'),
     fingerprint: packet.fingerprint, assessedConditions: assessments.length, acceptedAssessments: assessments.length,
     rejectedAssessments: validation.rejectedCount, diagnostics: validation.diagnostics, recoverable: !answered,
     inputCharacters: JSON.stringify(packet.messages).length,
+    ...(packet.truncation ? { truncation: packet.truncation } : {}),
     message: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'Related programmes were investigated using your stated details. The question about the named scheme remains open; each alternative has its own conditions to check.'
+      : missingTargets.length && !entries.length ? `${missingTargets.join(', ')} is not currently available in Udaan's verified catalogue, so its eligibility criteria, deadlines, and application links could not be verified. Check official government portals directly; absence from the catalogue does not mean no scholarship exists.`
       : reason === 'RECORDED_CHECKS' ? 'The requested conditions could be checked against our recorded rules and catalogue data. No additional AI explanation was needed. Confirm the full current instructions before applying.'
       : answered ? 'The requested conditions have source-based findings below. These findings do not certify full eligibility.'
       : assessments.length ? 'Some source interpretations were retained below. Other parts remain open and have not been used to recommend eligibility.'

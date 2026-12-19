@@ -6,7 +6,7 @@ export const MAX_ADVANCE_MS = 70000;
 /** A worker can complete several checkpointed stages under one bounded lease. */
 export function researchExecutionBudgets({ timeoutMs }) {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded provider response window.');
-  const maxAdvanceMs = Math.max(40000, timeoutMs + 10000);
+  const maxAdvanceMs = Math.min(MAX_ADVANCE_MS, Math.max(40000, timeoutMs + 18000));
   return { maxAdvanceMs, leaseMs: Math.max(60000, Math.ceil(maxAdvanceMs / .75)) };
 }
 
@@ -24,9 +24,30 @@ export function researchBudget(retrieval, ceilings) {
   };
 }
 
-export const transientProviderError = error => error instanceof NavigatorError
-  && ['PROVIDER_UNAVAILABLE', 'PROVIDER_TIMEOUT'].includes(error.code)
-  && (error.providerDiagnostics?.httpStatus == null || [408, 500, 502, 503, 504].includes(error.providerDiagnostics.httpStatus));
+const RETRYABLE_HTTP_STATUSES = new Set([408, 500, 502, 503, 504]);
+const SAFE_CONNECT_CODES = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+export const MAX_TRANSIENT_RETRY_AFTER_S = 3;
+
+export const transientProviderError = error => {
+  if (!(error instanceof NavigatorError)) return false;
+  if (error.code === 'PROVIDER_QUOTA') {
+    return error.retryAfterSeconds != null
+      && error.retryAfterSeconds >= 1
+      && error.retryAfterSeconds <= MAX_TRANSIENT_RETRY_AFTER_S;
+  }
+  if (error.code === 'PROVIDER_TIMEOUT') {
+    const diag = error.providerDiagnostics;
+    if (!diag) return false;
+    return diag.reason === 'connect_timeout' || diag.retrySafe === true || SAFE_CONNECT_CODES.has(diag.providerCode);
+  }
+  if (error.code !== 'PROVIDER_UNAVAILABLE') return false;
+  const diag = error.providerDiagnostics;
+  if (!diag) return true;
+  if (diag.httpStatus != null) return RETRYABLE_HTTP_STATUSES.has(diag.httpStatus);
+  if (diag.retrySafe != null) return diag.retrySafe === true;
+  if (diag.providerCode && diag.providerCode !== 'other') return SAFE_CONNECT_CODES.has(diag.providerCode);
+  return diag.reason === 'connect_timeout';
+};
 
 export const mayRetryIntent = code => ['PROVIDER_TIMEOUT', 'PROVIDER_UNAVAILABLE', 'PROVIDER_QUOTA'].includes(code);
 
@@ -50,7 +71,11 @@ export async function completeWithRetry({ provider, store, lease, allowances, st
         else await store.readLease(lease);
       } });
     } catch (error) {
-      const delay = 350 * 2 ** attempt + Math.floor(Math.random() * 150);
+      const baseDelay = 350 * 2 ** attempt + Math.floor(Math.random() * 150);
+      const retryAfterMs = error instanceof NavigatorError && error.code === 'PROVIDER_QUOTA' && error.retryAfterSeconds
+        ? error.retryAfterSeconds * 1000 + 50
+        : 0;
+      const delay = Math.max(baseDelay, retryAfterMs);
       if (attempt >= 2 || !transientProviderError(error) || signal.aborted || !(deadline - Date.now() >= delay + timeoutMs + 1000)) throw error;
       previousFailure = error;
       try {

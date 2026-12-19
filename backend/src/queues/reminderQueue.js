@@ -53,19 +53,16 @@ export async function scheduleDeadlineReminder({
 	const cutoff = new Date(deadlineDate);
 	const now = new Date();
 
-	// Guard: Do not schedule reminders for past/expired deadlines
 	if (cutoff.getTime() <= now.getTime()) {
 		console.warn(`[ReminderQueue] Deadline for '${scholarshipName}' has already passed. Skipping.`);
 		return null;
 	}
 
-	// Guard: If Redis is offline/unavailable, fail open immediately without hanging
 	if (!isRedisAvailable()) {
 		console.warn(`[ReminderQueue] Redis unavailable. Operating in fail-open mode, skipping reminder enqueue.`);
 		return null;
 	}
 
-	// Calculate target execution time
 	let targetTime;
 	if (reminderWindow === "7_days") {
 		targetTime = new Date(cutoff.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -75,7 +72,6 @@ export async function scheduleDeadlineReminder({
 		targetTime = new Date(cutoff.getTime() - 24 * 60 * 60 * 1000);
 	}
 
-	// Calculate delay in milliseconds
 	let delayMs = targetTime.getTime() - now.getTime();
 	if (delayMs < 0) {
 		// Window already entered but deadline is still in the future: dispatch promptly
@@ -174,9 +170,6 @@ export async function scheduleDeadlineChangeAlert({
 	}
 }
 
-/**
- * Gracefully close reminder queue
- */
 export async function closeReminderQueue() {
 	try {
 		await reminderQueue.close();

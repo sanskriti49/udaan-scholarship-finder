@@ -21,6 +21,8 @@ import { rankDiscovery } from "../engine/discoveryRanking.js";
 import { evaluationProfileSchema, treeEvaluationSchema, validationIssues } from "../engine/ruleSchema.js";
 import { publicPolicyVersion } from "../pipeline/core/changes.js";
 import { getPublicUpdateIndex, withPublicUpdateState } from "../services/policyUpdates.js";
+import { createReviewService, ReviewError } from "../pipeline/reviewService.js";
+import { notifyDataChange } from "../pipeline/service.js";
 
 const PUBLIC_FILTER = { "publication.state": "published" };
 const HIDDEN_FIELDS = { legacySnapshot: 0, fieldEvidence: 0, dataHash: 0 };
@@ -374,7 +376,7 @@ export const getScholarshipById = async (req, res) => {
 		}
 
 		const scholarship = await Scholarship.findOne(query).select({ legacySnapshot: 0 }).lean();
-		if (!scholarship || scholarship.publication?.state === "needs_review") {
+		if (!scholarship || !["published", "retired"].includes(scholarship.publication?.state)) {
 			return res
 				.status(404)
 				.json({ success: false, message: "Scholarship opportunity not found" });
@@ -389,11 +391,11 @@ export const getScholarshipById = async (req, res) => {
 		}
 
 		const [history, cycles] = await Promise.all([
-			ScholarshipVersion.find({ scholarship: scholarship._id, legacyUnverified: { $ne: true } })
+			ScholarshipVersion.find({ scholarship: scholarship._id, legacyUnverified: { $ne: true }, publicationState: { $ne: "staged" } })
 				.sort({ observedAt: -1 })
 				.lean(),
 			scholarship.schemeKey
-				? ScholarshipCycle.find({ schemeKey: scholarship.schemeKey }).sort({ academicYear: -1 }).lean()
+				? ScholarshipCycle.find({ schemeKey: scholarship.schemeKey, legacyUnverified: { $ne: true } }).sort({ academicYear: -1 }).lean()
 				: [],
 		]);
 		const updateIndex = await getPublicUpdateIndex();
@@ -421,19 +423,16 @@ export const getScholarshipById = async (req, res) => {
 export const getScholarshipHistory = async (req, res) => {
 	try {
 		const { id } = req.params;
-		let scholarshipId = id;
-
-		if (!mongoose.Types.ObjectId.isValid(id)) {
-			const s = await Scholarship.findOne({ slug: id }).select("_id").lean();
-			if (!s) {
-				return res
-					.status(404)
-					.json({ success: false, message: "Scholarship not found" });
-			}
-			scholarshipId = s._id;
+		const query = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id };
+		const s = await Scholarship.findOne({ ...query, ...PUBLIC_FILTER }).select("_id").lean();
+		if (!s) {
+			return res
+				.status(404)
+				.json({ success: false, message: "Scholarship not found" });
 		}
+		const scholarshipId = s._id;
 
-		const history = await ScholarshipVersion.find({ scholarship: scholarshipId, legacyUnverified: { $ne: true } })
+		const history = await ScholarshipVersion.find({ scholarship: scholarshipId, legacyUnverified: { $ne: true }, publicationState: { $ne: "staged" } })
 			.sort({ observedAt: -1 })
 			.lean();
 
@@ -711,17 +710,82 @@ export const runCrawler = async (req, res) => {
  * GET /api/scholarships/crawler/issues?status=open&severity=blocking
  * Review queue for suspicious or conflicting data.
  */
-export const getIngestionIssues = async (req, res) => {
-	try {
-		const filter = { status: req.query.status || "open" };
-		if (req.query.severity) filter.severity = req.query.severity;
-		if (req.query.schemeKey) filter.schemeKey = req.query.schemeKey;
-		const issues = await IngestionIssue.find(filter).sort({ severity: 1, lastSeenAt: -1 }).limit(500).lean();
-		return res.status(200).json({ success: true, count: issues.length, data: issues });
-	} catch (error) {
-		return res.status(500).json({ success: false, message: "Failed to load issues", error: error.message });
-	}
-};
+const defaultReviewService = createReviewService({ notifyDataChange });
+
+export function createReviewHandlers(service = defaultReviewService) {
+	const sendReviewError = (res, error, fallbackMessage) => {
+		if (error instanceof ReviewError) {
+			return res.status(error.status).json({
+				success: false,
+				code: error.code,
+				message: error.message,
+				...(error.details ? { details: error.details } : {}),
+			});
+		}
+		return res.status(500).json({ success: false, message: fallbackMessage, error: error.message });
+	};
+
+	return {
+		getIngestionIssues: async (req, res) => {
+			try {
+				const { counts, issues } = await service.listIssues(req.query || {});
+				return res.status(200).json({ success: true, count: issues.length, counts, data: issues });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to load issues");
+			}
+		},
+		getIngestionIssueDetail: async (req, res) => {
+			try {
+				const data = await service.getIssueDetail(req.params.id);
+				return res.status(200).json({ success: true, data });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to load ingestion issue details");
+			}
+		},
+		approveIngestionIssue: async (req, res) => {
+			try {
+				const data = await service.approveIssue({ issueId: req.params.id, actor: req.user, body: req.body || {} });
+				return res.status(200).json({ success: true, data });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to approve ingestion issue");
+			}
+		},
+		rejectIngestionIssue: async (req, res) => {
+			try {
+				const data = await service.rejectIssue({ issueId: req.params.id, actor: req.user, body: req.body || {} });
+				return res.status(200).json({ success: true, data });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to reject ingestion issue");
+			}
+		},
+		holdIngestionIssue: async (req, res) => {
+			try {
+				const data = await service.holdIssue({ issueId: req.params.id, actor: req.user, body: req.body || {} });
+				return res.status(200).json({ success: true, data });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to update issue status");
+			}
+		},
+		verifyIssueEvidence: async (req, res) => {
+			try {
+				if (req.user?.role !== "admin") throw new ReviewError(403, "FORBIDDEN", "Administrator privileges required.");
+				const data = await service.verifyEvidenceQuote(req.body || {});
+				return res.status(200).json({ success: true, data });
+			} catch (error) {
+				return sendReviewError(res, error, "Failed to verify snapshot evidence");
+			}
+		},
+	};
+}
+
+export const {
+	getIngestionIssues,
+	getIngestionIssueDetail,
+	approveIngestionIssue,
+	rejectIngestionIssue,
+	holdIngestionIssue,
+	verifyIssueEvidence,
+} = createReviewHandlers();
 
 /**
  * GET /api/scholarships/:id/evidence
@@ -923,10 +987,8 @@ export const replayScholarshipEligibility = async (req, res) => {
 			historicalVersion = await EligibilityRuleVersion.findOne({
 				versionKey,
 				scholarship: scholarship._id,
+				publicationState: { $ne: "staged" },
 			}).lean();
-			if (!historicalVersion) {
-				historicalVersion = await EligibilityRuleVersion.findOne({ versionKey }).lean();
-			}
 		} else if (targetDate) {
 			const targetDateObj = new Date(targetDate);
 			if (Number.isNaN(targetDateObj.getTime())) {
@@ -934,6 +996,7 @@ export const replayScholarshipEligibility = async (req, res) => {
 			}
 			historicalVersion = await EligibilityRuleVersion.findOne({
 				scholarship: scholarship._id,
+				publicationState: { $ne: "staged" },
 				observedAt: { $lte: targetDateObj },
 			})
 				.sort({ observedAt: -1 })
@@ -942,6 +1005,7 @@ export const replayScholarshipEligibility = async (req, res) => {
 			if (!historicalVersion) {
 				historicalVersion = await EligibilityRuleVersion.findOne({
 					scholarship: scholarship._id,
+					publicationState: { $ne: "staged" },
 				})
 					.sort({ observedAt: 1 })
 					.lean();
@@ -957,10 +1021,16 @@ export const replayScholarshipEligibility = async (req, res) => {
 
 		let currentVersion = null;
 		if (scholarship.eligibilityVersion) {
-			currentVersion = await EligibilityRuleVersion.findById(scholarship.eligibilityVersion).lean();
+			currentVersion = await EligibilityRuleVersion.findOne({
+				_id: scholarship.eligibilityVersion,
+				publicationState: { $ne: "staged" },
+			}).lean();
 		}
 		if (!currentVersion) {
-			currentVersion = await EligibilityRuleVersion.findOne({ scholarship: scholarship._id })
+			currentVersion = await EligibilityRuleVersion.findOne({
+				scholarship: scholarship._id,
+				publicationState: { $ne: "staged" },
+			})
 				.sort({ observedAt: -1 })
 				.lean();
 		}

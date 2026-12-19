@@ -26,8 +26,9 @@ function quotaDelay(headers, body) {
 }
 
 const diagnostic = (error, values) => { error.providerDiagnostics = values; return error; };
-const networkCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET',
+const networkCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET',
   'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY']);
+const preRequestNetworkCodes = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 
 /** Native GenerateContent transport, not an OpenAI-wire-format guess.
  * https://ai.google.dev/api/generate-content
@@ -38,7 +39,7 @@ export function createGeminiProvider({ apiKey, model, timeoutMs = 45000, maxOutp
   if (typeof apiKey !== 'string' || !apiKey || apiKey.length > 512 || /\s/.test(apiKey) || typeof model !== 'string' || !/^gemini-[a-zA-Z\d][a-zA-Z\d.-]{0,139}$/.test(model)
     || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 2000
     || !Number.isInteger(answerOutputTokens) || answerOutputTokens < 1000 || answerOutputTokens > 4000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a Gemini model, backend key and bounded provider limits.');
-  return { name: 'gemini', model,
+  return { name: 'gemini', model, supportsToolLoop: false,
     async complete({ messages, reserveCall, signal, mode } = {}) {
       if (!Object.hasOwn(formats, mode)) throw new NavigatorError('INVALID_CONFIGURATION', 'Gemini supports validated intent, research decisions and evidence answers.');
       const input = z.array(messageSchema).min(1).max(30).safeParse(messages);
@@ -109,7 +110,14 @@ export function createGeminiProvider({ apiKey, model, timeoutMs = 45000, maxOutp
         if (controller.signal.aborted) throw timedOut();
         if (error instanceof NavigatorError) throw error;
         const code = error?.cause?.code ?? error?.code;
-        throw diagnostic(new NavigatorError('PROVIDER_UNAVAILABLE', 'Gemini could not be reached.'), { reason: 'transport_unavailable', providerCode: networkCodes.has(code) ? code : 'other' });
+        if (code === 'UND_ERR_CONNECT_TIMEOUT') {
+          throw diagnostic(new NavigatorError('PROVIDER_TIMEOUT', 'Gemini connection timed out before sending the research request.'), { reason: 'connect_timeout', providerCode: code, retrySafe: true });
+        }
+        throw diagnostic(new NavigatorError('PROVIDER_UNAVAILABLE', 'Gemini could not be reached.'), {
+          reason: 'transport_unavailable',
+          providerCode: networkCodes.has(code) ? code : 'other',
+          ...(preRequestNetworkCodes.has(code) ? { retrySafe: true } : {}),
+        });
       } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel); controller.abort(); }
     },
   };

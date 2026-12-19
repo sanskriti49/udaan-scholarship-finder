@@ -38,9 +38,6 @@ const FOCUS =
 const FOCUS_DARK =
 	"focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e4d3a3]";
 
-/* ------------------------------------------------------------------ */
-/* Small pieces                                                        */
-/* ------------------------------------------------------------------ */
 
 // Only the trusted ending of a web address gets the highlighter.
 function Host({ host }) {
@@ -181,9 +178,6 @@ function FooterLink({ to, children }) {
 // A ruled "address line" on the postcard.
 const ROW = "border-b border-[#f6f2e7]/20";
 
-/* ------------------------------------------------------------------ */
-/* Footer                                                              */
-/* ------------------------------------------------------------------ */
 
 export default function Footer() {
 	const { user } = useAuth();

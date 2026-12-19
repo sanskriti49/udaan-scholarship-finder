@@ -22,6 +22,7 @@ import { slugify } from "./core/dedupe.js";
 import { issueKey } from "./store/memoryStore.js";
 import { rootLogger } from "./core/logger.js";
 import { ADAPTERS } from "./sources.js";
+import { buildIssueProposal } from "./core/reviewProposals.js";
 
 /**
  * Pipeline:
@@ -91,7 +92,7 @@ export class Pipeline {
 		const page = { url: entry.url, role: entry.role, adapter: entry.adapter };
 		run.pages.push(page);
 		const onDocumentIssue = async issue => {
-			const full = { ...issue, details: { ...issue.details, url: entry.url, label: entry.url } };
+			const full = { ...issue, issueScope: "page", blockingPath: "page_extraction", details: { ...issue.details, url: entry.url, label: entry.url } };
 			(page.documentIssues ||= []).push(full);
 			await this.store.upsertIssue({ ...full, sourceId: source.id, seenAt: this.now(), runId: run.runId });
 			this.logger.warn("PDF extraction issue", { sourceId: source.id, code: issue.code, reason: issue.details?.reason, url: entry.url });
@@ -140,6 +141,7 @@ export class Pipeline {
 				doc = await parseDocument(result);
 			}
 			page.fetchMethod = result.fetchMethod || (dynamic ? "dynamic" : "static");
+			page.kind = doc.kind;
 			page.httpStatus = result.status;
 			page.attempts = result.attempts;
 			page.durationMs = Date.now() - started;
@@ -209,7 +211,14 @@ export class Pipeline {
 
 	async recordIssues(source, issues, at, runId) {
 		for (const issue of issues) {
-			await this.store.upsertIssue({ ...issue, sourceId: source.id, seenAt: at, runId });
+			await this.store.upsertIssue({
+				...issue,
+				issueScope: issue.schemeKey ? "scholarship" : "page",
+				blockingPath: issue.blockingPath || (issue.schemeKey ? null : "page_extraction"),
+				sourceId: source.id,
+				seenAt: at,
+				runId,
+			});
 		}
 	}
 
@@ -380,6 +389,7 @@ export class Pipeline {
 
 		// ---- Normalize + Validate + Verify + Change detect + Upsert ----
 		const seen = new Set();
+		const incompleteSchemes = new Set();
 		const keepIssueKeys = new Map();
 		const noteIssue = (schemeKey, issue) => {
 			const full = { ...issue, schemeKey, sourceId: source.id };
@@ -390,6 +400,7 @@ export class Pipeline {
 
 		for (const candidate of unique) {
 			const guideline = guidelineByKey.get(candidate.schemeKey);
+			if (guideline?.error) incompleteSchemes.add(candidate.schemeKey);
 			const { record: incoming, issues } = assembleRecord(candidate, { source, guideline, assertions });
 			const allIssues = [
 				...issues,
@@ -399,12 +410,19 @@ export class Pipeline {
 				allIssues.push({ code: "duplicate_key_conflict", severity: "blocking", message: "Conflicting duplicate entries on source." });
 			}
 			const blocking = allIssues.some((i) => i.severity === "blocking");
-			seen.add(candidate.schemeKey);
 
 			try {
 				const result = await this.upsert(source, incoming, { blocking, guideline, at, runId, allIssues });
+				seen.add(candidate.schemeKey);
 				for (const issue of [...allIssues, ...result.extraIssues]) {
-					await this.store.upsertIssue({ ...noteIssue(candidate.schemeKey, issue), seenAt: at, runId });
+					await this.store.upsertIssue({
+						...noteIssue(candidate.schemeKey, issue),
+						issueScope: "scholarship",
+						...(result.blockingPath ? { blockingPath: result.blockingPath } : {}),
+						...(result.proposal ? { proposal: result.proposal } : {}),
+						seenAt: at,
+						runId,
+					});
 				}
 				run.counts[result.outcome] += 1;
 				if (result.dataChanged) run.counts.dataChanged += 1;
@@ -423,7 +441,13 @@ export class Pipeline {
 
 		// Page-level issues (no schemeKey)
 		for (const issue of pageIssues) {
-			await this.store.upsertIssue({ ...noteIssue(null, issue), seenAt: at, runId });
+			await this.store.upsertIssue({
+				...noteIssue(null, issue),
+				issueScope: "page",
+				blockingPath: "page_extraction",
+				seenAt: at,
+				runId,
+			});
 		}
 		// These were persisted during fetching, including failed optional PDFs.
 		// Keep their keys open without counting the same occurrence twice.
@@ -441,26 +465,43 @@ export class Pipeline {
 			record.freshness.missingSince = record.freshness.missingSince || at;
 			const status = computeStatus(record, at);
 			Object.assign(record, { status: status.status, statusReason: status.reason, stale: status.stale, statusComputedAt: at });
-			await this.store.saveScholarship(record);
+			try {
+				await this.store.saveScholarship(record, { at });
+			} catch (err) {
+				if (err?.code === "REVIEW_LOCK_ACTIVE") {
+					this.logger.warn("skipping missing-source update for locked scholarship", { schemeKey: record.schemeKey });
+					continue;
+				}
+				throw err;
+			}
 			run.counts.missingFromSource += 1;
 			if (record.freshness.missingRunCount >= (source.missingRunsBeforeReview ?? 3)) {
+				const existingCycles = await this.store.listCycles(record.schemeKey);
 				await this.store.upsertIssue({
 					...noteIssue(record.schemeKey, {
 						code: "disappeared_from_source",
 						severity: "warning",
 						message: `Not listed on the source for ${record.freshness.missingRunCount} consecutive successful runs. Kept (not deleted); needs review.`,
 					}),
+					issueScope: "scholarship",
+					blockingPath: "disappeared",
+					proposal: buildIssueProposal({ existing: record, existingCycles, incoming: null, blockingPath: "disappeared" }),
 					seenAt: at,
 					runId,
 				});
 			}
 		}
 
-		// Auto-resolve issues that no longer occur for records seen this run.
+		// Auto-resolve issues that no longer occur for records seen cleanly this run.
 		for (const key of seen) {
+			if (incompleteSchemes.has(key)) continue;
 			await this.store.resolveIssues({ sourceId: source.id, schemeKey: key, keepKeys: keepIssueKeys.get(key) || new Set(), at });
 		}
-		await this.store.resolveIssues({ sourceId: source.id, schemeKey: null, keepKeys: keepIssueKeys.get(null) || new Set(), at });
+		// Never auto-resolve primary page/document issues on fallback runs, partial runs with errors, or un-reparsed 304 PDFs.
+		const hasUnreparsedPdf = run.pages.some((p) => p.notModified && p.kind === "pdf");
+		if (!source.isFallback && run.errors.length === 0 && !hasUnreparsedPdf) {
+			await this.store.resolveIssues({ sourceId: source.id, schemeKey: null, keepKeys: keepIssueKeys.get(null) || new Set(), at });
+		}
 
 		return finish(run.errors.some((e) => !e.optional) ? "partial" : "success");
 	}
@@ -476,21 +517,50 @@ export class Pipeline {
 		return null;
 	}
 
-	async upsert(source, incoming, { blocking, guideline, at, runId }) {
+	async upsert(source, incoming, { blocking, guideline, at, runId, allIssues = [] }) {
 		if (incoming.ruleTree != null) incoming = { ...incoming, ruleTree: ruleTreeSchema.parse(incoming.ruleTree) };
 		const extraIssues = [];
 		const existing = await this.resolveExisting(source, incoming.schemeKey);
+		const existingCycles = await this.store.listCycles(incoming.schemeKey);
 		const listingEvidence = incoming.fieldEvidence.find((e) => e.field === "title");
 		const verifiedAt = listingEvidence?.fetchedAt || at;
 
 		// Blocked extraction never overwrites a stored record.
 		if (blocking && existing && !existing.adoptedFromLegacy) {
-			return { outcome: "unchanged", publication: existing.publication?.state, extraIssues, newCycles: 0, dataChanged: false };
+			const proposal = buildIssueProposal({
+				existing,
+				existingCycles,
+				incoming,
+				blockingPath: "existing_rejected_before_merge",
+			});
+			return {
+				outcome: "unchanged",
+				publication: existing.publication?.state,
+				extraIssues,
+				newCycles: 0,
+				dataChanged: false,
+				blockingPath: "existing_rejected_before_merge",
+				proposal,
+			};
 		}
 
 		let record;
 		let deltas = [];
 		let outcome;
+		let blockingPath = blocking ? "new_scholarship_blocked" : null;
+		const reconfirmedFields = guideline?.fetched ? GUIDELINE_FIELDS : new Set();
+		if (existing?.reviewLock?.expiresAt && new Date(existing.reviewLock.expiresAt) > verifiedAt) {
+			this.logger.warn("skipping pipeline upsert for scholarship locked by active admin review", { schemeKey: incoming.schemeKey });
+			return {
+				outcome: "skipped_locked",
+				publication: existing.publication?.state || "needs_review",
+				extraIssues: [],
+				newCycles: 0,
+				dataChanged: false,
+				blockingPath: null,
+				proposal: null,
+			};
+		}
 		if (!existing || existing.adoptedFromLegacy) {
 			record = {
 				...incoming,
@@ -504,13 +574,15 @@ export class Pipeline {
 			delete record.cycles;
 			outcome = "created";
 		} else {
-			const reconfirmedFields = guideline?.fetched ? GUIDELINE_FIELDS : new Set();
 			const merged = mergeRecordFields(existing, incoming, { reconfirmedFields });
 			record = merged.merged;
 			delete record.cycles;
 			deltas = merged.deltas;
 			extraIssues.push(...merged.issues);
-			if (merged.issues.some(issue => issue.severity === "blocking")) blocking = true;
+			if (merged.issues.some(issue => issue.severity === "blocking")) {
+				blocking = true;
+				blockingPath = "merge_conflict";
+			}
 			record.dataQuality = incoming.dataQuality;
 			outcome = deltas.length ? "updated" : "unchanged";
 		}
@@ -519,7 +591,9 @@ export class Pipeline {
 		let newCycles = 0;
 		const cycleChanges = [];
 		for (const cycle of incoming.cycles) {
-			const storedCycle = await this.store.getCycle(incoming.schemeKey, cycle.academicYear, cycle.applicationType);
+			const storedCycle = existingCycles.find(
+				(c) => c.academicYear === cycle.academicYear && c.applicationType === cycle.applicationType,
+			) || await this.store.getCycle(incoming.schemeKey, cycle.academicYear, cycle.applicationType);
 			if (!storedCycle) {
 				await this.store.saveCycle({
 					...cycle,
@@ -647,7 +721,24 @@ export class Pipeline {
 		const eligibilityVersion = await prepareEligibilityVersion(record, existing, this.store, verifiedAt,
 			Boolean(this.onDataChange) && record.publication.state === "published");
 		record.eligibilityVersion = eligibilityVersion.id;
-		const saved = await this.store.saveScholarship(record);
+		let saved;
+		try {
+			saved = await this.store.saveScholarship(record, { at: verifiedAt });
+		} catch (err) {
+			if (err?.code === "REVIEW_LOCK_ACTIVE") {
+				this.logger.warn("pipeline upsert deferred due to active admin review lock", { schemeKey: record.schemeKey });
+				return {
+					outcome: "skipped_locked",
+					publication: existing?.publication?.state || "needs_review",
+					extraIssues: [],
+					newCycles: 0,
+					dataChanged: false,
+					blockingPath: null,
+					proposal: null,
+				};
+			}
+			throw err;
+		}
 		if (this.onDataChange && eligibilityVersion.alert.status === "pending") {
 			await this.onDataChange({ record: saved, changeType: "ELIGIBILITY_RULES_CHANGED",
 				previousVersionId: eligibilityVersion.previousVersion, currentVersionId: eligibilityVersion.id }).catch(e =>
@@ -686,7 +777,24 @@ export class Pipeline {
 			}
 		}
 
-		return { outcome, publication: saved.publication.state, extraIssues, newCycles, dataChanged: dataChanged && outcome !== "created" };
+		const issueCount = allIssues.length + extraIssues.length;
+		if (!blocking && issueCount > 0) {
+			blockingPath = extraIssues.some((i) => i.code === "field_not_reconfirmed")
+				? "warning_retained"
+				: "warning_applied";
+		}
+		const proposal = issueCount > 0 ? buildIssueProposal({
+			existing: existing && !existing.adoptedFromLegacy ? existing : null,
+			existingCycles,
+			incoming,
+			mergedRecord: saved,
+			recordDeltas: deltas,
+			cycleDeltas: cycleChanges.flatMap((c) => c.deltas || []),
+			blockingPath,
+			reconfirmedFields,
+		}) : null;
+
+		return { outcome, publication: saved.publication.state, extraIssues, newCycles, dataChanged: dataChanged && outcome !== "created", blockingPath, proposal };
 	}
 
 	async runAll(sources) {
@@ -718,8 +826,16 @@ export class Pipeline {
 					statusComputedAt: now,
 					verified: record.publication?.state === "published" && Boolean(record.currentCycle) && !s.stale,
 				});
-				await this.store.saveScholarship(record);
-				changed += 1;
+				try {
+					await this.store.saveScholarship(record, { at: now });
+					changed += 1;
+				} catch (err) {
+					if (err?.code === "REVIEW_LOCK_ACTIVE") {
+						this.logger.warn("refreshStatuses skipped locked scholarship", { schemeKey: record.schemeKey });
+						continue;
+					}
+					throw err;
+				}
 			}
 		}
 		return { changed };

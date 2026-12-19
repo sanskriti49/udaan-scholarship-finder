@@ -291,6 +291,17 @@ export default function Navbar() {
 													</Link>
 												);
 											})}
+											{user.role === "admin" && (
+												<Link to="/admin/review" onClick={close}>
+													<span className="site-nav-item-icon">
+														<ClipboardCheck size={16} />
+													</span>
+													<span className="site-nav-item-copy">
+														Review queue
+													</span>
+													<ArrowUpRight size={14} />
+												</Link>
+											)}
 											<button
 												type="button"
 												className="site-nav-logout"
@@ -382,6 +393,12 @@ export default function Navbar() {
 								{user ? <ArrowUpRight size={15} /> : <LockKeyhole size={13} />}
 							</Link>
 						))}
+						{user?.role === "admin" && (
+							<Link to="/admin/review" onClick={close}>
+								Review queue (Admin)
+								<ArrowUpRight size={15} />
+							</Link>
+						)}
 						<Link to="/support" onClick={close}>
 							Help & support
 							<ArrowUpRight size={15} />

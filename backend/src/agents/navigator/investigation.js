@@ -20,6 +20,7 @@ Do not answer with free-form claims. You cannot save data, submit applications, 
 export async function investigate({ goal, provider, tools, reserveCall, signal, maxModelCalls = 4, maxToolCalls = 8, maxDurationMs = 90000, onEvent = () => {}, clock = Date.now } = {}) {
 	if (typeof goal !== "string" || !goal.trim() || goal.length > 1000) throw new NavigatorError("INVALID_GOAL", "Provide a scholarship research question of at most 1,000 characters.");
 	if (typeof provider?.complete !== "function" || typeof tools?.execute !== "function" || typeof reserveCall !== "function" || typeof onEvent !== "function") throw new NavigatorError("INVALID_CONFIGURATION", "Configure tools, provider, event observer and a model-call reservation.");
+	if (provider.supportsToolLoop === false || provider.name === "gemini") throw new NavigatorError("INVALID_CONFIGURATION", "Structured-only providers such as Gemini require structured workflow modes rather than legacy tool-call execution.");
 	if (!Number.isInteger(maxModelCalls) || maxModelCalls < 1 || maxModelCalls > 6 || !Number.isInteger(maxToolCalls) || maxToolCalls < 1 || maxToolCalls > 12 || !Number.isInteger(maxDurationMs) || maxDurationMs < 1 || maxDurationMs > 90000) throw new NavigatorError("INVALID_CONFIGURATION", "Investigation limits must be positive and bounded.");
 	const messages = [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: goal.trim() }];
 	const events = [], startedAt = clock();

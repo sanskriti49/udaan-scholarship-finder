@@ -12,6 +12,11 @@ import {
 	flushScholarshipCache,
 	getScholarshipSuggestions,
 	getIngestionIssues,
+	getIngestionIssueDetail,
+	approveIngestionIssue,
+	rejectIngestionIssue,
+	holdIngestionIssue,
+	verifyIssueEvidence,
 	getScholarshipEvidence,
 	replayScholarshipEligibility,
 } from "../controllers/scholarshipController.js";
@@ -39,6 +44,11 @@ router.delete("/cache", protect, authorizeRoles("admin"), flushScholarshipCache)
 router.get("/crawler/status", protect, authorizeRoles("admin"), getCrawlerStatus);
 router.post("/crawler/run", protect, authorizeRoles("admin"), runCrawler);
 router.get("/crawler/issues", protect, authorizeRoles("admin"), getIngestionIssues);
+router.get("/crawler/issues/:id", protect, authorizeRoles("admin"), getIngestionIssueDetail);
+router.post("/crawler/issues/:id/approve", protect, authorizeRoles("admin"), approveIngestionIssue);
+router.post("/crawler/issues/:id/reject", protect, authorizeRoles("admin"), rejectIngestionIssue);
+router.post("/crawler/issues/:id/hold", protect, authorizeRoles("admin"), holdIngestionIssue);
+router.post("/crawler/issues/:id/verify-evidence", protect, authorizeRoles("admin"), verifyIssueEvidence);
 
 router.get("/:id", cacheMiddleware({ ttl: 300 }), getScholarshipById);
 router.get("/:id/history", cacheMiddleware({ ttl: 300 }), getScholarshipHistory);

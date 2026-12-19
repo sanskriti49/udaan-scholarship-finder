@@ -1,12 +1,5 @@
 import { useEffect, useState } from "react";
 
-/* ------------------------------------------------------------------ *
- * PaperFolder: replaces the static document.png in the hero.
- * Seven papers poke out of a manila folder. "Not started" = sticking
- * out, "In progress" = half in, "Ready" = slid all the way in.
- * Papers rise out of the folder one by one on first load.
- * No pulsing; only springy slides. Respects reduced motion.
- * ------------------------------------------------------------------ */
 
 const INK = "#022C22";
 const SPINE = {
@@ -210,12 +203,6 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 	);
 }
 
-/* ------------------------------------------------------------------ *
- * FYRibbon: April-to-March ribbon for the income certificate check.
- * Green = issue dates portals accept this year (Apr 1 -> today).
- * "Today" pin always shows; the certificate pin drops in after a check.
- * Uses your existing `sk-pop` class for the pin drop.
- * ------------------------------------------------------------------ */
 
 const MONTHS = [
 	"Apr",

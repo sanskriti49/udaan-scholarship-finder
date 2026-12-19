@@ -238,9 +238,6 @@ const goTo = (id) => {
 	target?.focus({ preventScroll: true });
 };
 
-/* ------------------------------------------------------------------ */
-/* Small pieces                                                        */
-/* ------------------------------------------------------------------ */
 
 // Highlighter pen: sweeps across the text when `on` becomes true.
 function Highlight({ on, color = "#fde047", children }) {
@@ -328,9 +325,6 @@ function PaperThumb({ label }) {
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* The application file: sheets rise out of the folder as you tick     */
-/* ------------------------------------------------------------------ */
 
 const TOP = 142; // sheet top when tucked in
 const SHEET_H = 132;
@@ -444,9 +438,6 @@ function ApplicationFile({ docs, isReady, compact = false }) {
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Page                                                                */
-/* ------------------------------------------------------------------ */
 
 export default function Resources() {
 	const { hash } = useLocation();

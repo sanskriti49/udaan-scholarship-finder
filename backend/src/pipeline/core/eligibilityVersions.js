@@ -49,19 +49,20 @@ export async function checkedRuleEvidence(snapshot, store) {
 	return snapshot.rules.length ? evidence : null;
 }
 
-async function insertVersion(record, previous, store, at, allowAlerts) {
+async function insertVersion(record, previous, store, at, allowAlerts, publicationState = "published") {
 	const snapshot = eligibilitySnapshot(record);
 	const evidence = await checkedRuleEvidence({ ...snapshot, _fieldEvidence: serialize(record.fieldEvidence || []) }, store);
 	const contentHash = ruleContentHash(snapshot);
 	return store.addEligibilityVersion({ scholarship: record.id, schemeKey: record.schemeKey,
 		versionKey: sha256(`${record.schemeKey}|${previous?.id || "initial"}|${contentHash}`), contentHash,
 		previousVersion: previous?.id || null, snapshot, evidence: evidence || [], verified: Boolean(evidence), observedAt: at,
+		publicationState,
 		alert: { status: allowAlerts && evidence && previous?.verified ? "pending" : "none" } });
 }
 
 // Insert the durable event before publishing the record pointer. A failed save can
 // be retried with the same versionKey; the relay only handles committed pointers.
-export async function prepareEligibilityVersion(record, existing, store, at, allowAlerts) {
+export async function prepareEligibilityVersion(record, existing, store, at, allowAlerts, publicationState = "published") {
 	let previous = existing?.eligibilityVersion ? await store.getEligibilityVersion(String(existing.eligibilityVersion)) : null;
 	if (!previous && existing && !existing.legacy && !existing.adoptedFromLegacy) {
 		previous = await insertVersion(existing, null, store, at, false);
@@ -69,5 +70,5 @@ export async function prepareEligibilityVersion(record, existing, store, at, all
 	if (previous && previous.contentHash === ruleContentHash(eligibilitySnapshot(record))) {
 		if (previous.verified || !(await checkedRuleEvidence({ ...eligibilitySnapshot(record), _fieldEvidence: serialize(record.fieldEvidence || []) }, store))) return previous;
 	}
-	return insertVersion(record, previous, store, at, allowAlerts);
+	return insertVersion(record, previous, store, at, allowAlerts, publicationState);
 }

@@ -23,8 +23,10 @@ import {
 	applyEvidenceAnswer,
 	cachedAnswerResponse,
 } from "./evidenceAnswer.js";
-import { answerablePassage } from "./passages.js";
+import { answerablePassage, passageTargets } from "./passages.js";
+import { selectEvidence } from "./evidenceSelection.js";
 import {
+	evidenceTargets,
 	providedApplicantFields,
 	needsEligibilityClarification,
 } from "./retrievalCoverage.js";
@@ -42,6 +44,183 @@ import {
 	canPrepareFindings,
 } from "./adaptiveResearch.js";
 import { completeWithRetry, researchBudget } from "./executionBudgets.js";
+
+export const externalToolName = (name) =>
+	["retrieveOfficialGuideline", "checkOfficialSource"].includes(name);
+
+function budgetFor(session, run) {
+	// A batch can replay from its checkpoint after reserving several local tools.
+	// Plan against the current logical step. Mongo still enforces every actual reservation.
+	const spent = Math.min(
+		run.usage.toolCalls,
+		run.usage.toolCalls -
+			(run.toolReservations?.length ?? 0) +
+			(session.toolStep ?? 0),
+	);
+	return {
+		...run,
+		usage: { ...run.usage, toolCalls: spent },
+		limits: {
+			...run.limits,
+			maxToolCalls: session.budget?.maxToolCalls ?? run.limits.maxToolCalls,
+		},
+	};
+}
+
+function decisionContext(
+	session,
+	run,
+	{ maxResearchDecisions = 1, maxResearchCandidates = 5 } = {},
+) {
+	const budgetRun = budgetFor(session, run);
+	const research = { ...initialResearch(), ...session.research };
+	const next = { ...session, research };
+	const menu = researchActions(next, budgetRun, {
+		maxCandidates: session.budget?.candidates ?? maxResearchCandidates,
+	});
+	const remainingTools =
+		budgetRun.limits.maxToolCalls - budgetRun.usage.toolCalls;
+	const viewed = new Set(
+		research.attempts
+			.filter((attempt) => attempt.tool === "findGuidelinePassages")
+			.map((attempt) => attempt.schemeId),
+	);
+	const unreadInitial = menu.filter(
+		(action) =>
+			action.tool === "findGuidelinePassages" &&
+			!viewed.has(action.args.schemeId),
+	);
+	const readInitialFirst =
+		unreadInitial.length > 0 &&
+		unreadInitial.length <= Math.max(0, remainingTools - 2);
+	const semanticChoice =
+		!readInitialFirst &&
+		(session.context.passages.some(([, passage]) => answerablePassage(passage)) ||
+			menu.some((action) => action.tool === "searchScholarships"));
+	const stage = `research_decision_${research.decisions}`;
+	const ambiguous =
+		run.modelAttempts?.[stage] ||
+		(!run.modelAttempts &&
+			run.usage.modelCalls !== (session.intentCalls ?? 1) + research.decisions);
+	const wantsModel = Boolean(
+		menu.length > 1 &&
+			semanticChoice &&
+			!research.providerBlocked &&
+			!research.plannerUnavailable &&
+			research.decisions < (session.budget?.decisions ?? maxResearchDecisions) &&
+			!ambiguous &&
+			run.limits.maxModelCalls - run.usage.modelCalls > 1,
+	);
+	const messages = wantsModel ? decisionMessages(next, menu, budgetRun) : [];
+	return { budgetRun, research, next, menu, stage, messages };
+}
+
+export function nextStageNeedsModel(
+	session,
+	run,
+	{
+		noAI = false,
+		adaptive = false,
+		maxResearchDecisions = 1,
+		maxResearchCandidates = 5,
+		next,
+	} = {},
+) {
+	if (noAI || !session) return false;
+	if (next === "model") {
+		return Boolean(!session.intent || session.intentCorrection?.pending);
+	}
+	if (next === "decideModel") {
+		return Boolean(
+			adaptive &&
+				session.retrieval &&
+				session.research?.pendingDecision &&
+				!session.research.providerBlocked &&
+				!session.research.plannerUnavailable,
+		);
+	}
+	if (next === "decide") {
+		if (!adaptive || !session.retrieval || session.pending) return false;
+		return (
+			decisionContext(session, run, {
+				maxResearchDecisions,
+				maxResearchCandidates,
+			}).messages.length > 0
+		);
+	}
+	if (next === "answer") {
+		if (!session.intent || session.research?.providerBlocked) return false;
+		if (!session.selections?.length) return false;
+		if (
+			!(
+				sessionIntentReport(session)?.requirements?.length ||
+				session.retrieval?.requirements?.length
+			)
+		) {
+			return false;
+		}
+		if (run.usage.modelCalls >= run.limits.maxModelCalls) return false;
+		if (
+			run.modelAttempts?.answer_evidence ||
+			run.events?.some(
+				(event) =>
+					event.type === "model_started" && event.action === "answer_evidence",
+			)
+		) {
+			return false;
+		}
+		return true;
+	}
+	return false;
+}
+
+export function sessionIntentReport(session) {
+	if (!session?.intentReport) return null;
+	return {
+		...session.intentReport,
+		...(session.intentReport.requirements
+			? {}
+			: session.retrieval?.requirements
+				? { requirements: session.retrieval.requirements }
+				: {}),
+		...(session.intentReport.targets
+			? {}
+			: session.retrieval?.targets?.length
+				? { targets: session.retrieval.targets }
+				: {}),
+	};
+}
+
+export function sessionCoverage(session) {
+	if (!session?.coverage) return null;
+	if (session.coverage.reviewed || !session.research?.cards) {
+		return session.coverage;
+	}
+	const passages = session.context?.passages ?? [];
+	const reviewed = session.research.cards
+		.filter((card) => passages.some(([, p]) => p.schemeId === card.schemeId))
+		.map((card) => ({
+			schemeId: card.schemeId,
+			title: card.title,
+			...card.retrieval,
+			qualification: card.qualification,
+			examined: true,
+		}));
+	const deferred = session.research.cards
+		.filter((card) => !passages.some(([, p]) => p.schemeId === card.schemeId))
+		.map((card) => ({
+			schemeId: card.schemeId,
+			title: card.title,
+			reason: card.research?.identityUnresolved
+				? "scheme_identity_unconfirmed"
+				: "research_pending",
+		}));
+	return {
+		...session.coverage,
+		reviewed,
+		deferred,
+	};
+}
 
 export const CATALOGUE_WORKFLOW = "catalogue_v1";
 const State = Annotation.Root({
@@ -136,24 +315,6 @@ export function createCatalogueGraph({
 					delayMs: delay,
 				}),
 		});
-	const budgetFor = (session, run) => {
-		// A batch can replay from its checkpoint after reserving several local tools.
-		// Plan against the current logical step. Mongo still enforces every actual reservation.
-		const spent = Math.min(
-			run.usage.toolCalls,
-			run.usage.toolCalls -
-				(run.toolReservations?.length ?? 0) +
-				(session.toolStep ?? 0),
-		);
-		return {
-			...run,
-			usage: { ...run.usage, toolCalls: spent },
-			limits: {
-				...run.limits,
-				maxToolCalls: session.budget?.maxToolCalls ?? run.limits.maxToolCalls,
-			},
-		};
-	};
 	const model = async ({ session }) => {
 		const run = await active(),
 			messages = intentMessages(session.goal, session.conversation ?? []);
@@ -286,13 +447,21 @@ export function createCatalogueGraph({
 						contextChars: answerContextChars,
 					})
 				: null;
+		const storedReport =
+			interpreted.retrieval && interpreted.report
+				? (({ requirements: _requirements, targets: _targets, ...rest }) => rest)(
+						interpreted.report,
+					)
+				: interpreted.report;
+		const intentCalls = noAI ? (session.intentCalls ?? 0) : (await active()).usage.modelCalls;
 		return {
 			session: {
 				...session,
 				intentCorrection: null,
+				intentCalls,
 				planner,
 				intent,
-				intentReport: interpreted.report,
+				intentReport: storedReport,
 				retrieval: interpreted.retrieval ?? null,
 				budget,
 				pending:
@@ -302,8 +471,7 @@ export function createCatalogueGraph({
 			},
 		};
 	};
-	const externalTool = (name) =>
-		["retrieveOfficialGuideline", "checkOfficialSource"].includes(name);
+	const externalTool = externalToolName;
 	const tool = async ({ session }) => {
 		const run = budgetFor(session, await active()),
 			{ name, args } = session.pending;
@@ -403,38 +571,13 @@ export function createCatalogueGraph({
 					status: "ready",
 					pending: null,
 					plan: {
-						...output,
+						kind: "plan",
+						ready: true,
 						...(session.alternativesSearched
 							? { alternativesSearched: true }
 							: {}),
 						preparation: "catalogue",
 						aiAssistance: session.planner,
-						intent: session.intentReport ?? null,
-						...(adaptive && session.research
-							? {
-									research: researchReport(
-										session,
-										budgetFor(next, await active()),
-									),
-								}
-							: {}),
-						...(session.targetResults
-							? {
-									targets: session.targetResults.map((target) => ({
-										...target,
-										status: target.candidateIds.some((id) =>
-											output.entries.some(
-												(entry) =>
-													entry.schemeId === id &&
-													entry.relationship !== "alternative",
-											),
-										)
-											? "reviewed"
-											: target.status,
-									})),
-								}
-							: {}),
-						...(session.coverage ? { coverage: session.coverage } : {}),
 					},
 				},
 			};
@@ -448,33 +591,6 @@ export function createCatalogueGraph({
 			if (name === "searchScholarships" && output.kind === "search") {
 				if (output.targets) next.targetResults = output.targets;
 				next.coverage = {
-					reviewed: next.research.cards
-						.filter((card) =>
-							next.context.passages.some(
-								([, p]) => p.schemeId === card.schemeId,
-							),
-						)
-						.map((card) => ({
-							schemeId: card.schemeId,
-							title: card.title,
-							...card.retrieval,
-							qualification: card.qualification,
-							examined: true,
-						})),
-					deferred: next.research.cards
-						.filter(
-							(card) =>
-								!next.context.passages.some(
-									([, p]) => p.schemeId === card.schemeId,
-								),
-						)
-						.map((card) => ({
-							schemeId: card.schemeId,
-							title: card.title,
-							reason: card.research?.identityUnresolved
-								? "scheme_identity_unconfirmed"
-								: "research_pending",
-						})),
 					excluded: [
 						...new Map(
 							[
@@ -491,32 +607,6 @@ export function createCatalogueGraph({
 						).values(),
 					].slice(0, 8),
 					discovery: output.discovery,
-				};
-			} else if (
-				name === "findGuidelinePassages" &&
-				output.kind === "passages"
-			) {
-				next.coverage = {
-					...next.coverage,
-					reviewed: next.research.cards
-						.filter((card) =>
-							next.context.passages.some(
-								([, p]) => p.schemeId === card.schemeId,
-							),
-						)
-						.map((card) => ({
-							schemeId: card.schemeId,
-							title: card.title,
-							...card.retrieval,
-							qualification: card.qualification,
-							examined: true,
-						})),
-					deferred: next.coverage.deferred.filter(
-						(card) =>
-							!next.context.passages.some(
-								([, p]) => p.schemeId === card.schemeId,
-							),
-					),
 				};
 			}
 			next.selections = researchSelections(next);
@@ -698,12 +788,30 @@ export function createCatalogueGraph({
 			)
 				continue;
 			if (!grouped.has(passage.schemeId)) grouped.set(passage.schemeId, []);
-			grouped.get(passage.schemeId).push(passage.id);
+			grouped.get(passage.schemeId).push(passage);
 		}
-		const selections = [...grouped].map(([schemeId, evidenceIds]) => ({
-			schemeId,
-			evidenceIds: evidenceIds.slice(0, 5),
-		}));
+		const selections = [...grouped].map(([schemeId, schemePassages]) => {
+			if (!session.retrieval) {
+				return {
+					schemeId,
+					evidenceIds: schemePassages.slice(0, 5).map((p) => p.id),
+				};
+			}
+			const card = next.coverage?.reviewed?.find(
+				(item) => item.schemeId === schemeId,
+			);
+			const targets = evidenceTargets(
+				null,
+				session.retrieval,
+				card?.conditions ?? [],
+			);
+			return {
+				schemeId,
+				evidenceIds: selectEvidence(schemePassages, 5, (p) =>
+					passageTargets(p, targets),
+				).map((p) => p.id),
+			};
+		});
 		const current = budgetFor(next, await active()),
 			available = current.limits.maxToolCalls - current.usage.toolCalls;
 		// Byte checks answer freshness only. They cannot supply missing policy or
@@ -801,11 +909,20 @@ export function createCatalogueGraph({
 		};
 	};
 	const decide = async ({ session }, localOnly = false) => {
-		const run = budgetFor(session, await active()),
-			research = { ...initialResearch(), ...session.research },
-			next = { ...session, research };
+		const {
+			budgetRun: run,
+			research,
+			next,
+			menu,
+			stage,
+			messages,
+		} = decisionContext(session, await active(), {
+			maxResearchDecisions,
+			maxResearchCandidates,
+		});
 		const finish = (reason) => {
 			research.stopReason = reason;
+			research.pendingDecision = null;
 			const selections = researchSelections(next);
 			return {
 				session: {
@@ -824,9 +941,66 @@ export function createCatalogueGraph({
 				},
 			};
 		};
-		const menu = researchActions(next, run, {
-			maxCandidates: session.budget?.candidates ?? maxResearchCandidates,
+		if (!menu.length)
+			return finish(
+				run.limits.maxToolCalls - run.usage.toolCalls <= 1
+					? "budget_exhausted"
+					: "available_actions_exhausted",
+			);
+		if (messages.length) {
+			if (localOnly) return null;
+			return {
+				session: {
+					...next,
+					research: { ...research, pendingDecision: stage },
+					pending: null,
+				},
+			};
+		}
+		const action = menu[0];
+		return {
+			session: {
+				...next,
+				research: { ...research, pendingDecision: null },
+				actionKey: action.id,
+				actionGeneration: action.generation,
+				pending: call(action.tool, action.args),
+			},
+		};
+	};
+	const decideModel = async ({ session }) => {
+		const {
+			budgetRun: run,
+			research,
+			next,
+			menu,
+			stage,
+			messages,
+		} = decisionContext(session, await active(), {
+			maxResearchDecisions,
+			maxResearchCandidates,
 		});
+		const finish = (reason) => {
+			research.stopReason = reason;
+			research.pendingDecision = null;
+			const selections = researchSelections(next);
+			return {
+				session: {
+					...next,
+					selections,
+					pending: call(
+						selections.length &&
+							run.limits.maxToolCalls - run.usage.toolCalls >= 2
+							? "evaluateMatches"
+							: "finishInvestigation",
+						selections.length &&
+							run.limits.maxToolCalls - run.usage.toolCalls >= 2
+							? { schemeIds: selections.map((s) => s.schemeId) }
+							: { selections },
+					),
+				},
+			};
+		};
 		if (!menu.length)
 			return finish(
 				run.limits.maxToolCalls - run.usage.toolCalls <= 1
@@ -834,78 +1008,56 @@ export function createCatalogueGraph({
 					: "available_actions_exhausted",
 			);
 		let action = menu[0];
-		// An interrupted charged decision is never regenerated. Reserve synthesis
-		// allowance, and use deterministic actions when semantic guidance is unavailable.
-		const semanticChoice =
-			session.context.passages.some(([, passage]) =>
-				answerablePassage(passage),
-			) || menu.some((action) => action.tool === "searchScholarships");
-		const stage = `research_decision_${research.decisions}`;
-		const ambiguous =
-			run.modelAttempts?.[stage] ||
-			(!run.modelAttempts && run.usage.modelCalls !== 1 + research.decisions);
-		if (
-			semanticChoice &&
-			menu.length > 1 &&
-			!research.providerBlocked &&
-			!research.plannerUnavailable &&
-			research.decisions <
-				(session.budget?.decisions ?? maxResearchDecisions) &&
-			!ambiguous &&
-			run.limits.maxModelCalls - run.usage.modelCalls > 1
-		) {
-			const messages = decisionMessages(next, menu, run);
-			if (messages.length) {
-				if (localOnly) return null;
-				const initialCalls = run.usage.modelCalls;
-				try {
-					const result = await inference(
-						stage,
-						{ mode: "research_decision", messages },
-						1,
-					);
-					research.decisions++;
-					signal.throwIfAborted();
-					await store.recordUsage(lease, result.usage ?? null);
-					action = parseDecision(result, menu, session.retrieval.requirements);
-					await event("model_completed", { action: "research_decision" });
-				} catch (error) {
-					const current = await active();
-					if (
-						!(error instanceof NavigatorError) ||
-						(!recoverable.has(error.code) && error.code !== "RESEARCH_HEADROOM")
-					)
-						throw error;
-					if (current.usage.modelCalls > initialCalls)
-						research.decisions = session.research.decisions + 1;
-					if (error.code === "RESEARCH_HEADROOM")
-						research.plannerUnavailable = true;
-					else
-						await event("model_failed", {
-							action: "research_decision",
-							code: error.code,
-							...(error.providerDiagnostics
-								? { provider: error.providerDiagnostics }
-								: {}),
-						});
-					if (
-						[
-							"PROVIDER_QUOTA",
-							"QUOTA_EXHAUSTED",
-							"PROVIDER_TIMEOUT",
-							"PROVIDER_UNAVAILABLE",
-						].includes(error.code)
-					)
-						research.providerBlocked = error.code;
-					if (error.code === "PROVIDER_QUOTA")
-						await store.cooldown(provider.name, error.retryAfterSeconds ?? 60);
-				}
+		if (messages.length) {
+			const initialCalls = run.usage.modelCalls;
+			try {
+				const result = await inference(
+					stage,
+					{ mode: "research_decision", messages },
+					1,
+				);
+				research.decisions++;
+				signal.throwIfAborted();
+				await store.recordUsage(lease, result.usage ?? null);
+				action = parseDecision(result, menu, session.retrieval.requirements);
+				await event("model_completed", { action: "research_decision" });
+			} catch (error) {
+				const current = await active();
+				if (
+					!(error instanceof NavigatorError) ||
+					(!recoverable.has(error.code) && error.code !== "RESEARCH_HEADROOM")
+				)
+					throw error;
+				if (current.usage.modelCalls > initialCalls)
+					research.decisions = session.research.decisions + 1;
+				if (error.code === "RESEARCH_HEADROOM")
+					research.plannerUnavailable = true;
+				else
+					await event("model_failed", {
+						action: "research_decision",
+						code: error.code,
+						...(error.providerDiagnostics
+							? { provider: error.providerDiagnostics }
+							: {}),
+					});
+				if (
+					[
+						"PROVIDER_QUOTA",
+						"QUOTA_EXHAUSTED",
+						"PROVIDER_TIMEOUT",
+						"PROVIDER_UNAVAILABLE",
+					].includes(error.code)
+				)
+					research.providerBlocked = error.code;
+				if (error.code === "PROVIDER_QUOTA")
+					await store.cooldown(provider.name, error.retryAfterSeconds ?? 60);
 			}
 		}
 		if (!action) return finish("model_stopped");
 		return {
 			session: {
 				...next,
+				research: { ...research, pendingDecision: null },
 				actionKey: action.id,
 				actionGeneration: action.generation,
 				pending: call(action.tool, action.args),
@@ -926,7 +1078,42 @@ export function createCatalogueGraph({
 		const verified = await tools.execute("finishInvestigation", {
 			selections: session.selections,
 		});
-		const plan = { ...session.plan, ...verified },
+		const assemblePlan = async (verifiedOutput) => {
+			const { ready: _ready, ...planBase } = session.plan ?? {};
+			const coverage = sessionCoverage(session);
+			const research =
+				planBase.research ??
+				(adaptive && session.research
+					? researchReport({ ...session, coverage }, budgetFor(session, run))
+					: null);
+			return {
+				...planBase,
+				...verifiedOutput,
+				...(session.alternativesSearched ? { alternativesSearched: true } : {}),
+				preparation: planBase.preparation ?? "catalogue",
+				aiAssistance: planBase.aiAssistance ?? session.planner,
+				intent: sessionIntentReport(session),
+				...(research ? { research } : {}),
+				...(session.targetResults
+					? {
+							targets: session.targetResults.map((target) => ({
+								...target,
+								status: target.candidateIds.some((id) =>
+									verifiedOutput.entries.some(
+										(entry) =>
+											entry.schemeId === id &&
+											entry.relationship !== "alternative",
+									),
+								)
+									? "reviewed"
+									: target.status,
+							})),
+						}
+					: {}),
+				...(coverage ? { coverage } : {}),
+			};
+		};
+		const plan = await assemblePlan(verified),
 			packetFor = (plan) =>
 				answerContext(session, plan, {
 					maxCharacters: session.budget?.contextChars ?? answerContextChars,
@@ -936,8 +1123,8 @@ export function createCatalogueGraph({
 		const complete = (result) => ({
 			session: { ...session, status: "completed", plan: result },
 		});
-		if (session.plan.answer?.fingerprint === packet.fingerprint)
-			return complete(session.plan);
+		if (session.plan?.answer?.fingerprint === packet.fingerprint)
+			return complete(plan);
 		if (session.research?.providerBlocked)
 			return complete(
 				applyEvidenceAnswer(
@@ -960,7 +1147,7 @@ export function createCatalogueGraph({
 					null,
 					noAI
 						? "NOT_REQUESTED"
-						: packet.omittedCandidates
+						: packet.omittedCandidates || packet.truncation?.trimmedPassages
 							? "CONTEXT_LIMIT"
 							: plan.research?.gaps.some((gap) =>
 										[
@@ -1022,7 +1209,7 @@ export function createCatalogueGraph({
 			const refreshed = await tools.execute("finishInvestigation", {
 				selections: session.selections,
 			});
-			const freshPlan = { ...plan, ...refreshed };
+			const freshPlan = await assemblePlan(refreshed);
 			if (packetFor(freshPlan).fingerprint !== packet.fingerprint)
 				throw new NavigatorError(
 					"SOURCE_CHANGED",
@@ -1058,54 +1245,85 @@ export function createCatalogueGraph({
 			return complete(applyEvidenceAnswer(plan, packet, null, error.code));
 		}
 	};
+	const prepareClarification = async (state) => {
+		if (state.session.pending?.name !== "requestClarification") return state;
+		return tool(state);
+	};
+	const externalToolNode = async (state) => {
+		if (!externalTool(state.session.pending?.name)) return state;
+		return tool(state);
+	};
 	const toolBatch = async (state) => {
-		let next = await tool(state);
-		for (
-			let count = 1;
-			!step &&
-			count < 3 &&
-			!externalTool(state.session.pending.name) &&
-			Date.now() < deadline - 3000;
-			count++
+		if (
+			!state.session.pending ||
+			externalTool(state.session.pending.name) ||
+			state.session.pending.name === "requestClarification"
 		) {
+			return state;
+		}
+		let next = await tool(state);
+		const maxBatch = step ? 1 : 16;
+		for (let count = 1; count < maxBatch && Date.now() < deadline - 2000; count++) {
 			if (next.session.plan || next.session.status === "awaiting_input") break;
 			if (adaptive && next.session.retrieval && !next.session.pending) {
 				const local = await decide(next, true);
-				if (!local || externalTool(local.session.pending.name)) break;
+				if (!local || !local.session.pending) break;
 				next = local;
 			}
-			if (externalTool(next.session.pending.name)) break;
+			if (
+				!next.session.pending ||
+				externalTool(next.session.pending.name) ||
+				next.session.pending.name === "requestClarification"
+			) {
+				break;
+			}
 			state = next;
 			next = await tool(state);
 		}
 		return next;
 	};
+	const routeAfterTool = ({ session }) =>
+		session.plan
+			? "answer"
+			: session.status === "awaiting_input"
+				? "clarify"
+				: session.pending?.name === "requestClarification"
+					? "prepareClarification"
+					: externalTool(session.pending?.name)
+						? "externalTool"
+						: adaptive && session.retrieval && !session.pending
+							? "decide"
+							: "tool";
 	return new StateGraph(State)
 		.addNode("model", model, { retryPolicy: { maxAttempts: 1 } })
 		.addNode("tool", toolBatch, { retryPolicy: { maxAttempts: 1 } })
+		.addNode("externalTool", externalToolNode, { retryPolicy: { maxAttempts: 1 } })
+		.addNode("prepareClarification", prepareClarification, {
+			retryPolicy: { maxAttempts: 1 },
+		})
 		.addNode("clarify", clarify, { retryPolicy: { maxAttempts: 1 } })
 		.addNode("answer", answer, { retryPolicy: { maxAttempts: 1 } })
 		.addNode("decide", (state) => decide(state), {
 			retryPolicy: { maxAttempts: 1 },
 		})
+		.addNode("decideModel", decideModel, { retryPolicy: { maxAttempts: 1 } })
 		.addEdge(START, "model")
 		.addConditionalEdges("model", ({ session }) =>
-			session.intentCorrection?.pending ? "model" : "tool",
+			session.intentCorrection?.pending ? "model" : routeAfterTool({ session }),
 		)
-		.addConditionalEdges("tool", ({ session }) =>
-			session.plan
-				? "answer"
-				: session.status === "awaiting_input"
-					? "clarify"
-					: adaptive && session.retrieval && !session.pending
-						? "decide"
-						: "tool",
-		)
+		.addConditionalEdges("tool", routeAfterTool)
+		.addConditionalEdges("externalTool", routeAfterTool)
+		.addEdge("prepareClarification", "clarify")
 		.addEdge("clarify", adaptive ? "decide" : "tool")
-		.addEdge("decide", "tool")
+		.addConditionalEdges("decide", ({ session }) =>
+			session.research?.pendingDecision ? "decideModel" : routeAfterTool({ session }),
+		)
+		.addConditionalEdges("decideModel", routeAfterTool)
 		.addEdge("answer", END)
 		.compile({
 			checkpointer,
-			interruptAfter: ["model", "tool", "decide", "answer"],
+			interruptAfter: step
+				? ["model", "tool", "externalTool", "decideModel", "answer"]
+				: ["model", "tool", "externalTool", "decideModel"],
 		});
 }

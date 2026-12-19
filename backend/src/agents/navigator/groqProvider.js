@@ -7,6 +7,9 @@ import { answerResponseFormat, ANSWER_TOOL } from './evidenceAnswer.js';
 import { decisionResponseFormat, DECISION_TOOL } from './adaptiveResearch.js';
 import { messageSchema, readBoundedJson } from './providerIO.js';
 
+const diagnostic = (error, values) => { error.providerDiagnostics = values; return error; };
+const networkCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
+const preRequestNetworkCodes = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 // Provider-documented strict-output capabilities; no provider/model fallback.
 const STRICT_INTENT_MODELS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
 const responseSchema = z.object({
@@ -31,7 +34,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 		throw new NavigatorError("INVALID_CONFIGURATION", "Configure a model, backend key and bounded provider limits.");
 	}
 	return {
-		name: "groq", model,
+		name: "groq", model, supportsToolLoop: true,
 		async complete({ messages, reserveCall, signal, mode } = {}) {
 			if (mode != null && !["search_plan", "research_intent", "evidence_answer", 'research_decision'].includes(mode)) throw new NavigatorError("INVALID_CONFIGURATION", "Unknown research provider mode.");
 			const answering = mode === 'evidence_answer';
@@ -48,13 +51,16 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 			if (signal?.aborted) throw new NavigatorError("CANCELLED", "The investigation was cancelled.");
 			const controller = new AbortController();
 			const requestSignal = signal ? AbortSignal.any([controller.signal, signal]) : controller.signal;
-			let timer, rejectCancellation;
+			let timer, rejectCancellation, phase = "response_headers";
+			const started = performance.now();
+			const timedOut = () => diagnostic(new NavigatorError("PROVIDER_TIMEOUT", "The model exceeded its time budget."),
+				{ reason: phase === "response_headers" ? "response_timeout" : "body_timeout", budgetMs: timeoutMs, elapsedMs: Math.round(performance.now() - started) });
 			const cancel = () => rejectCancellation?.(new NavigatorError("CANCELLED", "The investigation was cancelled."));
 			const cancellation = new Promise((_, reject) => { rejectCancellation = reject; });
 			signal?.addEventListener("abort", cancel, { once: true });
 			try {
 				// Race the whole operation, including body reads; injected transports may ignore abort.
-				const timeout = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new NavigatorError("PROVIDER_TIMEOUT", "The model exceeded its time budget.")); }, timeoutMs); });
+				const timeout = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(timedOut()); }, timeoutMs); });
 				const request = async () => {
 					const response = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
 						method: "POST", redirect: "error", signal: requestSignal,
@@ -64,6 +70,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
                             }), temperature: 0, max_completion_tokens: mode === "search_plan" ? Math.min(outputAllowance, 250) : outputAllowance, stream: false,
 							...(model.startsWith("openai/gpt-oss-") ? { reasoning_effort: "low", include_reasoning: false, ...(!structuredIntent ? { parallel_tool_calls: false } : {}) } : {}) }),
 					});
+					phase = "response_body";
 					if (!response.ok) {
 						if ([400, 422].includes(response.status)) {
 							let providerCode = 'other', reason = 'request_rejected';
@@ -106,9 +113,17 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 				return await Promise.race([request(), timeout, cancellation]);
 			} catch (error) {
 				if (signal?.aborted) throw new NavigatorError("CANCELLED", "The investigation was cancelled.");
-				if (controller.signal.aborted) throw new NavigatorError("PROVIDER_TIMEOUT", "The model exceeded its time budget.");
+				if (controller.signal.aborted) throw timedOut();
 				if (error instanceof NavigatorError) throw error;
-				throw new NavigatorError("PROVIDER_UNAVAILABLE", "The model provider could not be reached.");
+				const code = error?.cause?.code ?? error?.code;
+				if (code === "UND_ERR_CONNECT_TIMEOUT") {
+					throw diagnostic(new NavigatorError("PROVIDER_TIMEOUT", "The model connection timed out before sending the request."), { reason: "connect_timeout", providerCode: code, retrySafe: true });
+				}
+				throw diagnostic(new NavigatorError("PROVIDER_UNAVAILABLE", "The model provider could not be reached."), {
+					reason: "transport_unavailable",
+					providerCode: networkCodes.has(code) ? code : "other",
+					...(preRequestNetworkCodes.has(code) ? { retrySafe: true } : {}),
+				});
 			} finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }
 		},
 	};

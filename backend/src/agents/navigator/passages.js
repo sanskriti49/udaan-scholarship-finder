@@ -11,10 +11,12 @@ const sentences = new Intl.Segmenter('en', { granularity: 'sentence' });
 const stopwords = new Set("a an and are as at be can cover do does for from i in is it me my of on or scholarship scholarships student students that the this to what which with".split(" "));
 const synonyms = [["mbbs", "medical", "medicine"], ["muslim", "muslims", "islam", "islamic"], ["christian", "christians"], ["sikh", "sikhs"], ["buddhist", "buddhists"], ["jain", "jains"], ["parsi", "parsis"], ["hostel", "hostels", "hosteller", "hostellers", "boarder", "boarders", "boarding", "maintenance"], ["fee", "fees", "tuition"], ["renewal", "renew", "renewals"], ["deadline", "closing", "closes", "extension"]];
 
+const ANSWERABLE_POLICY_FIELD = /^(?:rules(?:\.|$)|eligibility(?:\.|$)|currentCycle(?:\.|$)|requiredDocuments(?:\.|$)|familyIncome(?:Max)?$|minCGPA$|minDisabilityPercent$|disabilityRequired$|gender$|casteGroups$)/u;
+
 export function answerablePassage(passage) {
 	if (passage.extractionNeedsReview || passage.portalHelp || passage.contextOnly || passage.policyRole === 'allocation') return false;
-	if (passage.scope === 'scheme_cited_excerpt' && !passage.sourceFields?.some(field => /^(rules(?:\.|$)|eligibility(?:\.|$)|description$|currentCycle(?:\.|$)|requiredDocuments(?:\.|$))/.test(field))) return false;
-	return Boolean(passage.policyTopics?.length || passage.sourceFields?.some(field => /^(rules(?:\.|$)|eligibility(?:\.|$)|currentCycle(?:\.|$)|requiredDocuments(?:\.|$))/.test(field))
+	if (passage.scope === 'scheme_cited_excerpt' && !passage.sourceFields?.some(field => ANSWERABLE_POLICY_FIELD.test(field) || field === 'description')) return false;
+	return Boolean(passage.policyTopics?.length || passage.sourceFields?.some(field => ANSWERABLE_POLICY_FIELD.test(field))
 		|| (passage.sourceFields?.includes('description') && /\b(?:must|shall|eligible|subject\s+to|required|only)\b/iu.test(passage.evidence?.quote ?? '')));
 }
 

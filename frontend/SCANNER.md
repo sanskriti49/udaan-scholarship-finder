@@ -10,21 +10,29 @@ the eligibility form. It does not certify authenticity, legal validity or approv
 
 ## Processing and privacy
 
-PDF.js extracts searchable text first. Sparse/scanned pages and PNG/JPG files
-use Hindi + English Tesseract OCR locally by default, with explicit English-only
-and Hindi-only choices. Workers, WASM, fonts and OCR language assets
-come from this app. Limits: 10 MB, 5 PDF pages, 20 MP source images, 4 MP rendering,
-100,000 characters per page and two minutes per scan. Small images are enlarged
-within the pixel budget, transparent images receive a white background, and
-scanned PDFs render at up to 3x scale. Automatic layout and deskew are enabled;
-weak readings receive one sparse-layout retry. A low OCR reading raises a review
+PDF.js extracts searchable text first, reconstructing visual top-to-bottom and
+left-to-right row order from item coordinates without inserting false spaces
+inside split words or dates. Sparse/scanned pages and PNG/JPG files use Hindi +
+English Tesseract OCR locally by default, with explicit English-only and
+Hindi-only choices. Workers, WASM, fonts and OCR language assets come from this
+app. Limits: 10 MB, 5 PDF pages, 20 MP source images, 4 MP rendering, 100,000
+characters per page and two minutes per scan. Small images are enlarged within
+the pixel budget while already crisp medium/large images avoid redundant
+upscaling, transparent images receive a white background, and scanned PDFs
+render at up to 3x scale. Adaptive local background normalization removes phone
+shadows and tinted paper backgrounds without distorting clean strokes. Automatic
+layout and deskew are enabled; weak readings receive one sparse-layout retry
+scored by both text coverage and confidence (plus 90°/270°/180° recovery only
+when an upright scan yields almost no text). A low OCR reading raises a review
 prompt, never a document-validity finding or a confidence badge.
 
 Native PDF text detection counts Unicode letters, including Devanagari, and
-rejects damaged replacement/private-use mappings. The explicit page-image option
-handles PDFs with incomplete or misleading text layers. Review exposes the full
-transient detected text per page, alongside field evidence. Hindi certificate
-labels, Devanagari numerals and standalone label/value lines are supported;
+rejects damaged replacement/private-use, `(cid:...)` or symbol-heavy mappings.
+The explicit page-image option (and one-click review re-read button) handles PDFs
+with incomplete or misleading text layers. Review displays each page’s
+in-memory visual preview alongside the full transient detected text, copy
+controls and field evidence. Hindi certificate labels, Devanagari numerals,
+certification-sentence names and standalone label/value lines are supported;
 parent names, DOB, monthly income and unlabeled annual income remain excluded.
 Handwriting, other languages and complex layouts may still need manual entry.
 

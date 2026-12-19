@@ -90,9 +90,6 @@ const SHELVES = [
 	},
 ];
 
-/* ------------------------------------------------------------------ */
-/* Small pieces                                                        */
-/* ------------------------------------------------------------------ */
 
 // Highlighter pen, the same one used on the Resources page.
 function Highlight({ on = true, color = "#fde047", children }) {
@@ -189,9 +186,6 @@ function DrawerSection({ title, aside, children }) {
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Deadline ruler: every saved deadline as a flag on a 90 day ruler    */
-/* ------------------------------------------------------------------ */
 
 const HORIZON = 90; // days shown on the ruler
 const ZONE_DAYS = 14; // matches the "Closing soon" shelf
@@ -418,9 +412,6 @@ function DeadlineRuler({ items, onOpen }) {
 	);
 }
 
-/* ------------------------------------------------------------------ */
-/* Page                                                                */
-/* ------------------------------------------------------------------ */
 
 export default function SavedScholarships() {
 	const { user } = useAuth();

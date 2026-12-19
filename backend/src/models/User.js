@@ -53,15 +53,6 @@ userSchema.pre("save", async function () {
 	if (!this.password || this.password.length < 6) {
 		throw new Error("Password must be at least 6 characters");
 	}
-	// if (this.authProvider === "local" && this.isModified("password")) {
-	// 	if (!this.password || this.password.length < 6) {
-	// 		return next(
-	// 			new Error("An account must have a password of at least 6 characters"),
-	// 		);
-	// 	}
-	// }
-
-	// next();
 	const salt = await bcrypt.genSalt(10);
 	this.password = await bcrypt.hash(this.password, salt);
 });

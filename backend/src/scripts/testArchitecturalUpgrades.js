@@ -23,9 +23,7 @@ async function runTests() {
 	await connectDB();
 
 	try {
-		// ----------------------------------------------------
 		// 1. TEST DISTRIBUTED LOCKS
-		// ----------------------------------------------------
 		console.log("--- 1. Testing Redis Distributed Locking ---");
 		const testLockKey = "lock:test:distributed_run";
 		
@@ -66,9 +64,7 @@ async function runTests() {
 
 		// Crawler extraction is now covered by the automated suite: `npm test` (backend/test).
 
-		// ----------------------------------------------------
 		// 3. TEST FAN-OUT OPTIMIZATION IN NOTIFICATION SERVICE
-		// ----------------------------------------------------
 		console.log("--- 3. Testing Notification Fan-Out Optimization ---");
 		// Test handleNewScholarshipIngested with sample scholarship
 		const dummyScheme = {

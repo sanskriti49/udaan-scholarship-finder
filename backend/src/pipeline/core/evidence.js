@@ -58,6 +58,9 @@ export function verifyEvidence(evidence, snapshot) {
 	if (String(evidence.snapshotId) !== String(snapshot.id)) return { ok: false, reason: "snapshot_mismatch" };
 	if (evidence.url !== snapshot.url) return { ok: false, reason: "url_mismatch" };
 	if (evidence.textHash !== snapshot.textHash) return { ok: false, reason: "text_hash_mismatch" };
+	if (evidence.contentSha256 && snapshot.sha256 && evidence.contentSha256 !== snapshot.sha256) {
+		return { ok: false, reason: "content_hash_mismatch" };
+	}
 	const slice = snapshot.text.slice(evidence.charStart, evidence.charEnd);
 	if (slice !== evidence.quote) return { ok: false, reason: "quote_not_at_offset" };
 	return { ok: true };

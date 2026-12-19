@@ -54,7 +54,7 @@ async function notifyDeadlineChange({ record, changeType, summary, deltas }) {
 	}
 }
 
-async function notifyDataChange(event) {
+export async function notifyDataChange(event) {
 	if (event.changeType === "ELIGIBILITY_RULES_CHANGED") {
 		const { relayEligibilityAlerts } = await import("../services/eligibilityAlertRelay.js");
 		await relayEligibilityAlerts();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { navigatorService as api } from "../services/navigatorService";
 import { validRunId } from "./contracts";
+import { advanceRunSlices } from "./driveLoop.js";
 import { navigatorErrorMessage as message } from './navigatorErrors.js';
 import { newerRun, mergeRunHistory } from './runSnapshots.js';
 
@@ -131,16 +132,27 @@ export default function useNavigator({ signedIn, runId }) {
 		if (operation.current || !life.current || life.current.signal.aborted) return;
 		const controller = new AbortController(), stamp = ++version.current;
 		operation.current = controller; setBusy(true); setError("");
+		let latest = initial;
 		try {
-			const next = await api.advance(initial, clarification, controller.signal);
-			if (controller.signal.aborted || stamp !== version.current) return;
-			accept(next);
-			return next;
+			const { aborted, run: finalRun } = await advanceRunSlices({
+				initial,
+				clarification,
+				advance: (target, payload) => {
+					latest = target;
+					return api.advance(target, payload, controller.signal);
+				},
+				onSlice: next => {
+					latest = next;
+					accept(next);
+				},
+				isStale: () => controller.signal.aborted || stamp !== version.current,
+			});
+			return aborted ? undefined : finalRun;
 		} catch (e) {
 			if (!controller.signal.aborted && stamp === version.current) {
 				setError(message(e));
 				// Resolve ambiguous timeouts/conflicts by reading. Never blindly repeat a chargeable request.
-				try { const current = await api.get(initial.runId, controller.signal); if (!controller.signal.aborted && stamp === version.current) accept(current); } catch { /* Keep the original error. */ }
+				try { const current = await api.get(latest.runId, controller.signal); if (!controller.signal.aborted && stamp === version.current) accept(current); } catch { /* Keep the original error. */ }
 			}
 		} finally { if (operation.current === controller) { operation.current = null; if (!life.current.signal.aborted) setBusy(false); } }
 	};
