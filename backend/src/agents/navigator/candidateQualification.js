@@ -146,8 +146,10 @@ export function qualifyCandidate(scheme, profile, coverage, citations = []) {
   if (!citations.length) unresolved.push('Check the official guideline for supporting conditions.');
   else if (!citations.some(answerablePassage)) unresolved.push('The saved excerpts do not establish eligibility conditions. Check the official guideline.');
   if (citations.some(item => item.extractionNeedsReview)) unresolved.push('The source text needs manual review.');
-  const scopeReasons = [scope.levelStatus === 'incompatible' ? scope.levelReason : null, scope.regionStatus === 'incompatible' ? scope.regionReason : null].filter(Boolean);
-  const excluded = result.status === 'failed' || contradictions.length > 0 || !scope.inScope;
+  // Catalogue jurisdiction alone never triggers a hard domicile rejection; only
+  // explicit policy rules, contradictions, or incompatible education tiers do.
+  const scopeReasons = [scope.levelStatus === 'incompatible' ? scope.levelReason : null].filter(Boolean);
+  const excluded = result.status === 'failed' || contradictions.length > 0 || scope.levelStatus === 'incompatible';
   const applicantMissingFields = [...new Set(result.unknownRules.filter(rule => rule.field && rule.field !== 'eligibility' && profile[rule.field] == null).map(r => r.field))];
   const schemeRuleMissing = result.unknownRules.some(rule => rule.reason === 'criteria_not_recorded' || rule.field === 'eligibility') || scope.levelSource === 'missing';
   const hasUsableEvidence = citations.some(answerablePassage) || result.passedRules.length > 0 || result.failedRules.length > 0;
@@ -220,7 +222,7 @@ export function diversifyByProvider(cards) {
 }
 
 export function prioritizeCandidates(cards) {
-  const sorted = cards.filter(card => card.qualification.status !== 'excluded').sort((a, b) =>
+  return cards.filter(card => card.qualification.status !== 'excluded').sort((a, b) =>
     Number(a.research?.identityUnresolved ?? false) - Number(b.research?.identityUnresolved ?? false)
     ||
     // Lexicographic evidence opportunity, not a weighted eligibility score.
@@ -234,9 +236,4 @@ export function prioritizeCandidates(cards) {
     || (b.research?.recordedMatches ?? 0) - (a.research?.recordedMatches ?? 0)
     || (b.research?.contextAffinity ?? 0) - (a.research?.contextAffinity ?? 0)
     || b.relevance - a.relevance || b.retrieval.conditions.filter(c => c.status === 'match').length - a.retrieval.conditions.filter(c => c.status === 'match').length);
-  // Keep evidence-bearing candidates ahead of non-evidence candidates, and
-  // diversify across providers within each tier.
-  const withEvidence = sorted.filter(c => c.research?.evidenceAvailable !== false);
-  const withoutEvidence = sorted.filter(c => c.research?.evidenceAvailable === false);
-  return [...diversifyByProvider(withEvidence), ...diversifyByProvider(withoutEvidence)];
 }

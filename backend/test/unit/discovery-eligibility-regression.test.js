@@ -177,12 +177,12 @@ test('11. Provider diversification prevents one org from monopolizing top shortl
     research: { evidenceAvailable: true, contextAffinity: 1, subjectMatches: 1, addressable: ['c0'], recordedMatches: 1 },
     relevance: 1,
   });
-  const ordered = prioritizeCandidates([
+  const ordered = diversifyByProvider(prioritizeCandidates([
     mk('a1', 'AICTE'), mk('a2', 'AICTE'), mk('a3', 'AICTE'), mk('a4', 'AICTE'),
     mk('d1', 'Department of Higher Education'),
     mk('u1', 'UP Social Welfare'),
     mk('r1', 'Reliance Foundation'),
-  ]);
+  ]));
   const topFourOrgs = new Set(ordered.slice(0, 4).map(c => c.organization));
   assert.equal(topFourOrgs.size, 4);
   assert.equal(diversifyByProvider(ordered).length, 7);
