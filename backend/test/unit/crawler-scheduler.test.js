@@ -85,5 +85,10 @@ test('stopping finishes the current source but starts no additional automatic so
 test('explicit admin source refresh remains available when automatic crawling is disabled', async () => {
 	const f = fixture({ env: { ENABLE_CRAWLER: 'false' } });
 	await f.create().triggerNow('admin', { sourceId: 'third', notify: false });
-	assert.deepEqual(f.calls, [{ sourceId: 'third', notify: false }]);
+	assert.equal(f.calls.length, 1);
+	assert.equal(f.calls[0].sourceId, 'third');
+	assert.equal(f.calls[0].notify, false);
+	assert.equal(f.calls[0].deferDigest, true);
+	assert.equal(typeof f.calls[0].batchId, 'string');
+	assert.ok(f.calls[0].batchId.length > 0);
 });
