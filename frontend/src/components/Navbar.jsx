@@ -22,6 +22,7 @@ import NotificationCenter from "./NotificationCenter";
 import { useAuth } from "../hooks/useAuth";
 import { PUBLIC_TOOLS, ACCOUNT_FEATURES } from "../config/navigation";
 import { authDestination } from "../utils/authNavigation";
+import { listIngestionIssues } from "../services/adminReviewService";
 import "./navigation.css";
 
 // Home is the logo; Saved lives in the account menu.
@@ -40,8 +41,24 @@ export default function Navbar() {
 	const [disclosure, setDisclosure] = useState(null);
 	const [search, setSearch] = useState("");
 	const [scrolled, setScrolled] = useState(false);
+	const [pendingReviewCount, setPendingReviewCount] = useState(0);
 	const headerRef = useRef(null);
 	const triggerRef = useRef(null);
+
+	const isAdmin = user?.role === "admin";
+	useEffect(() => {
+		if (!isAdmin) return undefined;
+		const controller = new AbortController();
+		listIngestionIssues({ status: "open" }, { signal: controller.signal })
+			.then((res) => {
+				if (controller.signal.aborted) return;
+				const openCount = res?.counts?.open ?? (Array.isArray(res?.data) ? res.data.length : 0);
+				setPendingReviewCount(Number.isFinite(openCount) ? openCount : 0);
+			})
+			.catch(() => {});
+		return () => controller.abort();
+	}, [isAdmin, location.pathname]);
+	const visiblePendingReviewCount = isAdmin ? pendingReviewCount : 0;
 
 	// A route change closes every disclosure, including browser back/forward.
 	const open = disclosure?.key === location.key ? disclosure.type : null;
@@ -298,6 +315,22 @@ export default function Navbar() {
 													</span>
 													<span className="site-nav-item-copy">
 														Review queue
+														{visiblePendingReviewCount > 0 && (
+															<span
+																aria-label={`${visiblePendingReviewCount} pending review`}
+																style={{
+																	marginLeft: 6,
+																	padding: "1px 6px",
+																	borderRadius: 999,
+																	fontSize: 11,
+																	fontWeight: 700,
+																	background: "#fef3c7",
+																	color: "#92400e",
+																}}
+															>
+																{visiblePendingReviewCount}
+															</span>
+														)}
 													</span>
 													<ArrowUpRight size={14} />
 												</Link>
@@ -396,6 +429,7 @@ export default function Navbar() {
 						{user?.role === "admin" && (
 							<Link to="/admin/review" onClick={close}>
 								Review queue (Admin)
+								{visiblePendingReviewCount > 0 ? ` (${visiblePendingReviewCount})` : ""}
 								<ArrowUpRight size={15} />
 							</Link>
 						)}

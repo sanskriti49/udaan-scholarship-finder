@@ -58,6 +58,7 @@ const ingestionIssueSchema = new mongoose.Schema(
 		},
 		lastRejectedHash: { type: String, default: null },
 		lastApprovedHash: { type: String, default: null },
+		lastNotifiedFingerprint: { type: String, default: null },
 		review: mongoose.Schema.Types.Mixed,
 		reviewClaim: { type: mongoose.Schema.Types.Mixed, default: null },
 		reviewFence: { type: Number, default: 0 },

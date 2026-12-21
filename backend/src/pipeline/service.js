@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { Pipeline } from "./pipeline.js";
 import { MongoStore } from "./store/mongoStore.js";
 import { enabledSources, getSource } from "./sources.js";
@@ -63,7 +64,7 @@ export async function notifyDataChange(event) {
 	return notifyDeadlineChange(event);
 }
 
-export function createPipeline({ replay = false, notify = !replay, store = new MongoStore() } = {}) {
+export function createPipeline({ replay = false, notify = !replay, store = new MongoStore(), onReviewEvents = null } = {}) {
 	let fetcherFactory;
 	if (replay) {
 		const { records } = loadRecordings();
@@ -71,19 +72,33 @@ export function createPipeline({ replay = false, notify = !replay, store = new M
 		fetcherFactory = (source) =>
 			new SafeFetcher({ allowedDomains: source.allowedDomains, transport, minIntervalMs: 0 });
 	}
+	const reviewHandler = onReviewEvents || (notify ? async ({ batchId, events }) => {
+		const { recordAdminReviewEvents } = await import("../services/adminReviewNotificationService.js");
+		await recordAdminReviewEvents({ batchId, events, reason: "ingestion" });
+	} : null);
 	return new Pipeline({
 		store,
 		...(fetcherFactory ? { fetcherFactory } : {}),
 		onDataChange: notify ? notifyDataChange : null,
+		onReviewEvents: reviewHandler,
 	});
 }
 
-export async function runPipeline({ sourceId, replay = false, notify = !replay } = {}) {
+export async function runPipeline({ sourceId, replay = false, notify = !replay, batchId = null, deferDigest = false } = {}) {
+	const effectiveBatchId = batchId || crypto.randomUUID();
 	const pipeline = createPipeline({ replay, notify });
 	const sources = sourceId ? [getSource(sourceId)].filter(Boolean) : enabledSources();
 	if (sourceId && sources.length === 0) throw new Error(`Unknown source '${sourceId}'`);
-	const reports = await pipeline.runAll(sources);
+	const reports = await pipeline.runAll(sources, { batchId: effectiveBatchId });
 	await pipeline.refreshStatuses();
+	if (notify && !deferDigest) {
+		try {
+			const { dispatchAdminDigest } = await import("../services/adminReviewNotificationService.js");
+			await dispatchAdminDigest({ batchId: effectiveBatchId });
+		} catch (error) {
+			rootLogger.warn("admin review digest dispatch failed", { error: error.message });
+		}
+	}
 	try {
 		const { clearScholarshipCache } = await import("../middlewares/cacheMiddleware.js");
 		await clearScholarshipCache();

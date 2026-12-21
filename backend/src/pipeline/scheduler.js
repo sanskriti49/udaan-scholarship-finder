@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { crawlerLockKey } from "./lock.js";
 import { withDistributedLock } from "../utils/distributedLock.js";
 import { runPipeline, refreshStatuses } from "./service.js";
@@ -16,10 +17,15 @@ export class PipelineScheduler {
 	constructor({ env = process.env, intervalMs, statusIntervalMs, checkIntervalMs, maxSourcesPerRun,
 		run = runPipeline, refresh = refreshStatuses, sources = enabledSources,
 		loadStates = ids => SourceState.find({ sourceId: { $in: ids } }).select('sourceId lastAttemptAt lastStatus consecutiveFailures').maxTimeMS(3000).lean(),
+		dispatchDigest = async ({ batchId }) => {
+			const { dispatchAdminDigest, dispatchPendingAdminDigests } = await import("../services/adminReviewNotificationService.js");
+			if (batchId) await dispatchAdminDigest({ batchId });
+			await dispatchPendingAdminDigests();
+		},
 		lock = withDistributedLock, now = () => new Date(), timers = globalThis, logger = log } = {}) {
 		this.policy = readRefreshPolicy(env, { intervalMs, statusIntervalMs, checkIntervalMs, maxSourcesPerRun });
 		Object.assign(this, { intervalMs: this.policy.intervalMs, statusIntervalMs: this.policy.statusIntervalMs,
-			run, refresh, sources, loadStates, lock, now, clock: timers, log: logger });
+			run, refresh, sources, loadStates, dispatchDigest, lock, now, clock: timers, log: logger });
 		this.timers = [];
 		this.active = false;
 		this.running = false;
@@ -56,6 +62,8 @@ export class PipelineScheduler {
 		if (this.running || (dueOnly && (!this.policy.enabled || this.stopped))) return { executed: false, skipped: true };
 		this.running = true;
 		try { return await this.lock(crawlerLockKey(), 1800, async () => {
+			const batchId = crypto.randomUUID();
+			let shouldDispatch = false;
 			try {
 				let reports;
 				if (dueOnly) {
@@ -63,19 +71,29 @@ export class PipelineScheduler {
 					this.lastCheckedAt = this.now();
 					const due = dueSources(sources, states, this.lastCheckedAt, this.policy);
 					if (!due.length) return [];
+					shouldDispatch = notify;
 					reports = [];
 					for (const source of due) {
 						if (this.stopped) break;
-						reports.push(...await this.run({ sourceId: source.id, notify }));
+						reports.push(...await this.run({ sourceId: source.id, notify, batchId, deferDigest: true }));
 					}
-				} else reports = await this.run({ sourceId, notify });
+				} else {
+					shouldDispatch = notify;
+					reports = await this.run({ sourceId, notify, batchId, deferDigest: true });
+				}
 				this.executionCount += 1;
-				this.lastExecution = { timestamp: this.now(), reason, reports: reports.map(({ pages, ...r }) => r) };
+				this.lastExecution = { timestamp: this.now(), reason, batchId, reports: reports.map(({ pages, ...r }) => r) };
 				return reports;
 			} catch (error) {
-				this.lastExecution = { timestamp: this.now(), reason, error: 'Refresh failed. Saved catalogue data remains available.' };
+				this.lastExecution = { timestamp: this.now(), reason, batchId, error: 'Refresh failed. Saved catalogue data remains available.' };
 				this.log.error("scheduled run failed", { code: error.code || 'REFRESH_FAILED' });
 				throw error;
+			} finally {
+				if (shouldDispatch && this.dispatchDigest) {
+					await this.dispatchDigest({ batchId }).catch((e) =>
+						this.log.warn("admin digest dispatch failed", { code: e.code || "DIGEST_FAILED" }),
+					);
+				}
 			}
 		}); } finally { this.running = false; }
 	}

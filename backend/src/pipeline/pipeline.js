@@ -76,13 +76,15 @@ export class Pipeline {
 	 * @param {Function} [opts.now]          clock (for tests)
 	 * @param {Function} [opts.onDataChange] async ({ record, changeType, summary, deltas, isNew })
 	 */
-	constructor({ store, fetcherFactory = createDefaultFetcher, renderer = fetchRendered, gazetteClient = createGazetteClient(), now = () => new Date(), onDataChange = null, logger } = {}) {
+	constructor({ store, fetcherFactory = createDefaultFetcher, renderer = fetchRendered, gazetteClient = createGazetteClient(), now = () => new Date(), onDataChange = null, onReviewEvents = null, logger } = {}) {
 		this.store = store;
 		this.fetcherFactory = fetcherFactory;
 		this.renderer = renderer;
 		this.gazetteClient = gazetteClient;
 		this.now = now;
 		this.onDataChange = onDataChange;
+		this.onReviewEvents = onReviewEvents;
+		this._reviewEventsBuffer = [];
 		this.logger = logger || rootLogger;
 	}
 
@@ -94,7 +96,8 @@ export class Pipeline {
 		const onDocumentIssue = async issue => {
 			const full = { ...issue, issueScope: "page", blockingPath: "page_extraction", details: { ...issue.details, url: entry.url, label: entry.url } };
 			(page.documentIssues ||= []).push(full);
-			await this.store.upsertIssue({ ...full, sourceId: source.id, seenAt: this.now(), runId: run.runId });
+			const ev = await this.store.upsertIssue({ ...full, sourceId: source.id, seenAt: this.now(), runId: run.runId });
+			if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 			this.logger.warn("PDF extraction issue", { sourceId: source.id, code: issue.code, reason: issue.details?.reason, url: entry.url });
 		};
 		const parseDocument = result => toDocument(result, { gazetteClient: this.gazetteClient, ocrLanguages: entry.gazette?.ocrLanguages || source.gazette?.ocrLanguages, onIssue: onDocumentIssue });
@@ -211,7 +214,7 @@ export class Pipeline {
 
 	async recordIssues(source, issues, at, runId) {
 		for (const issue of issues) {
-			await this.store.upsertIssue({
+			const ev = await this.store.upsertIssue({
 				...issue,
 				issueScope: issue.schemeKey ? "scholarship" : "page",
 				blockingPath: issue.blockingPath || (issue.schemeKey ? null : "page_extraction"),
@@ -219,6 +222,7 @@ export class Pipeline {
 				seenAt: at,
 				runId,
 			});
+			if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 		}
 	}
 
@@ -415,7 +419,7 @@ export class Pipeline {
 				const result = await this.upsert(source, incoming, { blocking, guideline, at, runId, allIssues });
 				seen.add(candidate.schemeKey);
 				for (const issue of [...allIssues, ...result.extraIssues]) {
-					await this.store.upsertIssue({
+					const ev = await this.store.upsertIssue({
 						...noteIssue(candidate.schemeKey, issue),
 						issueScope: "scholarship",
 						...(result.blockingPath ? { blockingPath: result.blockingPath } : {}),
@@ -423,6 +427,7 @@ export class Pipeline {
 						seenAt: at,
 						runId,
 					});
+					if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 				}
 				run.counts[result.outcome] += 1;
 				if (result.dataChanged) run.counts.dataChanged += 1;
@@ -441,13 +446,14 @@ export class Pipeline {
 
 		// Page-level issues (no schemeKey)
 		for (const issue of pageIssues) {
-			await this.store.upsertIssue({
+			const ev = await this.store.upsertIssue({
 				...noteIssue(null, issue),
 				issueScope: "page",
 				blockingPath: "page_extraction",
 				seenAt: at,
 				runId,
 			});
+			if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 		}
 		// These were persisted during fetching, including failed optional PDFs.
 		// Keep their keys open without counting the same occurrence twice.
@@ -477,7 +483,7 @@ export class Pipeline {
 			run.counts.missingFromSource += 1;
 			if (record.freshness.missingRunCount >= (source.missingRunsBeforeReview ?? 3)) {
 				const existingCycles = await this.store.listCycles(record.schemeKey);
-				await this.store.upsertIssue({
+				const ev = await this.store.upsertIssue({
 					...noteIssue(record.schemeKey, {
 						code: "disappeared_from_source",
 						severity: "warning",
@@ -489,6 +495,7 @@ export class Pipeline {
 					seenAt: at,
 					runId,
 				});
+				if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 			}
 		}
 
@@ -797,15 +804,26 @@ export class Pipeline {
 		return { outcome, publication: saved.publication.state, extraIssues, newCycles, dataChanged: dataChanged && outcome !== "created", blockingPath, proposal };
 	}
 
-	async runAll(sources) {
+	async runAll(sources, { batchId = null } = {}) {
+		this._reviewEventsBuffer = [];
 		const reports = [];
-		for (const source of sources) {
-			try {
-				reports.push(await this.runSource(source));
-			} catch (error) {
-				// A bug in one source must not stop the others.
-				this.logger.error("source run crashed", { sourceId: source.id, error: error.stack });
-				reports.push({ sourceId: source.id, status: "failed", errors: [{ code: "CRASH", message: error.message }] });
+		try {
+			for (const source of sources) {
+				try {
+					reports.push(await this.runSource(source));
+				} catch (error) {
+					// A bug in one source must not stop the others.
+					this.logger.error("source run crashed", { sourceId: source.id, error: error.stack });
+					reports.push({ sourceId: source.id, status: "failed", errors: [{ code: "CRASH", message: error.message }] });
+				}
+			}
+		} finally {
+			const events = this._reviewEventsBuffer;
+			this._reviewEventsBuffer = [];
+			if (this.onReviewEvents && events.length) {
+				await this.onReviewEvents({ batchId, events }).catch((e) =>
+					this.logger.warn("admin review event recording failed", { error: e.message }),
+				);
 			}
 		}
 		return reports;

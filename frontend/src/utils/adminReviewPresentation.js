@@ -101,25 +101,264 @@ export function formatComparisonValue(field, value) {
 	return formatPolicyValue(value, field);
 }
 
+export const SYSTEM_METADATA_FIELDS = new Set([
+	"updatedAt",
+	"createdAt",
+	"stale",
+	"status",
+	"statusReason",
+	"statusComputedAt",
+	"dataHash",
+	"reviewVersion",
+	"reviewLock",
+	"eligibilityVersion",
+	"freshness",
+	"publication",
+	"publicationState",
+	"verified",
+	"lastSeenAt",
+	"firstSeenAt",
+	"lastChangedAt",
+	"lastVerifiedAt",
+	"lastSuccessfulCrawlAt",
+	"missingRunCount",
+	"missingSince",
+	"legacy",
+	"legacySnapshot",
+	"adoptedFromLegacy",
+	"id",
+	"_id",
+	"__v",
+	"fieldEvidence",
+	"provenanceQuotes",
+	"sourceSnapshotUrl",
+	"latestChangeSummary",
+	"hasChanges",
+]);
+
+export function isSystemMetadataField(path = "") {
+	const clean = String(path || "").trim();
+	if (!clean) return false;
+	const root = clean.split(".")[0].replace(/\[\d+\]$/, "");
+	if (SYSTEM_METADATA_FIELDS.has(root)) return true;
+	const leaf = clean.split(".").pop();
+	return ["updatedAt", "createdAt", "dataHash", "lastSeenAt", "firstSeenAt", "lastVerifiedAt", "lastSuccessfulCrawlAt"].includes(leaf);
+}
+
+export function isSemanticallyEmpty(value) {
+	if (value === undefined || value === null || value === "") return true;
+	if (Array.isArray(value)) return value.length === 0;
+	if (typeof value === "object" && !(value instanceof Date)) {
+		return Object.keys(value).length === 0;
+	}
+	return false;
+}
+
+function normalizeComparable(value) {
+	if (value instanceof Date) return value.toISOString();
+	if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(value)) {
+		const d = new Date(value);
+		if (!Number.isNaN(d.getTime())) return d.toISOString();
+	}
+	if (Array.isArray(value)) return value.map(normalizeComparable);
+	if (value && typeof value === "object") {
+		const out = {};
+		for (const k of Object.keys(value).sort()) {
+			const v = value[k];
+			if (v !== undefined) out[k] = normalizeComparable(v);
+		}
+		return out;
+	}
+	return value;
+}
+
+export function canonicalEqual(a, b) {
+	if (isSemanticallyEmpty(a) && isSemanticallyEmpty(b)) return true;
+	if (a === b) return true;
+	if (isSemanticallyEmpty(a) || isSemanticallyEmpty(b)) return false;
+	return JSON.stringify(normalizeComparable(a)) === JSON.stringify(normalizeComparable(b));
+}
+
+export function classifyChangeType(oldValue, newValue) {
+	const oldEmpty = isSemanticallyEmpty(oldValue);
+	const newEmpty = isSemanticallyEmpty(newValue);
+	if (oldEmpty && !newEmpty) return "added";
+	if (!oldEmpty && newEmpty) return "removed";
+	return "modified";
+}
+
+function formatRow(delta, index) {
+	const field = delta.field || "";
+	const eligibility = isEligibilityDelta(delta);
+	const label = delta.academicYear
+		? `${policyFieldLabel(field)} (AY ${delta.academicYear}${delta.applicationType ? ` · ${delta.applicationType}` : ""})`
+		: policyFieldLabel(field);
+	const changeType = delta.changeType || classifyChangeType(delta.oldValue, delta.newValue);
+	return {
+		key: `${field}-${index}`,
+		field,
+		label,
+		eligibility,
+		changeType,
+		isMetadata: isSystemMetadataField(field),
+		scope: delta.scope || (eligibility ? "eligibility" : "record"),
+		oldDisplay: formatComparisonValue(field, delta.oldValue),
+		newDisplay: formatComparisonValue(field, delta.newValue),
+		rawOld: delta.oldValue,
+		rawNew: delta.newValue,
+	};
+}
+
 export function buildComparisonRows(comparison = {}) {
 	const raw = Array.isArray(comparison.deltas) ? comparison.deltas : [];
-	return raw.map((delta, index) => {
-		const eligibility = isEligibilityDelta(delta);
-		const label = delta.academicYear
-			? `${policyFieldLabel(delta.field)} (AY ${delta.academicYear}${delta.applicationType ? ` · ${delta.applicationType}` : ""})`
-			: policyFieldLabel(delta.field);
-		return {
-			key: `${delta.field}-${index}`,
-			field: delta.field,
-			label,
-			eligibility,
-			scope: delta.scope || (eligibility ? "eligibility" : "record"),
-			oldDisplay: formatComparisonValue(delta.field, delta.oldValue),
-			newDisplay: formatComparisonValue(delta.field, delta.newValue),
-			rawOld: delta.oldValue,
-			rawNew: delta.newValue,
-		};
-	}).sort((a, b) => Number(b.eligibility) - Number(a.eligibility));
+	return raw
+		.map((delta, index) => formatRow(delta, index))
+		.sort((a, b) => Number(b.eligibility) - Number(a.eligibility));
+}
+
+function isPlainObject(value) {
+	return Boolean(value) && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+}
+
+function collectRecursiveDeltas(oldObj, newObj, prefix = "", out = []) {
+	if (canonicalEqual(oldObj, newObj)) return out;
+	if (isPlainObject(oldObj) && isPlainObject(newObj)) {
+		const keys = [...new Set([...Object.keys(oldObj), ...Object.keys(newObj)])].sort();
+		for (const key of keys) {
+			const path = prefix ? `${prefix}.${key}` : key;
+			const oldVal = oldObj[key];
+			const newVal = newObj[key];
+			if (canonicalEqual(oldVal, newVal)) continue;
+			if (isPlainObject(oldVal) && isPlainObject(newVal)) {
+				collectRecursiveDeltas(oldVal, newVal, path, out);
+			} else {
+				out.push({
+					field: path,
+					oldValue: oldVal ?? null,
+					newValue: newVal ?? null,
+					changeType: classifyChangeType(oldVal, newVal),
+				});
+			}
+		}
+		return out;
+	}
+	if (prefix) {
+		out.push({
+			field: prefix,
+			oldValue: oldObj ?? null,
+			newValue: newObj ?? null,
+			changeType: classifyChangeType(oldObj, newObj),
+		});
+	}
+	return out;
+}
+
+export function computeStructuredDiff(baseline, proposed) {
+	const allRaw = collectRecursiveDeltas(baseline || {}, proposed || {}, "", []);
+	const formatted = allRaw.map((d, i) => formatRow(d, i));
+	const policyDeltas = formatted
+		.filter((r) => !r.isMetadata)
+		.sort((a, b) => Number(b.eligibility) - Number(a.eligibility));
+	const metadataDeltas = formatted.filter((r) => r.isMetadata);
+	const summary = { added: 0, removed: 0, modified: 0, total: policyDeltas.length, metadataTotal: metadataDeltas.length };
+	for (const r of policyDeltas) {
+		summary[r.changeType] = (summary[r.changeType] || 0) + 1;
+	}
+	return { policyDeltas, metadataDeltas, summary };
+}
+
+export function buildDetailedComparison(comparison = {}) {
+	const hasBackendDeltas = Array.isArray(comparison?.deltas) && comparison.deltas.length > 0;
+	const hasBaseline = Boolean(comparison?.baseline && typeof comparison.baseline === "object");
+	const hasProposed = Boolean(comparison?.proposed && typeof comparison.proposed === "object");
+	const hasRecords = hasBaseline || hasProposed;
+	const dataHashMatch = hasBaseline && hasProposed
+		&& Boolean(comparison.baseline.dataHash)
+		&& comparison.baseline.dataHash === comparison.proposed.dataHash;
+
+	let source = "none";
+	let policyRows = [];
+	let metadataRows = [];
+
+	if (hasBackendDeltas) {
+		source = "backend";
+		const rows = buildComparisonRows(comparison);
+		policyRows = rows.filter((r) => !r.isMetadata);
+		metadataRows = rows.filter((r) => r.isMetadata);
+	} else if (hasBaseline && hasProposed) {
+		source = "computed";
+		const computed = computeStructuredDiff(comparison.baseline, comparison.proposed);
+		policyRows = computed.policyDeltas;
+		metadataRows = computed.metadataDeltas;
+	}
+
+	const summary = {
+		added: 0,
+		removed: 0,
+		modified: 0,
+		total: policyRows.length,
+		metadataTotal: metadataRows.length,
+	};
+	for (const r of policyRows) {
+		summary[r.changeType] = (summary[r.changeType] || 0) + 1;
+	}
+
+	return {
+		source,
+		policyRows,
+		metadataRows,
+		summary,
+		hasRecords,
+		dataHashMatch,
+		metadataOnly: source !== "none" && policyRows.length === 0 && metadataRows.length > 0,
+		identical: source !== "none" && policyRows.length === 0 && metadataRows.length === 0,
+	};
+}
+
+export function buildJsonDiffLines(baseline, proposed, maxLines = 400) {
+	const aText = JSON.stringify(normalizeComparable(baseline ?? null), null, 2) || "";
+	const bText = JSON.stringify(normalizeComparable(proposed ?? null), null, 2) || "";
+	const a = aText.split("\n");
+	const b = bText.split("\n");
+	if (a.length > maxLines || b.length > maxLines) {
+		return [
+			...a.map((text, idx) => ({ type: "removed", text, lineOld: idx + 1, lineNew: null })),
+			...b.map((text, idx) => ({ type: "added", text, lineOld: null, lineNew: idx + 1 })),
+		];
+	}
+	const n = a.length;
+	const m = b.length;
+	const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+	for (let i = n - 1; i >= 0; i--) {
+		for (let j = m - 1; j >= 0; j--) {
+			dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+		}
+	}
+	const lines = [];
+	let i = 0;
+	let j = 0;
+	while (i < n && j < m) {
+		if (a[i] === b[j]) {
+			lines.push({ type: "same", text: a[i], lineOld: i + 1, lineNew: j + 1 });
+			i += 1;
+			j += 1;
+		} else if (dp[i + 1][j] >= dp[i][j + 1]) {
+			lines.push({ type: "removed", text: a[i], lineOld: i + 1, lineNew: null });
+			i += 1;
+		} else {
+			lines.push({ type: "added", text: b[j], lineOld: null, lineNew: j + 1 });
+			j += 1;
+		}
+	}
+	while (i < n) {
+		lines.push({ type: "removed", text: a[i], lineOld: i + 1, lineNew: null });
+		i += 1;
+	}
+	while (j < m) {
+		lines.push({ type: "added", text: b[j], lineOld: null, lineNew: j + 1 });
+		j += 1;
+	}
+	return lines;
 }
 
 export function safeExternalUrl(raw) {

@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { ACTIONABLE_SEVERITIES, computeIssueNotificationFingerprint } from "../core/reviewNotifications.js";
 
 /**
  * Store contract used by the pipeline (implemented by MemoryStore and MongoStore):
@@ -226,8 +227,19 @@ export class MemoryStore {
 			&& incomingHash != null
 			&& existing.lastRejectedHash === incomingHash;
 		const nextStatus = unchangedRejection ? "rejected" : "open";
+		const reopened = Boolean(existing && ["resolved", "rejected", "approved"].includes(existing.status) && nextStatus === "open");
+		const fingerprint = computeIssueNotificationFingerprint({ ...issue, key });
+		const isActionable = ACTIONABLE_SEVERITIES.has(issue.severity) && !unchangedRejection;
+		let eventType = null;
+		if (isActionable) {
+			if (!existing) eventType = "created";
+			else if (reopened) eventType = "reopened";
+			else if (existing.lastNotifiedFingerprint !== fingerprint) eventType = "proposal_changed";
+		}
+		const shouldNotify = Boolean(eventType);
+
+		let id;
 		if (existing) {
-			const reopened = ["resolved", "rejected", "approved"].includes(existing.status) && nextStatus === "open";
 			const trail = [...(existing.auditTrail || [])];
 			if (reopened) {
 				trail.push({
@@ -242,22 +254,40 @@ export class MemoryStore {
 				status: nextStatus,
 				lastSeenAt: issue.seenAt,
 				...(reopened ? { resolvedAt: null } : {}),
+				...(shouldNotify ? { lastNotifiedFingerprint: fingerprint } : {}),
 				auditTrail: trail,
 				occurrences: existing.occurrences + 1,
 			});
+			id = existing.id;
 		} else {
+			id = newId();
 			this.issues.set(key, {
-				id: newId(),
+				id,
 				...clone(issue),
 				key,
 				issueScope: issue.issueScope || (issue.schemeKey ? "scholarship" : "page"),
 				status: "open",
+				lastNotifiedFingerprint: shouldNotify ? fingerprint : null,
 				auditTrail: [],
 				firstSeenAt: issue.seenAt,
 				lastSeenAt: issue.seenAt,
 				occurrences: 1,
 			});
 		}
+		return {
+			id: String(id),
+			key,
+			sourceId: issue.sourceId || null,
+			schemeKey: issue.schemeKey || null,
+			code: issue.code,
+			severity: issue.severity,
+			message: issue.message || "",
+			scholarshipTitle: issue.proposal?.proposed?.title || issue.details?.label || null,
+			eventType,
+			fingerprint,
+			shouldNotify,
+			seenAt: issue.seenAt,
+		};
 	}
 	async resolveIssues({ sourceId, schemeKey, keepKeys, at }) {
 		for (const issue of this.issues.values()) {

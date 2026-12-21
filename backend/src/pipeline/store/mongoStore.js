@@ -8,6 +8,7 @@ import SourceSnapshot from "../../models/SourceSnapshot.js";
 import SourceState from "../../models/SourceState.js";
 import CrawlRun from "../../models/CrawlRun.js";
 import IngestionIssue from "../../models/IngestionIssue.js";
+import { ACTIONABLE_SEVERITIES, computeIssueNotificationFingerprint } from "../core/reviewNotifications.js";
 import DocumentExtraction from "../../models/DocumentExtraction.js";
 import { issueKey } from "./memoryStore.js";
 
@@ -267,14 +268,26 @@ export class MongoStore {
 	async upsertIssue(issue) {
 		const key = issueKey(issue);
 		const { seenAt, ...rest } = issue;
-		const existing = await IngestionIssue.findOne({ key }).select({ status: 1, lastRejectedHash: 1, lastApprovedHash: 1 }).lean();
+		const existing = await IngestionIssue.findOne({ key })
+			.select({ _id: 1, status: 1, lastRejectedHash: 1, lastApprovedHash: 1, lastNotifiedFingerprint: 1 })
+			.lean();
 		const incomingHash = rest.proposal?.proposalHash ?? null;
 		const unchangedRejection = existing?.status === "rejected"
 			&& existing.lastRejectedHash != null
 			&& incomingHash != null
 			&& existing.lastRejectedHash === incomingHash;
 		const nextStatus = unchangedRejection ? "rejected" : "open";
-		const reopened = existing && ["resolved", "rejected", "approved"].includes(existing.status) && nextStatus === "open";
+		const reopened = Boolean(existing && ["resolved", "rejected", "approved"].includes(existing.status) && nextStatus === "open");
+		const fingerprint = computeIssueNotificationFingerprint({ ...rest, key });
+		const isActionable = ACTIONABLE_SEVERITIES.has(rest.severity) && !unchangedRejection;
+		let eventType = null;
+		if (isActionable) {
+			if (!existing) eventType = "created";
+			else if (reopened) eventType = "reopened";
+			else if (existing.lastNotifiedFingerprint !== fingerprint) eventType = "proposal_changed";
+		}
+		const shouldNotify = Boolean(eventType);
+
 		const update = {
 			$set: {
 				...rest,
@@ -283,6 +296,7 @@ export class MongoStore {
 				status: nextStatus,
 				lastSeenAt: seenAt,
 				...(reopened ? { resolvedAt: null } : {}),
+				...(shouldNotify ? { lastNotifiedFingerprint: fingerprint } : {}),
 			},
 			$setOnInsert: { firstSeenAt: seenAt },
 			$inc: { occurrences: 1 },
@@ -297,7 +311,22 @@ export class MongoStore {
 				},
 			} : {}),
 		};
-		await IngestionIssue.updateOne({ key }, update, { upsert: true });
+		const res = await IngestionIssue.updateOne({ key }, update, { upsert: true });
+		const id = existing?._id || res?.upsertedId || null;
+		return {
+			id: id ? String(id) : null,
+			key,
+			sourceId: rest.sourceId || null,
+			schemeKey: rest.schemeKey || null,
+			code: rest.code,
+			severity: rest.severity,
+			message: rest.message || "",
+			scholarshipTitle: rest.proposal?.proposed?.title || rest.details?.label || null,
+			eventType,
+			fingerprint,
+			shouldNotify,
+			seenAt,
+		};
 	}
 	async resolveIssues({ sourceId, schemeKey, keepKeys, at }) {
 		await IngestionIssue.updateMany(

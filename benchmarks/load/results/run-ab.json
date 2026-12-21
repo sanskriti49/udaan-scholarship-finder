@@ -1,0 +1,353 @@
+{
+  "timestamp": "2026-12-21T15:43:43.675Z",
+  "baseUrl": "http://127.0.0.1:5055",
+  "environment": {
+    "nodeVersion": "v22.22.0",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "healthBefore": {
+    "status": "healthy",
+    "revision": null,
+    "ingestion": {
+      "sourceCount": 11,
+      "browser": {
+        "available": true,
+        "checkedAt": "2026-12-21T15:43:31.056Z",
+        "version": "149.0.7827.55"
+      }
+    },
+    "timestamp": "2026-12-21T15:43:43.838Z",
+    "uptime": 128,
+    "environment": "development",
+    "services": {
+      "database": {
+        "status": "connected",
+        "healthy": true,
+        "startup": "ready",
+        "attempt": 2,
+        "lastFailure": "dns",
+        "nextRetryAt": null
+      },
+      "redis": {
+        "status": "connected",
+        "healthy": true
+      },
+      "crawlerScheduler": {
+        "active": false
+      },
+      "notificationScheduler": {
+        "active": false
+      }
+    }
+  },
+  "healthAfter": {
+    "status": "healthy",
+    "revision": null,
+    "ingestion": {
+      "sourceCount": 11,
+      "browser": {
+        "available": true,
+        "checkedAt": "2026-12-21T15:43:31.056Z",
+        "version": "149.0.7827.55"
+      }
+    },
+    "timestamp": "2026-12-21T15:45:07.055Z",
+    "uptime": 211,
+    "environment": "development",
+    "services": {
+      "database": {
+        "status": "connected",
+        "healthy": true,
+        "startup": "ready",
+        "attempt": 2,
+        "lastFailure": "dns",
+        "nextRetryAt": null
+      },
+      "redis": {
+        "status": "connected",
+        "healthy": true
+      },
+      "crawlerScheduler": {
+        "active": false
+      },
+      "notificationScheduler": {
+        "active": false
+      }
+    }
+  },
+  "results": {
+    "testA_health": {
+      "label": "testA_health",
+      "vus": 1,
+      "durationMs": 3341,
+      "total": 20,
+      "ok": 20,
+      "failed": 0,
+      "errorRatePct": 0,
+      "rps": 5.99,
+      "latencyMs": {
+        "min": 4.13,
+        "avg": 7.86,
+        "p50": 6.23,
+        "p95": 13.81,
+        "p99": 16.48,
+        "max": 16.48
+      },
+      "statusCodes": {
+        "200": 20
+      },
+      "cache": {
+        "HIT": 0,
+        "MISS": 0,
+        "BYPASS": 0,
+        "NONE": 20
+      },
+      "totalKB": 9.7,
+      "errors": [],
+      "process": {
+        "cpuDeltaSec": 0.047,
+        "avgCpuPercentOneCore": 1,
+        "rssStartMB": 178.7,
+        "rssEndMB": 179.03
+      }
+    },
+    "testB_cacheMissVsHit": {
+      "endpoints": [
+        {
+          "path": "/api/scholarships?page=1&limit=12",
+          "req1": {
+            "status": 200,
+            "xCache": "MISS",
+            "ms": 1274.15,
+            "bytes": 86790
+          },
+          "req2": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 196.93,
+            "bytes": 86790
+          },
+          "req3": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 128.34,
+            "bytes": 86790
+          }
+        },
+        {
+          "path": "/api/scholarships/featured",
+          "req1": {
+            "status": 200,
+            "xCache": "MISS",
+            "ms": 304.16,
+            "bytes": 44205
+          },
+          "req2": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 69.02,
+            "bytes": 44205
+          },
+          "req3": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 100.27,
+            "bytes": 44205
+          }
+        },
+        {
+          "path": "/api/scholarships?search=engineering&page=1&limit=12",
+          "req1": {
+            "status": 200,
+            "xCache": "MISS",
+            "ms": 307.96,
+            "bytes": 106432
+          },
+          "req2": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 163.54,
+            "bytes": 106432
+          },
+          "req3": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 152.4,
+            "bytes": 106432
+          }
+        },
+        {
+          "path": "/api/scholarships/suggestions?q=merit",
+          "req1": {
+            "status": 200,
+            "xCache": "MISS",
+            "ms": 120.21,
+            "bytes": 2948
+          },
+          "req2": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 423.73,
+            "bytes": 2948
+          },
+          "req3": {
+            "status": 200,
+            "xCache": "HIT",
+            "ms": 72.31,
+            "bytes": 2948
+          }
+        }
+      ]
+    },
+    "testB_publicScholarships": [
+      {
+        "label": "public_scholarships_1vu",
+        "vus": 1,
+        "durationMs": 15082,
+        "total": 15,
+        "ok": 15,
+        "failed": 0,
+        "errorRatePct": 0,
+        "rps": 0.99,
+        "latencyMs": {
+          "min": 68.32,
+          "avg": 140.47,
+          "p50": 154.28,
+          "p95": 218.83,
+          "p99": 218.83,
+          "max": 218.83
+        },
+        "statusCodes": {
+          "200": 15
+        },
+        "cache": {
+          "HIT": 15,
+          "MISS": 0,
+          "BYPASS": 0,
+          "NONE": 0
+        },
+        "totalKB": 936.1,
+        "errors": [],
+        "process": {
+          "cpuDeltaSec": 1.266,
+          "avgCpuPercentOneCore": 7.5,
+          "rssStartMB": 190.32,
+          "rssEndMB": 154.43
+        }
+      },
+      {
+        "label": "public_scholarships_5vu",
+        "vus": 5,
+        "durationMs": 15155,
+        "total": 83,
+        "ok": 83,
+        "failed": 0,
+        "errorRatePct": 0,
+        "rps": 5.48,
+        "latencyMs": {
+          "min": 65.06,
+          "avg": 131.59,
+          "p50": 115.77,
+          "p95": 218.39,
+          "p99": 575.22,
+          "max": 575.22
+        },
+        "statusCodes": {
+          "200": 83
+        },
+        "cache": {
+          "HIT": 83,
+          "MISS": 0,
+          "BYPASS": 0,
+          "NONE": 0
+        },
+        "totalKB": 5217.1,
+        "errors": [],
+        "process": {
+          "cpuDeltaSec": 1.453,
+          "avgCpuPercentOneCore": 8.6,
+          "rssStartMB": 154.43,
+          "rssEndMB": 165.28
+        }
+      },
+      {
+        "label": "public_scholarships_10vu",
+        "vus": 10,
+        "durationMs": 15305,
+        "total": 147,
+        "ok": 147,
+        "failed": 0,
+        "errorRatePct": 0,
+        "rps": 9.6,
+        "latencyMs": {
+          "min": 64.97,
+          "avg": 126.76,
+          "p50": 105.22,
+          "p95": 281.61,
+          "p99": 344.62,
+          "max": 376.32
+        },
+        "statusCodes": {
+          "200": 147
+        },
+        "cache": {
+          "HIT": 147,
+          "MISS": 0,
+          "BYPASS": 0,
+          "NONE": 0
+        },
+        "totalKB": 9130.3,
+        "errors": [],
+        "process": {
+          "cpuDeltaSec": 3,
+          "avgCpuPercentOneCore": 17.9,
+          "rssStartMB": 163.98,
+          "rssEndMB": 169.46
+        }
+      },
+      {
+        "label": "public_scholarships_15vu",
+        "vus": 15,
+        "durationMs": 15033,
+        "total": 370,
+        "ok": 43,
+        "failed": 327,
+        "errorRatePct": 88.38,
+        "rps": 24.61,
+        "latencyMs": {
+          "min": 31.27,
+          "avg": 53.05,
+          "p50": 36.78,
+          "p95": 137.24,
+          "p99": 365.92,
+          "max": 400.58
+        },
+        "statusCodes": {
+          "200": 43,
+          "429": 327
+        },
+        "cache": {
+          "HIT": 43,
+          "MISS": 0,
+          "BYPASS": 0,
+          "NONE": 327
+        },
+        "totalKB": 2938.8,
+        "errors": [],
+        "process": {
+          "cpuDeltaSec": 2.203,
+          "avgCpuPercentOneCore": 13.4,
+          "rssStartMB": 169.46,
+          "rssEndMB": 174.96
+        }
+      }
+    ],
+    "testB_abortedReason": "Stopped after 15 VUs: unexpected 429 rate limit triggered",
+    "testC_authenticated": [],
+    "testC_abortedReason": null,
+    "testC_skippedReason": null,
+    "testD_loginSafe": null,
+    "testD_skippedReason": null
+  }
+}

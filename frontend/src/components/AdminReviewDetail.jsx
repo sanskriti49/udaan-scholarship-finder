@@ -1,11 +1,12 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
+	AlertCircle,
 	AlertTriangle,
 	ArrowUpRight,
 	CheckCircle2,
-	Clock,
+	ChevronRight,
 	FileText,
-	History,
+	Loader2,
 	PauseCircle,
 	ShieldAlert,
 	ShieldCheck,
@@ -15,52 +16,287 @@ import {
 import AdminCorrectionForm from "./AdminCorrectionForm.jsx";
 import {
 	BLOCKING_PATH_LABELS,
-	buildComparisonRows,
+	buildDetailedComparison,
+	buildJsonDiffLines,
+	canonicalEqual,
 	formatIssueCode,
 	formatIssueStatusBadge,
 	formatPublicationBadge,
 	formatTimestamp,
 	safeExternalUrl,
 } from "../utils/adminReviewPresentation.js";
-import { approveIngestionIssue, holdIngestionIssue, rejectIngestionIssue } from "../services/adminReviewService.js";
+import {
+	approveIngestionIssue,
+	holdIngestionIssue,
+	rejectIngestionIssue,
+} from "../services/adminReviewService.js";
 
+/* ---------- diff helpers ---------- */
+const isObj = (v) =>
+	v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
+const isObjectArray = (v) => Array.isArray(v) && v.length > 0 && v.every(isObj);
+const idOf = (it, i) =>
+	it.code ?? it.id ?? it.key ?? it.field ?? it.name ?? it.title ?? `#${i}`;
+const nameOf = (it) =>
+	it.name ?? it.title ?? it.label ?? it.code ?? it.field ?? it.id ?? "Item";
+const labelize = (k) =>
+	String(k)
+		.replace(/([A-Z])/g, " $1")
+		.replace(/_/g, " ")
+		.replace(/^./, (c) => c.toUpperCase());
+function fmt(v) {
+	if (v == null || v === "") return "Not recorded";
+	if (typeof v === "boolean") return v ? "Yes" : "No";
+	if (typeof v === "object") return JSON.stringify(v);
+	return String(v);
+}
+
+function diffItems(oldArr = [], newArr = []) {
+	const o = new Map(oldArr.map((it, i) => [String(idOf(it, i)), it]));
+	const n = new Map(newArr.map((it, i) => [String(idOf(it, i)), it]));
+	const out = { removed: [], added: [], changed: [], same: 0 };
+	for (const [k, a] of o) {
+		if (!n.has(k)) {
+			out.removed.push(a);
+			continue;
+		}
+		const b = n.get(k);
+		if (canonicalEqual(a, b)) {
+			out.same += 1;
+			continue;
+		}
+		const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+			(key) => !canonicalEqual(a[key], b[key]),
+		);
+		out.changed.push({
+			name: nameOf(b),
+			fields: keys.map((key) => ({ key, from: a[key], to: b[key] })),
+		});
+	}
+	for (const [k, b] of n) if (!o.has(k)) out.added.push(b);
+	return out;
+}
+
+function ItemSummary({ item }) {
+	const rest = Object.entries(item)
+		.filter(([, v]) => v != null && v !== "" && typeof v !== "object")
+		.map(([k, v]) => `${labelize(k)}: ${fmt(v)}`)
+		.slice(0, 4)
+		.join(", ");
+	return (
+		<li className="rv-item">
+			<span className="rv-item-name">{nameOf(item)}</span>
+			{rest && <span className="rv-item-sub">{rest}</span>}
+		</li>
+	);
+}
+
+function ArrayCol({ diff, side }) {
+	const items = side === "old" ? diff.removed : diff.added;
+	const empty = items.length === 0 && diff.changed.length === 0;
+	return (
+		<>
+			{empty && <span className="rv-muted">No item changed on this side.</span>}
+			<ul className="rv-items">
+				{items.map((it, i) => (
+					<ItemSummary key={`i${i}`} item={it} />
+				))}
+				{diff.changed.map((c, i) => (
+					<li key={`c${i}`} className="rv-item">
+						<span className="rv-item-name">{c.name}</span>
+						{c.fields.map((f) => (
+							<span key={f.key} className="rv-item-chg">
+								{labelize(f.key)}: {fmt(side === "old" ? f.from : f.to)}
+							</span>
+						))}
+					</li>
+				))}
+			</ul>
+			{diff.same > 0 && (
+				<span className="rv-hidden-n">
+					{diff.same} unchanged item{diff.same === 1 ? "" : "s"} hidden
+				</span>
+			)}
+		</>
+	);
+}
+
+const CHANGE_TONE = {
+	added: "published",
+	removed: "rejected",
+	modified: "warning",
+};
+const CHANGE_LABEL = {
+	added: "Added",
+	removed: "Removed",
+	modified: "Changed",
+};
+
+function DiffRow({ row }) {
+	const arrayDiff =
+		(isObjectArray(row.rawOld) || isObjectArray(row.rawNew)) &&
+		(row.rawOld == null || Array.isArray(row.rawOld)) &&
+		(row.rawNew == null || Array.isArray(row.rawNew))
+			? diffItems(row.rawOld || [], row.rawNew || [])
+			: null;
+	return (
+		<div className={`rv-diff-row ${row.eligibility ? "is-rule" : ""}`}>
+			<div className="rv-diff-h">
+				<span
+					className={`rv-pill rv-pill--${CHANGE_TONE[row.changeType] || "neutral"}`}
+				>
+					{CHANGE_LABEL[row.changeType] || "Changed"}
+				</span>
+				<span className="rv-diff-label">{row.label}</span>
+				{row.eligibility && (
+					<span className="rv-pill rv-pill--info">Eligibility</span>
+				)}
+			</div>
+			<div className="rv-diff-cols">
+				<div className="rv-old">
+					<span className="rv-cap">Before</span>
+					{arrayDiff ? (
+						<ArrayCol diff={arrayDiff} side="old" />
+					) : (
+						<div className="rv-val">{row.oldDisplay}</div>
+					)}
+				</div>
+				<div className="rv-new">
+					<span className="rv-cap">After</span>
+					{arrayDiff ? (
+						<ArrayCol diff={arrayDiff} side="new" />
+					) : (
+						<div className="rv-val">{row.newDisplay}</div>
+					)}
+				</div>
+			</div>
+		</div>
+	);
+}
+
+function JsonDiff({ baseline, proposed }) {
+	const lines = useMemo(
+		() => buildJsonDiffLines(baseline, proposed),
+		[baseline, proposed],
+	);
+	const keep = new Set();
+	lines.forEach((l, i) => {
+		if (l.type !== "same") for (let d = -2; d <= 2; d += 1) keep.add(i + d);
+	});
+	if (keep.size === 0) return <p className="rv-muted">No differences.</p>;
+	const out = [];
+	let gap = false;
+	lines.forEach((l, i) => {
+		if (keep.has(i)) {
+			gap = false;
+			out.push(
+				<div key={i} className={`rv-jl rv-jl--${l.type}`}>
+					<span className="rv-jl-sign">
+						{l.type === "added" ? "+" : l.type === "removed" ? "−" : ""}
+					</span>
+					{l.text}
+				</div>,
+			);
+		} else if (!gap) {
+			gap = true;
+			out.push(
+				<div key={`g${i}`} className="rv-jl rv-jl--gap">
+					⋯
+				</div>,
+			);
+		}
+	});
+	return <div className="rv-jsondiff">{out}</div>;
+}
+
+/* ---------- component ---------- */
 export default function AdminReviewDetail({ detail, onActionCompleted }) {
-	const { issue, source, crawlRun, scholarship, comparison, snapshots, evidenceChecks, versions, eligibilityVersions, approval, concurrency } = detail;
-	const [showEditor, setShowEditor] = useState(Boolean(approval?.requiresCorrection));
+	const {
+		issue,
+		source,
+		crawlRun,
+		scholarship,
+		comparison,
+		snapshots,
+		evidenceChecks,
+		versions,
+		eligibilityVersions,
+		approval,
+		concurrency,
+	} = detail;
+	const [tab, setTab] = useState("changes");
+	const [showEditor, setShowEditor] = useState(
+		Boolean(approval?.requiresCorrection),
+	);
 	const [corrections, setCorrections] = useState(null);
 	const [correctionError, setCorrectionError] = useState(null);
 	const [reason, setReason] = useState("");
 	const [submitting, setSubmitting] = useState(null);
 	const [actionFeedback, setActionFeedback] = useState(null);
 	const [snapshotDraft, setSnapshotDraft] = useState(null);
+	const [rawOpen, setRawOpen] = useState(false);
 	const requestIdsRef = useRef({});
 
-	const pubBadge = formatPublicationBadge(issue.issueScope, scholarship?.publicationState ?? (issue.issueScope === "scholarship" ? comparison?.proposed?.publicationState : null));
+	const pubBadge = formatPublicationBadge(
+		issue.issueScope,
+		scholarship?.publicationState ??
+			(issue.issueScope === "scholarship"
+				? comparison?.proposed?.publicationState
+				: null),
+	);
 	const statusBadge = formatIssueStatusBadge(issue);
-	const diffRows = buildComparisonRows(comparison);
+	const detailed = useMemo(
+		() => buildDetailedComparison(comparison),
+		[comparison],
+	);
+	const { summary } = detailed;
 	const canAct = ["open", "acknowledged"].includes(issue.status);
+	const unverified = (evidenceChecks || []).filter((ev) => !ev.verified).length;
+	const historyCount =
+		(versions?.length || 0) +
+		(eligibilityVersions?.length || 0) +
+		(issue.auditTrail?.length || 0);
+
+	const tabs = [
+		{ id: "changes", label: "Changes", n: summary.total },
+		{
+			id: "evidence",
+			label: "Evidence",
+			n: evidenceChecks?.length || 0,
+			bad: unverified > 0,
+		},
+		{ id: "history", label: "History", n: historyCount },
+	];
 
 	function requestIdFor(actionKey) {
-		if (!requestIdsRef.current[actionKey]) {
+		if (!requestIdsRef.current[actionKey])
 			requestIdsRef.current[actionKey] = crypto.randomUUID();
-		}
 		return requestIdsRef.current[actionKey];
 	}
 
 	async function runAction(action) {
 		setActionFeedback(null);
 		if (action === "approve" && showEditor && correctionError) {
-			setActionFeedback({ type: "error", message: `Fix invalid correction syntax first: ${correctionError}` });
+			setActionFeedback({
+				type: "error",
+				message: `Fix the correction first: ${correctionError}`,
+			});
+			setTab("changes");
 			return;
 		}
 		if (["reject", "hold"].includes(action) && reason.trim().length < 5) {
-			setActionFeedback({ type: "error", message: "Enter at least 5 characters explaining your decision." });
+			setActionFeedback({
+				type: "error",
+				message: "Add a short note (5+ characters) to explain your decision.",
+			});
 			return;
 		}
 		setSubmitting(action);
 		try {
 			const payloadBase = {
-				requestId: requestIdFor(`${action}:${concurrency?.expectedProposalHash || "none"}`),
+				requestId: requestIdFor(
+					`${action}:${concurrency?.expectedProposalHash || "none"}`,
+				),
 				concurrency,
 				...(reason.trim() ? { reason: reason.trim() } : {}),
 			};
@@ -75,340 +311,570 @@ export default function AdminReviewDetail({ detail, onActionCompleted }) {
 			} else {
 				result = await holdIngestionIssue(issue.id, payloadBase);
 			}
-			delete requestIdsRef.current[`${action}:${concurrency?.expectedProposalHash || "none"}`];
-			const msg = action === "approve"
-				? "Update validated, versioned, and published cleanly."
-				: action === "reject"
-					? "Proposal rejected; previously trusted scholarship record preserved."
-					: "Issue marked under review without publishing uncertain data.";
-			setActionFeedback({ type: "success", message: result?.data?.idempotent ? `${msg} (Duplicate submission ignored idempotently.)` : msg });
+			delete requestIdsRef.current[
+				`${action}:${concurrency?.expectedProposalHash || "none"}`
+			];
+			const msg =
+				action === "approve"
+					? "Approved and published."
+					: action === "reject"
+						? "Rejected. The existing record is unchanged."
+						: "Moved to under review. Nothing was published.";
+			setActionFeedback({
+				type: "success",
+				message: result?.data?.idempotent
+					? `${msg} (Duplicate submission ignored.)`
+					: msg,
+			});
 			await onActionCompleted?.();
 		} catch (err) {
-			const msg = err.response?.data?.message || err.message || "Action failed.";
-			setActionFeedback({ type: "error", message: msg });
+			setActionFeedback({
+				type: "error",
+				message: err.response?.data?.message || err.message || "Action failed.",
+			});
 		} finally {
 			setSubmitting(null);
 		}
 	}
 
 	const officialLinks = [
-		["Portal / Listing", scholarship?.sourceUrl || comparison?.proposed?.sourceUrl || issue.details?.url],
-		["Official Guidelines", scholarship?.officialLinks?.guidelinesUrl || comparison?.proposed?.officialLinks?.guidelinesUrl],
-		["Application Portal", scholarship?.applicationLink || comparison?.proposed?.applicationLink],
-		["Detail Page", scholarship?.officialLinks?.detailUrl || comparison?.proposed?.officialLinks?.detailUrl],
+		[
+			"Listing",
+			scholarship?.sourceUrl ||
+				comparison?.proposed?.sourceUrl ||
+				issue.details?.url,
+		],
+		[
+			"Guidelines",
+			scholarship?.officialLinks?.guidelinesUrl ||
+				comparison?.proposed?.officialLinks?.guidelinesUrl,
+		],
+		[
+			"Apply",
+			scholarship?.applicationLink || comparison?.proposed?.applicationLink,
+		],
+		[
+			"Details",
+			scholarship?.officialLinks?.detailUrl ||
+				comparison?.proposed?.officialLinks?.detailUrl,
+		],
 	].filter(([, url]) => Boolean(safeExternalUrl(url)));
 
+	const title =
+		scholarship?.title ||
+		comparison?.proposed?.title ||
+		(issue.issueScope === "page"
+			? `${source?.name || issue.sourceId} extraction issue`
+			: issue.schemeKey);
+	const sourceName = source?.name || issue.sourceName;
+
 	return (
-		<article className="ar-detail-panel" aria-label="Ingestion issue detail">
-			<div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-				<div>
-					<div className="flex flex-wrap items-center gap-2 mb-1.5">
-						<span className={`ar-pill ar-pill--${issue.severity}`}>{issue.severity}</span>
-						<span className={`ar-pill ar-pill--${statusBadge.tone}`}>
-							{statusBadge.label}
-						</span>
-						<span className={`ar-pill ar-pill--${pubBadge.tone}`}>
-							Publication: {pubBadge.label}
-						</span>
-						{issue.issueScope === "page" && <span className="ar-pill ar-pill--page">Source / Page Issue</span>}
-					</div>
-					<h2 className="ar-title" style={{ fontSize: "1.35rem" }}>
-						{scholarship?.title || comparison?.proposed?.title || (issue.issueScope === "page" ? `${source?.name || issue.sourceId} — Extraction Issue` : issue.schemeKey)}
-					</h2>
-					<p className="text-xs text-[#4b695c] mt-1">
-						Code: <code className="ar-mono">{issue.code}</code> ({formatIssueCode(issue.code)})
-						{issue.blockingPath && ` · ${BLOCKING_PATH_LABELS[issue.blockingPath] || issue.blockingPath}`}
-						{` · Seen ${issue.occurrences || 1}x (latest ${formatTimestamp(issue.lastSeenAt)})`}
-					</p>
-				</div>
-			</div>
-
-			<div className="ar-banner ar-banner--warn mb-3">
-				<strong>Issue detail:</strong> {issue.message}
-			</div>
-
-			{issue.status === "approved" && issue.review?.publicationPending && (
-				<div className="ar-banner ar-banner--warn mb-3" role="status">
-					<strong>Approval staged — publication pending:</strong>{" "}
-					{issue.review?.reconciliationError
-						? `Last reconciliation attempt failed (${issue.review.reconciliationError}). Reload or run reconciliation to retry.`
-						: "Version history is staged; final scholarship publication has not completed yet."}
-				</div>
-			)}
-
-			{!approval?.approvalEligible && (
-				<div className="ar-banner ar-banner--danger" role="alert">
-					<strong className="inline-flex items-center gap-1.5"><ShieldAlert size={15} /> Direct Approval Disabled:</strong>{" "}
-					{approval?.reason || "Source extraction failed or requires parser fixes before publishing."}
-				</div>
-			)}
-
-			{crawlRun && (
-				<div className="text-xs bg-[#f4f6f0] border border-[#cbd9d0] rounded p-2.5 mb-3">
-					<strong>Crawl run <code className="ar-mono">{crawlRun.runId}</code>:</strong> status <strong>{crawlRun.status}</strong> · {formatTimestamp(crawlRun.startedAt)}
-					{crawlRun.failures?.length > 0 && (
-						<div className="text-red-800 mt-1">
-							Failures: {crawlRun.failures.map((f) => `${f.code || "ERR"}: ${f.message}`).join(" | ")}
-						</div>
+		<article className="rv-panel" aria-label="Issue detail">
+			<div className="rv-p-head">
+				<div className="rv-tags">
+					<span className={`rv-pill rv-pill--${issue.severity}`}>
+						{issue.severity}
+					</span>
+					<span className={`rv-pill rv-pill--${statusBadge.tone}`}>
+						{statusBadge.label}
+					</span>
+					<span className={`rv-pill rv-pill--${pubBadge.tone}`}>
+						{pubBadge.label}
+					</span>
+					{issue.issueScope === "page" && (
+						<span className="rv-pill rv-pill--page">Source issue</span>
 					)}
 				</div>
-			)}
+				<h2 className="rv-h2">{title}</h2>
+				<p className="rv-p-sub">
+					{formatIssueCode(issue.code)}
+					{sourceName ? ` from ${sourceName}` : ""}
+				</p>
 
-			<section className="ar-section">
-				<h3 className="ar-section-title">What Changed — Side-by-Side Comparison</h3>
-				{diffRows.length > 0 ? (
-					<div className="ar-diff-grid">
-						{diffRows.map((row) => (
-							<div key={row.key} className={`ar-diff-row ${row.eligibility ? "is-eligibility" : ""}`}>
-								<div className="ar-diff-head">
-									<span>{row.label}</span>
-									{row.eligibility && <span className="ar-pill ar-pill--published">Eligibility rule</span>}
-								</div>
-								<div className="ar-diff-cols">
-									<div className="ar-diff-old">
-										<span className="ar-diff-caption">Previously Stored</span>
-										{row.oldDisplay}
-									</div>
-									<div className="ar-diff-new">
-										<span className="ar-diff-caption">Newly Extracted</span>
-										{row.newDisplay}
-									</div>
-								</div>
-							</div>
-						))}
+				<div
+					className="rv-note rv-note--info"
+					style={{ marginTop: 14, marginBottom: 0 }}
+				>
+					<AlertCircle size={16} />
+					<span>{issue.message}</span>
+				</div>
+
+				{issue.status === "approved" && issue.review?.publicationPending && (
+					<div
+						className="rv-note rv-note--warn"
+						style={{ marginTop: 10, marginBottom: 0 }}
+						role="status"
+					>
+						<AlertTriangle size={16} />
+						<span>
+							<b>Approved, not published yet.</b>{" "}
+							{issue.review?.reconciliationError
+								? `Last attempt failed: ${issue.review.reconciliationError}. Reload or run reconciliation to retry.`
+								: "Version history is saved but the scholarship hasn't gone live."}
+						</span>
 					</div>
-				) : (
-					<p className="text-sm text-[#355246]">
-						{issue.issueScope === "page"
-							? "No single-scholarship diff is available because extraction failed at the source listing/document level."
-							: "No field-level delta was attached to this issue. Inspect stored and snapshot data below before deciding."}
-					</p>
 				)}
-
-				{(comparison?.baseline || comparison?.proposed) && (
-					<details className="mt-3 text-xs">
-						<summary className="cursor-pointer font-bold text-[#065f46]">Inspect full stored vs extracted payloads</summary>
-						<div className="ar-diff-cols mt-2 border border-[#cbd9d0] rounded">
-							<div className="ar-diff-old">
-								<span className="ar-diff-caption">Stored baseline record</span>
-								<pre className="ar-mono overflow-auto max-h-64">{JSON.stringify(comparison.baseline, null, 2)}</pre>
-							</div>
-							<div className="ar-diff-new">
-								<span className="ar-diff-caption">Extracted proposal record</span>
-								<pre className="ar-mono overflow-auto max-h-64">{JSON.stringify(comparison.proposed, null, 2)}</pre>
-							</div>
-						</div>
-					</details>
-				)}
-			</section>
-
-			<section className="ar-section">
-				<h3 className="ar-section-title">Official Links & Supporting Evidence</h3>
-				{officialLinks.length > 0 && (
-					<div className="flex flex-wrap gap-2 mb-3">
-						{officialLinks.map(([label, rawUrl]) => (
-							<a
-								key={label}
-								href={safeExternalUrl(rawUrl)}
-								target="_blank"
-								rel="noopener noreferrer"
-								className="ar-btn ar-btn--secondary text-xs py-1 px-2.5"
-							>
-								{label} <ArrowUpRight size={13} />
-							</a>
-						))}
+				{!approval?.approvalEligible && (
+					<div
+						className="rv-note rv-note--bad"
+						style={{ marginTop: 10, marginBottom: 0 }}
+						role="alert"
+					>
+						<ShieldAlert size={16} />
+						<span>
+							<b>Can't approve.</b>{" "}
+							{approval?.reason ||
+								"The source extraction failed and needs a parser fix first."}
+						</span>
 					</div>
 				)}
 
-				{evidenceChecks?.length > 0 ? (
-					evidenceChecks.map((ev, i) => (
-						<div key={i} className="ar-quote-card">
-							<div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-								<span className="text-xs font-bold uppercase tracking-wider text-[#022c22]">
-									{ev.field || "evidence"} · {ev.origin}
-								</span>
-								<span className={`ar-pill ${ev.verified ? "ar-pill--approved" : "ar-pill--rejected"}`}>
-									{ev.verified ? <><ShieldCheck size={12} /> Verified in snapshot</> : <><AlertTriangle size={12} /> {ev.verifyReason || "Unverified"}</>}
-								</span>
-							</div>
-							<blockquote>{ev.quote || "(Empty quotation)"}</blockquote>
-							<div className="text-xs text-[#4b695c]">
-								Snapshot <code className="ar-mono">{ev.snapshotId || "none"}</code>{ev.page ? ` · Page ${ev.page}` : ""}
-							</div>
-						</div>
-					))
-				) : (
-					<p className="text-xs text-[#4b695c]">No extracted field quotations attached.</p>
+				<details className="rv-tech">
+					<summary>
+						<ChevronRight size={14} /> Technical details
+					</summary>
+					<dl className="rv-tech-grid">
+						<dt>Code</dt>
+						<dd>
+							<code className="rv-mono">{issue.code}</code>
+						</dd>
+						{issue.blockingPath && (
+							<>
+								<dt>Blocks</dt>
+								<dd>
+									{BLOCKING_PATH_LABELS[issue.blockingPath] ||
+										issue.blockingPath}
+								</dd>
+							</>
+						)}
+						<dt>Seen</dt>
+						<dd>
+							{issue.occurrences || 1}x, last{" "}
+							{formatTimestamp(issue.lastSeenAt)}
+						</dd>
+						{crawlRun && (
+							<>
+								<dt>Crawl run</dt>
+								<dd>
+									<code className="rv-mono">{crawlRun.runId}</code> (
+									{crawlRun.status}), started{" "}
+									{formatTimestamp(crawlRun.startedAt)}
+									{crawlRun.failures?.length > 0 && (
+										<div className="rv-fail">
+											{crawlRun.failures
+												.map((f) => `${f.code || "ERR"}: ${f.message}`)
+												.join(" | ")}
+										</div>
+									)}
+								</dd>
+							</>
+						)}
+					</dl>
+				</details>
+			</div>
+
+			<div className="rv-tabs" role="tablist" aria-label="Issue sections">
+				{tabs.map((t) => (
+					<button
+						key={t.id}
+						type="button"
+						role="tab"
+						aria-selected={tab === t.id}
+						className={`rv-tab ${tab === t.id ? "is-on" : ""}`}
+						onClick={() => setTab(t.id)}
+					>
+						{t.label}
+						<span className={`rv-tab-n ${t.bad ? "is-bad" : ""}`}>{t.n}</span>
+					</button>
+				))}
+			</div>
+
+			<div className="rv-p-body" role="tabpanel">
+				{tab === "changes" && (
+					<>
+						<section className="rv-sec">
+							{summary.total > 0 ? (
+								<>
+									<div className="rv-sum">
+										{summary.added > 0 && (
+											<span className="rv-pill rv-pill--published">
+												{summary.added} added
+											</span>
+										)}
+										{summary.removed > 0 && (
+											<span className="rv-pill rv-pill--rejected">
+												{summary.removed} removed
+											</span>
+										)}
+										{summary.modified > 0 && (
+											<span className="rv-pill rv-pill--warning">
+												{summary.modified} changed
+											</span>
+										)}
+									</div>
+									<div className="rv-diff">
+										{detailed.policyRows.map((row) => (
+											<DiffRow key={row.key} row={row} />
+										))}
+									</div>
+								</>
+							) : detailed.identical ? (
+								<p className="rv-muted">
+									The stored and extracted records are identical.
+								</p>
+							) : detailed.metadataOnly ? (
+								<p className="rv-muted">
+									Only system fields changed (timestamps, hashes). Nothing
+									students would see.
+								</p>
+							) : (
+								<p className="rv-muted">
+									{issue.issueScope === "page"
+										? "Extraction failed for the whole source, so there is no field comparison."
+										: "No comparison data was attached. Check the Evidence tab before deciding."}
+								</p>
+							)}
+
+							{detailed.metadataRows.length > 0 && (
+								<details className="rv-raw">
+									<summary>
+										System fields ({detailed.metadataRows.length})
+									</summary>
+									<ul className="rv-meta-list">
+										{detailed.metadataRows.map((r) => (
+											<li key={r.key}>
+												<span className="rv-mono rv-muted">{r.field}</span>
+												<span>
+													{r.oldDisplay} → {r.newDisplay}
+												</span>
+											</li>
+										))}
+									</ul>
+								</details>
+							)}
+
+							{detailed.hasRecords && (
+								<details
+									className="rv-raw"
+									onToggle={(e) => setRawOpen(e.currentTarget.open)}
+								>
+									<summary>Raw JSON diff</summary>
+									{rawOpen && (
+										<JsonDiff
+											baseline={comparison?.baseline}
+											proposed={comparison?.proposed}
+										/>
+									)}
+								</details>
+							)}
+						</section>
+
+						{showEditor && canAct && approval?.approvalEligible && (
+							<section className="rv-sec">
+								<AdminCorrectionForm
+									key={`${issue.id}:${snapshotDraft?.snapshotId || ""}:${snapshotDraft?.quote || ""}`}
+									issueId={issue.id}
+									sourceRecord={comparison?.proposed || scholarship}
+									snapshots={snapshots}
+									initialQuoteDraft={snapshotDraft}
+									onChangeCorrections={(payload, err) => {
+										setCorrections(payload);
+										setCorrectionError(err);
+									}}
+								/>
+							</section>
+						)}
+					</>
 				)}
 
-				{snapshots?.length > 0 && (
-					<div className="mt-3">
-						<h4 className="text-xs font-bold uppercase tracking-wider text-[#022c22] mb-1.5 flex items-center gap-1.5">
-							<FileText size={14} /> Immutable Source Snapshots ({snapshots.length})
-						</h4>
-						{snapshots.map((snap) => (
-							<details key={snap.id} className="mb-2 border border-[#cbd9d0] rounded bg-white p-2">
-								<summary className="cursor-pointer text-xs font-semibold text-[#022c22]">
-									[{snap.kind?.toUpperCase() || "DOC"}] {snap.url} · Fetched {formatTimestamp(snap.fetchedAt)}
-									{snap.quality?.requiresManualReview && " · Manual review flagged"}
-								</summary>
-								<div className="text-xs text-[#4b695c] my-1.5 ar-mono">
-									ID: {snap.id} · SHA-256: {snap.sha256 || "n/a"} · TextHash: {snap.textHash || "n/a"}
+				{tab === "evidence" && (
+					<>
+						{officialLinks.length > 0 && (
+							<section className="rv-sec">
+								<div className="rv-links">
+									{officialLinks.map(([label, rawUrl]) => (
+										<a
+											key={label}
+											href={safeExternalUrl(rawUrl)}
+											target="_blank"
+											rel="noopener noreferrer"
+											className="rv-btn rv-btn--soft rv-btn--sm"
+										>
+											{label} <ArrowUpRight size={13} />
+										</a>
+									))}
 								</div>
-								<pre className="ar-snapshot-pre">{snap.textPreview || "(Empty snapshot text)"}</pre>
-								{canAct && approval?.approvalEligible && snap.textPreview && (
-									<button
-										type="button"
-										className="ar-btn ar-btn--secondary text-xs py-1 px-2 mt-2"
-										onClick={() => {
-											setSnapshotDraft({ snapshotId: snap.id, quote: snap.textPreview.slice(0, 260).trim() });
-											setShowEditor(true);
-										}}
+							</section>
+						)}
+
+						<section className="rv-sec">
+							<h3 className="rv-sec-t">Quotes from the source</h3>
+							{evidenceChecks?.length > 0 ? (
+								evidenceChecks.map((ev, i) => (
+									<div
+										key={i}
+										className={`rv-quote ${ev.verified ? "" : "is-bad"}`}
 									>
-										Use opening excerpt in Correction Editor
-									</button>
-								)}
-							</details>
-						))}
-					</div>
+										<div className="rv-quote-top">
+											<span>{ev.field || "Evidence"}</span>
+											<span
+												className={`rv-pill ${ev.verified ? "rv-pill--approved" : "rv-pill--rejected"}`}
+											>
+												{ev.verified ? (
+													<>
+														<ShieldCheck size={12} /> Found in source
+													</>
+												) : (
+													<>
+														<AlertTriangle size={12} />{" "}
+														{ev.verifyReason || "Not found in source"}
+													</>
+												)}
+											</span>
+										</div>
+										<blockquote>{ev.quote || "(Empty quote)"}</blockquote>
+										<div className="rv-quote-src">
+											{ev.origin}
+											{ev.page ? `, page ${ev.page}` : ""}
+										</div>
+									</div>
+								))
+							) : (
+								<p className="rv-muted">No quotes attached.</p>
+							)}
+						</section>
+
+						{snapshots?.length > 0 && (
+							<section className="rv-sec">
+								<h3 className="rv-sec-t">
+									<FileText size={15} /> Saved source pages ({snapshots.length})
+								</h3>
+								{snapshots.map((snap) => (
+									<details key={snap.id} className="rv-snap">
+										<summary>
+											<span className="rv-pill">{snap.kind || "doc"}</span>
+											<span
+												className="rv-muted"
+												style={{ wordBreak: "break-all" }}
+											>
+												{snap.url}
+											</span>
+											{snap.quality?.requiresManualReview && (
+												<span className="rv-pill rv-pill--warning">
+													Check manually
+												</span>
+											)}
+										</summary>
+										<p className="rv-mono rv-muted" style={{ marginTop: 8 }}>
+											Fetched {formatTimestamp(snap.fetchedAt)}. SHA-256{" "}
+											{snap.sha256 || "n/a"}
+										</p>
+										<pre className="rv-snap-pre">
+											{snap.textPreview || "(Empty)"}
+										</pre>
+										{canAct &&
+											approval?.approvalEligible &&
+											snap.textPreview && (
+												<button
+													type="button"
+													className="rv-btn rv-btn--soft rv-btn--sm"
+													style={{ marginTop: 8 }}
+													onClick={() => {
+														setSnapshotDraft({
+															snapshotId: snap.id,
+															quote: snap.textPreview.slice(0, 260).trim(),
+														});
+														setShowEditor(true);
+														setTab("changes");
+													}}
+												>
+													Quote in a correction
+												</button>
+											)}
+									</details>
+								))}
+							</section>
+						)}
+					</>
 				)}
-			</section>
 
-			{(versions?.length > 0 || eligibilityVersions?.length > 0) && (
-				<section className="ar-section">
-					<h3 className="ar-section-title"><History size={15} /> Version History</h3>
-					<div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-						<div>
-							<strong className="block mb-1 text-[#355246]">Scholarship Versions</strong>
-							{versions.length ? (
-								<ul className="ar-audit-list">
-									{versions.slice(0, 5).map((v) => (
-										<li key={v.id} className="ar-audit-item">
-											<strong>{v.changeType}</strong> · {formatTimestamp(v.observedAt)}
-											<div className="text-[#355246]">{v.summary}</div>
+				{tab === "history" && (
+					<>
+						<section className="rv-sec">
+							<div className="rv-two">
+								<div>
+									<h4 className="rv-sub">Scholarship versions</h4>
+									{versions?.length ? (
+										<ul className="rv-tl">
+											{versions.slice(0, 5).map((v) => (
+												<li key={v.id}>
+													<div className="rv-tl-top">
+														<b>{v.changeType}</b>
+														<span className="rv-tl-time">
+															{formatTimestamp(v.observedAt)}
+														</span>
+													</div>
+													<div>{v.summary}</div>
+												</li>
+											))}
+										</ul>
+									) : (
+										<p className="rv-muted">None yet.</p>
+									)}
+								</div>
+								<div>
+									<h4 className="rv-sub">Eligibility rule versions</h4>
+									{eligibilityVersions?.length ? (
+										<ul className="rv-tl">
+											{eligibilityVersions.map((ev) => (
+												<li key={ev.id}>
+													<div className="rv-tl-top">
+														<b>{ev.verified ? "Verified" : "Unverified"}</b>
+														<span className="rv-tl-time">
+															{formatTimestamp(ev.observedAt)}
+														</span>
+													</div>
+													<div className="rv-mono rv-muted">
+														{String(ev.contentHash || "").slice(0, 14)}…
+													</div>
+												</li>
+											))}
+										</ul>
+									) : (
+										<p className="rv-muted">None yet.</p>
+									)}
+								</div>
+							</div>
+						</section>
+
+						<section className="rv-sec">
+							<h3 className="rv-sec-t">Review activity</h3>
+							{issue.auditTrail?.length > 0 ? (
+								<ul className="rv-tl">
+									{[...issue.auditTrail].reverse().map((entry, idx) => (
+										<li key={idx}>
+											<div className="rv-tl-top">
+												<b>{entry.action}</b>
+												<span className="rv-tl-time">
+													{formatTimestamp(entry.at)}
+												</span>
+											</div>
+											<div>{entry.reason}</div>
+											<div className="rv-tl-by">
+												{entry.actorName
+													? `${entry.actorName}${entry.actorEmail ? ` (${entry.actorEmail})` : ""}`
+													: "Automated pipeline"}
+												{entry.scholarshipVersionId
+													? `, version ${entry.scholarshipVersionId}`
+													: ""}
+											</div>
 										</li>
 									))}
 								</ul>
-							) : <p className="text-[#4b695c]">None recorded yet.</p>}
-						</div>
-						<div>
-							<strong className="block mb-1 text-[#355246]">Eligibility Rule Versions</strong>
-							{eligibilityVersions.length ? (
-								<ul className="ar-audit-list">
-									{eligibilityVersions.map((ev) => (
-										<li key={ev.id} className="ar-audit-item">
-											<strong>{ev.verified ? "Verified rules" : "Unverified"}</strong> · {formatTimestamp(ev.observedAt)}
-											<div className="ar-mono text-[#4b695c]">Hash: {String(ev.contentHash || "").slice(0, 14)}…</div>
-										</li>
-									))}
-								</ul>
-							) : <p className="text-[#4b695c]">None recorded yet.</p>}
-						</div>
-					</div>
-				</section>
-			)}
+							) : (
+								<p className="rv-muted">No activity yet.</p>
+							)}
+						</section>
+					</>
+				)}
+			</div>
 
-			{canAct && (
-				<section className="ar-section">
-					<div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-						<h3 className="ar-section-title mb-0">Reviewer Decision</h3>
+			{canAct ? (
+				<div className="rv-decide">
+					<div className="rv-note-row">
+						<textarea
+							id="rv-reason"
+							aria-label="Decision note"
+							className="rv-note-in"
+							value={reason}
+							onChange={(e) => setReason(e.target.value)}
+							placeholder="Add a note (needed to reject or hold)"
+						/>
 						{approval?.approvalEligible && (
 							<button
 								type="button"
-								className="ar-btn ar-btn--secondary text-xs py-1 px-2.5"
-								onClick={() => setShowEditor((prev) => !prev)}
+								className="rv-btn rv-btn--ghost"
+								onClick={() => {
+									setShowEditor((p) => !p);
+									setTab("changes");
+								}}
 							>
-								<Wrench size={13} /> {showEditor ? "Hide correction editor" : "Edit & correct before publishing"}
+								<Wrench size={14} /> {showEditor ? "Hide edits" : "Edit"}
 							</button>
 						)}
 					</div>
 
-					{showEditor && approval?.approvalEligible && (
-						<AdminCorrectionForm
-							key={`${issue.id}:${snapshotDraft?.snapshotId || ""}:${snapshotDraft?.quote || ""}`}
-							issueId={issue.id}
-							sourceRecord={comparison?.proposed || scholarship}
-							snapshots={snapshots}
-							initialQuoteDraft={snapshotDraft}
-							onChangeCorrections={(payload, err) => {
-								setCorrections(payload);
-								setCorrectionError(err);
-							}}
-						/>
-					)}
-
-					<div className="ar-field mt-3">
-						<label htmlFor="ar-review-reason">Review note / decision rationale (required to reject or keep under review)</label>
-						<textarea
-							id="ar-review-reason"
-							rows={2}
-							className="ar-textarea"
-							value={reason}
-							onChange={(e) => setReason(e.target.value)}
-							placeholder="Document what was checked against the official snapshot…"
-						/>
-					</div>
-
 					{actionFeedback && (
-						<div className={`ar-banner mt-3 mb-0 ${actionFeedback.type === "error" ? "ar-banner--danger" : "ar-banner--ok"}`} role="status">
-							{actionFeedback.message}
+						<div
+							className={`rv-note ${actionFeedback.type === "error" ? "rv-note--bad" : "rv-note--ok"}`}
+							role="status"
+						>
+							{actionFeedback.type === "error" ? (
+								<AlertCircle size={16} />
+							) : (
+								<CheckCircle2 size={16} />
+							)}
+							<span>{actionFeedback.message}</span>
 						</div>
 					)}
 
-					<div className="flex flex-wrap items-center gap-2.5 mt-3">
+					<div className="rv-actions">
 						<button
 							type="button"
-							className="ar-btn ar-btn--primary"
-							disabled={Boolean(submitting) || !approval?.approvalEligible || (approval?.requiresCorrection && !showEditor)}
+							className="rv-btn rv-btn--primary"
+							disabled={
+								Boolean(submitting) ||
+								!approval?.approvalEligible ||
+								(approval?.requiresCorrection && !showEditor)
+							}
 							onClick={() => runAction("approve")}
 						>
-							<CheckCircle2 size={15} />
-							{submitting === "approve" ? "Validating & publishing…" : showEditor && corrections ? "Validate Corrections & Publish" : "Approve & Publish"}
+							{submitting === "approve" ? (
+								<Loader2 size={15} className="rv-spin" />
+							) : (
+								<CheckCircle2 size={15} />
+							)}
+							{submitting === "approve"
+								? "Publishing…"
+								: showEditor && corrections
+									? "Publish with edits"
+									: "Approve"}
 						</button>
 						<button
 							type="button"
-							className="ar-btn ar-btn--secondary"
+							className="rv-btn rv-btn--soft"
 							disabled={Boolean(submitting)}
 							onClick={() => runAction("hold")}
 						>
-							<PauseCircle size={15} />
-							{submitting === "hold" ? "Saving note…" : "Keep Under Review"}
+							{submitting === "hold" ? (
+								<Loader2 size={15} className="rv-spin" />
+							) : (
+								<PauseCircle size={15} />
+							)}
+							{submitting === "hold" ? "Saving…" : "Hold"}
 						</button>
+						<span className="rv-grow" />
 						<button
 							type="button"
-							className="ar-btn ar-btn--danger"
+							className="rv-btn rv-btn--danger"
 							disabled={Boolean(submitting)}
 							onClick={() => runAction("reject")}
 						>
-							<XCircle size={15} />
-							{submitting === "reject" ? "Rejecting…" : "Reject Proposal"}
+							{submitting === "reject" ? (
+								<Loader2 size={15} className="rv-spin" />
+							) : (
+								<XCircle size={15} />
+							)}
+							{submitting === "reject" ? "Rejecting…" : "Reject"}
 						</button>
 					</div>
-				</section>
+				</div>
+			) : (
+				<div className="rv-closed">
+					This issue is {statusBadge.label.toLowerCase()}. See History for what
+					happened.
+				</div>
 			)}
-
-			<section className="ar-section">
-				<h3 className="ar-section-title"><Clock size={15} /> Audit Trail</h3>
-				{issue.auditTrail?.length > 0 ? (
-					<ul className="ar-audit-list">
-						{[...issue.auditTrail].reverse().map((entry, idx) => (
-							<li key={idx} className="ar-audit-item">
-								<div className="flex flex-wrap items-center justify-between gap-2">
-									<strong>{entry.action}</strong>
-									<span className="text-xs text-[#4b695c]">{formatTimestamp(entry.at)}</span>
-								</div>
-								<div className="text-[#1a2e22]">{entry.reason}</div>
-								<div className="text-xs text-[#4b695c]">
-									{entry.actorName ? `By ${entry.actorName}${entry.actorEmail ? ` (${entry.actorEmail})` : ""}` : "Automated pipeline"}
-									{entry.scholarshipVersionId ? ` · Version ${entry.scholarshipVersionId}` : ""}
-								</div>
-							</li>
-						))}
-					</ul>
-				) : (
-					<p className="text-xs text-[#4b695c]">No administrator review actions recorded yet.</p>
-				)}
-			</section>
 		</article>
 	);
 }
