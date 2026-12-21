@@ -3,6 +3,7 @@ import { canonicalTitle } from "./dedupe.js";
 import { cleanPortalUrl } from "./urls.js";
 import { preferredSourceUrl } from "./sourceLinks.js";
 import { buildRequiredDocuments } from "./requiredDocuments.js";
+import { extractRulesFromEvidence } from "./extract.js";
 
 /**
  * Assemble a normalised scholarship record from:
@@ -102,6 +103,17 @@ export function buildRules(schemeKey, facts, evidence) {
 			},
 			evidenceFor(evidence, "casteGroups"),
 		);
+	}
+	// Supplement missing structured rules from verified `eligibility` evidence clauses.
+	const existingFields = new Set(rules.map((r) => r.field));
+	const derived = extractRulesFromEvidence(evidence, schemeKey);
+	for (const dRule of derived.rules) {
+		if (existingFields.has(dRule.field)) continue;
+		const quote = derived.provenanceQuotes.find((q) => q.ruleId === dRule.id);
+		if (!quote) continue;
+		rules.push(dRule);
+		quotes.push(quote);
+		existingFields.add(dRule.field);
 	}
 	return { rules, provenanceQuotes: quotes };
 }

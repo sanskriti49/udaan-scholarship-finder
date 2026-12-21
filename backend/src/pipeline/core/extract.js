@@ -152,8 +152,10 @@ export function levelFromTitle(title) {
 	if (/technical\s+diploma/i.test(t)) return "Diploma";
 	if (/technical\s+degree/i.test(t)) return "UG";
 	if (/under\s*graduate\s+and\s+post\s*graduate/i.test(t)) return null;
+	if (/\bunder\s*graduate\b|\bundergrad\b/i.test(t)) return "UG";
 	if (/\bnts-?ug\b/i.test(t)) return "UG";
 	if (/\bnts-?pg\b|post\s*graduate/i.test(t)) return "PG";
+	if (/\bdoctoral\b|\bpost[\s-]?doctoral\b/i.test(t)) return "PhD";
 	if (/\bcsss\b|college\s+and\s+university\s+students/i.test(t)) return "UG";
 	if (/\bpre[\s-]matric\b/i.test(t)) return "Class 10";
 	if (/\bjrf\b|\bsrf\b|junior\s+research\s+fellowships?/i.test(t)) return "PhD";
@@ -162,6 +164,157 @@ export function levelFromTitle(title) {
 
 export function disabilityFromTitle(title) {
 	return /specially\s+abled|with\s+disabilities|disabilit/i.test(title);
+}
+
+const CASTE_PATTERNS = [
+	{ re: /\b(?:other\s+backwards?\s+class(?:es)?|obc)\b/i, value: "OBC" },
+	{ re: /\b(?:scheduled\s+caste(?:s)?|\bsc\b)\b/i, value: "SC" },
+	{ re: /\b(?:scheduled\s+tribe(?:s)?|\bst\b)\b/i, value: "ST" },
+	{ re: /\b(?:economically\s+weaker\s+section(?:s)?|\bews\b)\b/i, value: "EWS" },
+];
+
+const DOMICILE_STATES = [
+	["uttar pradesh", "UP"],
+	["maharashtra", "Maharashtra"],
+	["karnataka", "Karnataka"],
+	["west bengal", "West Bengal"],
+	["bihar", "Bihar"],
+	["rajasthan", "Rajasthan"],
+	["madhya pradesh", "Madhya Pradesh"],
+	["tamil nadu", "Tamil Nadu"],
+	["telangana", "Telangana"],
+	["andhra pradesh", "Andhra Pradesh"],
+	["kerala", "Kerala"],
+	["gujarat", "Gujarat"],
+	["odisha", "Odisha"],
+	["punjab", "Punjab"],
+	["haryana", "Haryana"],
+	["jharkhand", "Jharkhand"],
+	["chhattisgarh", "Chhattisgarh"],
+	["uttarakhand", "Uttarakhand"],
+	["himachal pradesh", "Himachal Pradesh"],
+	["assam", "Assam"],
+	["delhi", "Delhi"],
+];
+
+/**
+ * Extract structured eligibility conditions strictly from `eligibility` /
+ * `eligibility.exclusions` evidence passages (never from titles or descriptions).
+ * Every returned rule carries its exact source quote, URL and snapshot reference.
+ */
+export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme") {
+	const rules = [];
+	const quotes = [];
+	const seen = new Set();
+	const add = (rule, ev) => {
+		if (seen.has(rule.id)) return;
+		seen.add(rule.id);
+		rules.push({ ...rule, isMandatory: true, evidenceSnapshotId: ev.snapshotId ?? null });
+		quotes.push({
+			ruleId: rule.id,
+			sourceUrl: ev.url ?? null,
+			quote: ev.quote,
+			clause: ev.locator ?? null,
+			page: ev.page ?? null,
+			snapshotId: ev.snapshotId ?? null,
+			verifiedAt: ev.fetchedAt ?? null,
+		});
+	};
+
+	const eligItems = (fieldEvidence || []).filter(
+		(e) => e && (e.field === "eligibility" || e.field === "eligibility.exclusions") && typeof e.quote === "string" && e.quote.trim(),
+	);
+
+	for (const ev of eligItems) {
+		const text = ev.quote.replace(/\s+/g, " ").trim();
+
+		// Income ceiling: "upto Rs. 2 Lakh", "not more than ₹ 8 lakh", "below Rs. 4,50,000"
+		const incMatch = text.match(/(?:upto|up\s+to|not\s+(?:be\s+)?more\s+than|not\s+exceed(?:ing)?|below|less\s+than\s+or\s+equal\s+to|less\s+than)\s*(?:Rs\.?|₹|INR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?)?/i);
+		if (incMatch && /income/i.test(text)) {
+			const base = parseIndianNumber(incMatch[1]);
+			if (base !== null && base > 0) {
+				const max = incMatch[2] ? Math.round(base * 100000) : base;
+				const operator = /below|less\s+than(?!\s+or\s+equal)/i.test(text) ? "LT" : "LTE";
+				const inr = `₹${max.toLocaleString("en-IN")}`;
+				add(
+					{
+						id: `${schemeKey}#ev_income`,
+						field: "familyIncome",
+						operator,
+						targetValue: max,
+						description: operator === "LT" ? `Annual family income must be below ${inr}` : `Annual family income must not exceed ${inr}`,
+						failMessage: `Family income exceeds the official limit of ${inr}`,
+					},
+					ev,
+				);
+			}
+		}
+
+		// Caste/category restriction (only when stated in eligibility clause)
+		const matchedCats = CASTE_PATTERNS.filter((p) => p.re.test(text)).map((p) => p.value);
+		if (matchedCats.length) {
+			add(
+				{
+					id: `${schemeKey}#ev_caste`,
+					field: "casteCategory",
+					operator: "IN",
+					targetValue: [...new Set(matchedCats)],
+					description: `Eligible categories stated in source: ${[...new Set(matchedCats)].join(", ")}`,
+				},
+				ev,
+			);
+		}
+
+		// Explicit domicile / native state requirement
+		if (/\b(?:native|domicile|permanent\s+resident|resident)\b/i.test(text)) {
+			const lower = text.toLowerCase();
+			for (const [needle, code] of DOMICILE_STATES) {
+				if (lower.includes(needle)) {
+					add(
+						{
+							id: `${schemeKey}#ev_state`,
+							field: "state",
+							operator: "EQ",
+							targetValue: code,
+							description: `${code} domicile/residency required as stated in source`,
+						},
+						ev,
+					);
+					break;
+				}
+			}
+		}
+
+		// Disability requirement
+		if (/\b(?:specially\s+abled|persons?\s+with\s+disabilit|disability\s+of\s+not\s+less\s+than)\b/i.test(text)) {
+			add(
+				{
+					id: `${schemeKey}#ev_disability`,
+					field: "hasDisability",
+					operator: "BOOLEAN_MATCH",
+					targetValue: true,
+					description: "Documented disability status required as stated in source",
+				},
+				ev,
+			);
+		}
+
+		// Gender restriction inside eligibility text
+		if (/\b(?:girl\s+students?\s+only|female\s+(?:students?|candidates?)\s+only|only\s+for\s+(?:girls|female))\b/i.test(text)) {
+			add(
+				{
+					id: `${schemeKey}#ev_gender`,
+					field: "gender",
+					operator: "EQ",
+					targetValue: "Female",
+					description: "Restricted to female candidates as stated in source",
+				},
+				ev,
+			);
+		}
+	}
+
+	return { rules, provenanceQuotes: quotes };
 }
 
 export function casteGroupsFromTitle(title) {

@@ -7,7 +7,7 @@ import { computeStatus } from "../../pipeline/core/status.js";
 import { verifyEvidence } from "../../pipeline/core/evidence.js";
 import { NavigatorError, parseToolArguments, CLARIFICATION_FIELDS, sourceCheckSchema } from "./contracts.js";
 import { answerablePassage, findPassagesHybrid, isIntactSnapshot, passageTargets, safeSourceUrl, schemeEvidenceReferences } from "./passages.js";
-import { qualifyCandidate, prioritizeCandidates, ruleReasons, candidateRelevance, matchingProfile } from './candidateQualification.js';
+import { qualifyCandidate, prioritizeCandidates, deduplicateSchemes, ruleReasons, candidateRelevance, matchingProfile } from './candidateQualification.js';
 import { assessRetrieval, evidenceQueries, evidenceTargets } from './retrievalCoverage.js';
 import { sourceSpanEdges } from './quotationSpan.js';
 import { inspectCandidateEvidence } from './candidateResearch.js';
@@ -118,7 +118,7 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 			const schemes = (await repository.searchPublished({ ...search, ...(effective ? { retrieval: effective } : {}), limit: retrieval ? 48 : 8 })).filter(scheme => withinTargetScope(scheme, scopedPlan));
 			const cards = schemes.filter(published).slice(0, retrieval ? 48 : 8).map(scheme => {
                 const coverage = scopedPlan ? assessRetrieval(scheme, scopedPlan) : null;
-                return { ...schemeCard(scheme, now()), ...(alternatives ? { relationship: 'alternative', alternativeFor: retrieval.targets.filter(target => target.operator === 'include').map(target => target.id), targetIds: [] } : retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage), relevance: candidateRelevance(scheme, scopedPlan) } : {}) };
+                return { ...schemeCard(scheme, now()), level: scheme.level ?? null, authorityTier: scheme.authorityTier ?? null, rulesCount: (scheme.rules?.length ?? 0) + (scheme.ruleTree ? 1 : 0), evidenceCount: scheme.fieldEvidence?.length ?? 0, ...(alternatives ? { relationship: 'alternative', alternativeFor: retrieval.targets.filter(target => target.operator === 'include').map(target => target.id), targetIds: [] } : retrieval?.targets?.length ? { targetIds: targetIds(scheme, retrieval) } : {}), ...(coverage ? { retrieval: coverage, qualification: qualifyCandidate(scheme, privateProfile, coverage), relevance: candidateRelevance(scheme, scopedPlan) } : {}) };
             });
             let inspection = null;
             if (retrieval) {
@@ -133,7 +133,8 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 				card.sourceRoles = typeof sourceChecker?.acquire === 'function' && typeof repository.saveSnapshot === 'function' ? ['guidelines', 'detail'].filter(role => sourceChecker.canAcquire?.(scheme, role)) : [];
 				card.sourceLinks = Object.fromEntries(card.sourceRoles.map(role => [role, safeSourceUrl(scheme.officialLinks[role === 'guidelines' ? 'guidelinesUrl' : 'detailUrl'])]));
 			}
-			const ranked = retrieval ? prioritizeCandidates(cards).filter(card => !alternatives || relatedOpportunity(card, scopedPlan)) : cards;
+			const deduped = retrieval ? deduplicateSchemes(cards) : cards;
+			const ranked = retrieval ? prioritizeCandidates(deduped).filter(card => !alternatives || relatedOpportunity(card, scopedPlan)) : cards;
 			if (alternatives) rankRelatedCandidates(ranked, scopedPlan);
 			const selected = retrieval ? balanceTargets(ranked, scopedPlan.targets, 8) : cards;
 			if (alternatives) for (const card of selected) alternativeSchemeIds.add(card.schemeId);

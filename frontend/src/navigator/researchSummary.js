@@ -27,6 +27,11 @@ export function researchSummary(plan) {
   const counts = Object.fromEntries(order.map(group => [group, entries.filter(entry => findingGroup(entry) === group).length]));
   const retained = entries.flatMap(entry => entry.answer?.conditions ?? [])
     .filter(item => item.status !== 'unknown' && (item.basis === 'recorded_check' || item.evidence.length > 0));
+  const supportedFindingsCount = entries.flatMap(entry => entry.answer?.conditions ?? [])
+    .filter(item => item.status === 'supported' && (item.basis === 'recorded_check' || item.evidence.length > 0)).length;
+  const schemesWithSupportCount = entries.filter(entry => findingGroup(entry) !== 'excluded'
+    && (entry.answer?.conditions ?? []).some(item => item.status === 'supported'
+      && (item.basis === 'recorded_check' || item.evidence.length > 0))).length;
   const relevant = entries.filter(entry => ['promising', 'unconfirmed'].includes(findingGroup(entry)));
   const missing = new Map();
   for (const entry of relevant) for (const field of entry.matching?.missingFields ?? []) {
@@ -43,5 +48,5 @@ export function researchSummary(plan) {
     : counts.concern || counts.excluded || useful ? 'The findings below explain what fits, what still needs checking, and what does not fit. No suitable scholarship has been established yet.'
       : entries.length ? 'The checked information has not established which scholarship fits your request. Your sources are saved below; a related title alone is not enough.'
         : 'This search did not find a suitable scholarship. Try adding the course, state, or type of support you need.';
-  return { entries, counts, heading, message, retainedCount: retained.length, nextField: nextField ? FIELDS[nextField].label : null };
+  return { entries, counts, heading, message, retainedCount: retained.length, supportedFindingsCount, schemesWithSupportCount, nextField: nextField ? FIELDS[nextField].label : null };
 }

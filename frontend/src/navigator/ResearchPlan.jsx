@@ -259,7 +259,7 @@ export default function ResearchPlan({ research, query }) {
 			{plan && <nav className="rp-shortcuts" aria-label="Jump to findings sections"><a href="#nv-saved-findings"><Search size={15} aria-hidden="true" /> Explore findings <ArrowRight size={14} aria-hidden="true" /></a><a href="#research-next-steps"><ListChecks size={15} aria-hidden="true" /> Your next steps <ArrowRight size={14} aria-hidden="true" /></a></nav>}
 			{plan && <dl className="rp-metrics" aria-label="Research summary">
 				<div><dt><BookOpen size={17} /> Scholarships reviewed</dt><dd>{summary.entries.length}</dd></div>
-				<div className="is-supported"><dt><Check size={17} /> With supporting findings</dt><dd>{summary.counts.promising}</dd></div>
+				<div className="is-supported"><dt><Check size={17} /> Matching condition findings</dt><dd>{summary.supportedFindingsCount ?? summary.retainedCount ?? summary.counts.promising}</dd></div>
 				<div className="is-unknown"><dt><CircleHelp size={17} /> Conditions to check</dt><dd>{openConditions}</dd></div>
 			</dl>}
 

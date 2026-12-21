@@ -12,7 +12,16 @@ const aliases = {
 	},
 	educationLevel: {
 		"undergraduate": "ug", "under graduate": "ug",
+		"b.tech": "ug", "btech": "ug", "b.e.": "ug", "b.e": "ug",
+		"bachelor of technology": "ug", "bachelor of engineering": "ug",
 		"postgraduate": "pg", "post graduate": "pg", "ph.d.": "phd", "ph.d": "phd",
+	},
+	stream: {
+		"b.tech": "engineering", "btech": "engineering",
+		"b.e.": "engineering", "b.e": "engineering",
+		"bachelor of technology": "engineering", "bachelor of engineering": "engineering",
+		"engineering & technology": "engineering", "engineering and technology": "engineering",
+		"technical degree": "engineering",
 	},
 };
 

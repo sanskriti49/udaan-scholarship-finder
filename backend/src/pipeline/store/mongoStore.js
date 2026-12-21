@@ -73,8 +73,12 @@ export class MongoStore {
 			return { ...plain(created.toObject()), reused: false };
 		} catch (err) {
 			if (err?.code === 11000) {
+				// The unique index on sourcesnapshots is (url, textHash). When a
+				// dynamic portal returns identical extracted text with different
+				// wrapper HTML (different htmlHash), fall back to (url, textHash)
+				// so the crawl does not fail permanently on duplicate key errors.
 				const raced = await SourceSnapshot.findOneAndUpdate(
-					lookup,
+					{ url: snapshot.url, textHash: snapshot.textHash },
 					{ $set: setRefresh },
 					{ returnDocument: "after", lean: true },
 				);
