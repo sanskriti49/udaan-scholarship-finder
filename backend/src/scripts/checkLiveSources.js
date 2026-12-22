@@ -1,4 +1,3 @@
-/** Live source audit: public URLs, in-memory storage, no database or notifications. */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Pipeline, createDefaultFetcher } from "../pipeline/pipeline.js";

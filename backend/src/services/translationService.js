@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-// Language tags describe a provider capability, never a dictionary of scheme names.
 const language = z.string().trim().regex(/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i).max(35);
 export const translationRequestSchema = z.object({
 	targetLanguage: language,
@@ -22,7 +21,6 @@ function decodeEntities(text) {
 	});
 }
 
-/** Only public scholarship titles should reach this service. No profiles or documents. */
 export function createTranslationService({
 	fetchImpl = globalThis.fetch,
 	apiKey = process.env.GOOGLE_TRANSLATE_API_KEY,

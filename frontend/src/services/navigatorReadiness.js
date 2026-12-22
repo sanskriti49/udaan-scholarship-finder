@@ -9,8 +9,6 @@ export function waitForReadiness(ms, signal) {
   });
 }
 
-/** Called ONLY by explicit initial GET adapters. No write/inference adapter uses
- * this function. Three attempts max; cancellation interrupts reads and backoff. */
 export async function initialNavigatorRead(read, signal, wait = waitForReadiness) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (signal?.aborted) throw aborted();
@@ -24,7 +22,7 @@ export async function initialNavigatorRead(read, signal, wait = waitForReadiness
       if (attempt === 2 || error.response?.status !== 503 || error.response?.data?.error?.code !== 'NAVIGATOR_INITIALIZING') throw error;
       const header = error.response.headers?.['retry-after'], seconds = Number(header);
       const afterMs = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(header) - Date.now();
-      if (Number.isFinite(afterMs) && afterMs > 2000) throw error; // Show long waits; do not retry early.
+      if (Number.isFinite(afterMs) && afterMs > 2000) throw error;
       if (Number.isFinite(afterMs) && afterMs > 0) delay = Math.max(delay, afterMs);
     }
     await wait(delay, signal);

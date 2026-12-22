@@ -6,8 +6,6 @@ export function isRestrictiveClause(item) {
   return RESTRICTION_TEXT.test(text);
 }
 
-/** Select useful question coverage, not repeated mentions. Coverage means a
- * passage may address a question; it never means that the applicant qualifies. */
 export function selectEvidence(items, limit, coverageFor) {
   const pool = items.map((item, order) => ({
     item,
@@ -21,8 +19,6 @@ export function selectEvidence(items, limit, coverageFor) {
     for (const id of candidate.targets) covered.add(id);
     pool.splice(pool.indexOf(candidate), 1);
   };
-  // Keep an explicit exclusion-section restriction in the packet even if positive
-  // eligibility paragraphs cover more questions. Never optimize away negative evidence.
   const restriction = pool.filter(candidate => candidate.item.policyRole === 'exclusion')
     .sort((a, b) => b.targets.size - a.targets.size || a.order - b.order)[0];
   if (restriction && limit > 0) take(restriction);

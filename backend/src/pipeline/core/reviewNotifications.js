@@ -40,11 +40,6 @@ function normalizeForFingerprint(value) {
 	return value;
 }
 
-/**
- * Computes a deterministic material fingerprint for an ingestion issue so
- * unchanged repeat crawls, timestamps, occurrence bumps, or reordered JSON
- * keys do not trigger duplicate admin emails.
- */
 export function computeIssueNotificationFingerprint(issue = {}) {
 	const proposal = issue.proposal || null;
 	const semantic = {
@@ -97,10 +92,6 @@ function shortText(value, max = 180) {
 	return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/**
- * Renders a compact, mobile-friendly, HTML-escaped email digest for admins.
- * Contains no student PII and no full scraped documents.
- */
 export function renderAdminDigestEmail({ digest, frontendUrl = process.env.FRONTEND_URL } = {}) {
 	const base = sanitizeBaseUrl(frontendUrl);
 	const events = Array.isArray(digest?.events) ? digest.events : [];

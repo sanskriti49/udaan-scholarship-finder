@@ -2,7 +2,6 @@ export function calculateMatchScore(student, scholarship) {
 	const elig = scholarship.eligibility || {};
 	const highlights = [];
 
-	// education
 	if (
 		elig.eligibilityLevels &&
 		elig.eligibilityLevels.length > 0 &&
@@ -16,7 +15,6 @@ export function calculateMatchScore(student, scholarship) {
 			};
 		}
 	}
-	// gender
 	if (elig.gender && elig.gender != "Any" && student.gender) {
 		if (elig.gender.toLowerCase() != student.gender.toLowerCase()) {
 			return {
@@ -26,7 +24,6 @@ export function calculateMatchScore(student, scholarship) {
 			};
 		}
 	}
-	// disability
 	if (elig.disabilityRequired === true && !student.hasDisability) {
 		return {
 			score: 0,
@@ -34,7 +31,6 @@ export function calculateMatchScore(student, scholarship) {
 			reasons: ["Requires applicant to have a documented disability"],
 		};
 	}
-	// family income limit
 	if (elig.familyIncome && elig.familyIncome.max && student.income) {
 		if (student.income > elig.familyIncome.max) {
 			return {
@@ -44,7 +40,6 @@ export function calculateMatchScore(student, scholarship) {
 			};
 		}
 	}
-	// state-based
 	if (scholarship.state && scholarship.state !== "All India" && student.state) {
 		if (scholarship.state.toLowerCase() !== student.state.toLowerCase()) {
 			return {
@@ -55,7 +50,6 @@ export function calculateMatchScore(student, scholarship) {
 		}
 	}
 
-	// academic score has 40% weightage
 	let academicScore = 0.8;
 	const minCGPA = elig.minCGPA || 6.5;
 
@@ -72,13 +66,11 @@ export function calculateMatchScore(student, scholarship) {
 		}
 	}
 
-	// financial need score 30%
 	let financialScore = 0.7;
 	if (elig.familyIncome?.max && student.income) {
 		const maxInc = elig.familyIncome.max;
-		// lower income relative to ceiling mwans higher need score
 		const ratio = Math.max(0, 1 - student.income / maxInc);
-		financialScore = 0.5 + ratio * 0.5; // ranges from 0.5 to 1.0
+		financialScore = 0.5 + ratio * 0.5;
 		const pctBelow = Math.round(ratio * 100);
 		if (pctBelow > 20) {
 			highlights.push(
@@ -87,7 +79,6 @@ export function calculateMatchScore(student, scholarship) {
 		}
 	}
 
-	// geographic factor 20% weight
 	let geoScore = 0.8;
 	if (scholarship.state && student.state) {
 		if (scholarship.state.toLowerCase() === student.state.toLowerCase()) {
@@ -98,7 +89,6 @@ export function calculateMatchScore(student, scholarship) {
 		}
 	}
 
-	// demographic based 10% weight
 	let demographicScore = 0.7;
 	if (
 		elig.casteCategories &&

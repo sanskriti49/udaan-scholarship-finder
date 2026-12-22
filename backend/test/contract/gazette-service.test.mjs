@@ -1,4 +1,3 @@
-// Explicit real-service suite. No production database, source crawls or student files.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

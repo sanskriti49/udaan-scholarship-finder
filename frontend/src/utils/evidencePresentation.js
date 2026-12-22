@@ -1,6 +1,5 @@
 import { cleanOfficialUrl } from "./formatEvidence.js";
 
-// A successful evidence response is authoritative even when its list is empty.
 export function evidenceQuotes(scholarship, response) {
 	const live = Array.isArray(response?.data);
 	const quotes = live ? response.data : scholarship?.provenanceQuotes || [];

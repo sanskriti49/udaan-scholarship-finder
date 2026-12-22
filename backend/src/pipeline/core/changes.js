@@ -4,13 +4,6 @@ import { ruleTreeSchema } from "../../engine/ruleSchema.js";
 import { eligibilityRules } from "../../engine/ruleEvaluator.js";
 import { canonicalPolicyValue, samePolicyValue, meaningfulPolicyDeltas, isEligibilityField, POLICY_DATE_FIELDS, relevantPolicyEvidence, isComparablePolicyDelta } from "./policyValues.js";
 
-/**
- * Change detection distinguishes:
- *   pageChanged  – the fetched document text differs from the last snapshot
- *                  (layout tweaks, unrelated announcements, etc.)
- *   dataChanged  – a scholarship's *normalised, cited* values differ
- * Only dataChanged creates version history and user notifications.
- */
 
 export const TRACKED_FIELDS = [
 	"title",
@@ -93,17 +86,7 @@ export function cycleDataHash(cycle) {
 	return sha256(JSON.stringify(stable(picked)));
 }
 
-/**
- * Merge incoming (freshly extracted) values into the stored record.
- *
- * - Incoming non-empty value with evidence → replaces stored value (change logged).
- * - Incoming empty value while stored value exists → stored value is KEPT with its
- *   existing evidence. A failed or partial fetch never erases verified data.
- *   If the source document was fetched successfully and simply no longer states
- *   the value, a review issue is raised (see `reconfirmedFields`).
- */
 export function mergeRecordFields(stored, incoming, { reconfirmedFields = new Set() } = {}) {
-	// JSON preserves ObjectId references as strings; structuredClone loses their prototype.
 	const merged = JSON.parse(JSON.stringify(stored));
 	const deltas = [];
 	const issues = [];
@@ -132,14 +115,12 @@ export function mergeRecordFields(stored, incoming, { reconfirmedFields = new Se
 		}
 	}
 
-	// Evidence: replace evidence for fields that were re-observed; keep the rest.
 	const refreshedFields = new Set(incoming.fieldEvidence.map((e) => e.field));
 	merged.fieldEvidence = [
 		...(stored.fieldEvidence || []).filter((e) => !refreshedFields.has(e.field)),
 		...incoming.fieldEvidence,
 	];
 
-	// Rules/quotes follow the same "only replace when re-observed" rule.
 	if (incoming.ruleTree != null) {
 		const tree = ruleTreeSchema.parse(incoming.ruleTree);
 		if (!samePolicyValue("ruleTree", stored.ruleTree || null, tree)) {
@@ -165,8 +146,6 @@ export function mergeRecordFields(stored, incoming, { reconfirmedFields = new Se
 	const keptQuotes = (stored.provenanceQuotes || []).filter((q) => !quoteIds.has(q.ruleId));
 	merged.provenanceQuotes = [...keptQuotes, ...incoming.provenanceQuotes];
 
-	// A partial extraction must not erase an earlier cited link through a later
-	// whole-object assignment, after the tracked-field merge retained it.
 	merged.officialLinks = { ...(stored.officialLinks || {}) };
 	for (const [key, value] of Object.entries(incoming.officialLinks || {})) {
 		if (!isEmpty(value)) merged.officialLinks[key] = value;
@@ -181,18 +160,13 @@ function describeDateDelta(field, oldValue, newValue) {
 	return `${field}: ${formatIstDate(oldValue) ?? "not published"} → ${formatIstDate(newValue) ?? "not published"}`;
 }
 
-/**
- * Compare an incoming cycle with the stored cycle for the SAME academic year and
- * application type. Different academic years are never compared: a new year is
- * a new cycle and the previous one is left untouched.
- */
 export function diffCycle(stored, incoming) {
 	const deltas = [];
 	for (const field of CYCLE_FIELDS) {
 		const a = stored?.[field] ? new Date(stored[field]) : null;
 		const b = incoming[field] ? new Date(incoming[field]) : null;
 		if ((a?.getTime() ?? null) === (b?.getTime() ?? null)) continue;
-		if (b === null && a !== null) continue; // missing now → keep old
+		if (b === null && a !== null) continue;
 		deltas.push({ field, oldValue: a, newValue: b, humanReadable: describeDateDelta(field, a, b) });
 	}
 	let changeType = "CYCLE_DATES_CHANGED";
@@ -212,14 +186,6 @@ export function classifyFieldDeltas(deltas) {
 	return "FIELD_UPDATED";
 }
 
-/**
- * Classifies changes into standardized semantic categories:
- *   RELAXATION: Criteria broadened (income limit raised, minimum marks/CGPA lowered, eligible courses/categories expanded)
- *   RESTRICTION: Criteria narrowed (income limit lowered, minimum marks/CGPA increased, disability requirement tightened)
- *   DATE_EXTENSION: Cycle closing date extended without a criteria change
- *   MIXED_CHANGE: Known criteria expanded in some ways and narrowed in others
- *   PROCEDURAL_UPDATE: Application links, guidelines, official title/summary, or documents updated without eligibility restriction
- */
 export function classifySemanticChange(deltas = [], changeType = "") {
 	const changes = meaningfulPolicyDeltas(deltas);
 	const criteria = changes.filter(delta => isEligibilityField(delta.field));
@@ -245,18 +211,15 @@ export function classifySemanticChange(deltas = [], changeType = "") {
 		} else unknownDirection = true;
 	}
 	if (directions.size > 1) return "MIXED_CHANGE";
-	// Unknown structural changes must never be described as a global expansion.
 	if (criteria.length) return unknownDirection ? "PROCEDURAL_UPDATE" : directions.has(1) ? "RELAXATION" : directions.has(-1) ? "RESTRICTION" : "PROCEDURAL_UPDATE";
 	const close = changes.find(delta => delta.field === "closesAt");
 	if (close?.oldValue && close?.newValue) {
 		if (new Date(close.newValue) > new Date(close.oldValue)) return "DATE_EXTENSION";
 		if (new Date(close.newValue) < new Date(close.oldValue)) return "RESTRICTION";
 	}
-	// Award changes do not imply broader or narrower eligibility.
 	return "PROCEDURAL_UPDATE";
 }
 
-/** A read projection: immutable stored history is kept intact for audit. */
 export function publicPolicyVersion(version) {
 	const original = Array.isArray(version.deltas) ? version.deltas : [];
 	const deltas = meaningfulPolicyDeltas(original);

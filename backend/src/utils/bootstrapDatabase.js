@@ -1,18 +1,6 @@
 import Scholarship from "../models/Scholarship.js";
 import { runMigrations } from "../migrations/runner.js";
 
-/**
- * Startup bootstrap:
- *  1. apply pending schema/data migrations;
- *  2. start a bounded due-source refresh in the background in live mode.
- * Scheduled refresh is independent of PIPELINE_BOOTSTRAP=off, so an existing
- * catalogue can be maintained without performing a full crawl on every boot.
- *
- * It never inserts hand-written scholarship data. Set
- * PIPELINE_BOOTSTRAP=replay to load the recorded official captures instead of
- * crawling (useful when the host cannot reach government sites); those records
- * carry their capture timestamp and will show as stale once it is old.
- */
 export async function bootstrapDatabase() {
 	try {
 		await runMigrations();

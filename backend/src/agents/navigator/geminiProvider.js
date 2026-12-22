@@ -16,7 +16,6 @@ const responseSchema = z.object({
 
 function quotaDelay(headers, body) {
   const times = headers.get('retry-after') ? [providerRateLimit(headers).seconds] : [];
-  // Google's documented google.rpc.RetryInfo; discard all other error content.
   for (const detail of Array.isArray(body?.error?.details) ? body.error.details.slice(0, 20) : []) {
     if (detail?.['@type'] !== 'type.googleapis.com/google.rpc.RetryInfo') continue;
     if (typeof detail.retryDelay === 'string' && /^\d+(?:\.\d+)?s$/.test(detail.retryDelay)) times.push(Math.ceil(Number(detail.retryDelay.slice(0, -1))));
@@ -30,11 +29,6 @@ const networkCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AG
   'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY']);
 const preRequestNetworkCodes = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
 
-/** Native GenerateContent transport, not an OpenAI-wire-format guess.
- * https://ai.google.dev/api/generate-content
- * https://ai.google.dev/gemini-api/docs/generate-content/structured-output
- * Only existing structured tasks are enabled; no remote tools, browsing, SDK
- * retry, provider fallback or student-authored URLs. */
 export function createGeminiProvider({ apiKey, model, timeoutMs = 45000, maxOutputTokens = 1000, answerOutputTokens = 3000, fetchImpl = globalThis.fetch } = {}) {
   if (typeof apiKey !== 'string' || !apiKey || apiKey.length > 512 || /\s/.test(apiKey) || typeof model !== 'string' || !/^gemini-[a-zA-Z\d][a-zA-Z\d.-]{0,139}$/.test(model)
     || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000 || !Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 2000
@@ -67,13 +61,12 @@ export function createGeminiProvider({ apiKey, model, timeoutMs = 45000, maxOutp
             method: 'POST', redirect: 'error', signal: requestSignal, headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
             body: JSON.stringify({ contents, ...(systems.length ? { systemInstruction: { parts: systems.map(message => ({ text: message.content })) } } : {}),
               generationConfig: { candidateCount: 1, maxOutputTokens: outputAllowance, responseMimeType: 'application/json', responseJsonSchema: format.json_schema.schema,
-                // Gemini 3+ uses levels; earlier models must not receive them.
                 thinkingConfig: { includeThoughts: false, ...(/^gemini-[3-9](?:\.|-)/.test(model) ? { thinkingLevel: 'LOW' } : {}) } } }),
           });
           phase = 'response_body';
           if (!response.ok) {
             let body;
-            try { body = await readBoundedJson(response); } catch { /* Safe status-based failure remains available. */ }
+            try { body = await readBoundedJson(response); } catch {  }
             if (response.status === 429) throw new NavigatorError('PROVIDER_QUOTA', 'Gemini is limiting research. Saved findings are preserved; continue explicitly after the cooldown.', { retryAfterSeconds: quotaDelay(response.headers, body) });
             if ([401, 403].includes(response.status)) throw new NavigatorError('PROVIDER_AUTH', 'The configured Gemini key or model is unavailable.');
             if ([400, 404, 422].includes(response.status)) {

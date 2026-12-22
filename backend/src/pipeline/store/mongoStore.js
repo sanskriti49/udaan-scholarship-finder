@@ -12,10 +12,6 @@ import { ACTIONABLE_SEVERITIES, computeIssueNotificationFingerprint } from "../c
 import DocumentExtraction from "../../models/DocumentExtraction.js";
 import { issueKey } from "./memoryStore.js";
 
-/**
- * MongoDB implementation of the pipeline store contract (see memoryStore.js).
- * Returns plain objects with `id` as a string. Never deletes documents.
- */
 const plain = (doc) => {
 	if (!doc) return null;
 	const { _id, __v, ...rest } = doc;
@@ -73,10 +69,6 @@ export class MongoStore {
 			return { ...plain(created.toObject()), reused: false };
 		} catch (err) {
 			if (err?.code === 11000) {
-				// The unique index on sourcesnapshots is (url, textHash). When a
-				// dynamic portal returns identical extracted text with different
-				// wrapper HTML (different htmlHash), fall back to (url, textHash)
-				// so the crawl does not fail permanently on duplicate key errors.
 				const raced = await SourceSnapshot.findOneAndUpdate(
 					{ url: snapshot.url, textHash: snapshot.textHash },
 					{ $set: setRefresh },

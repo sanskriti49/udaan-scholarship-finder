@@ -6,11 +6,6 @@ import { SafeFetcher, createRecordedTransport } from "./core/http.js";
 import { loadRecordings } from "./recordings.js";
 import { rootLogger } from "./core/logger.js";
 
-/**
- * Production wiring: Mongo store, notification hook and cache invalidation.
- * Imports of notification/cache modules are lazy so tests and CLI dry runs do
- * not open Redis/BullMQ connections.
- */
 
 const DEADLINE_CHANGES = new Set([
 	"DEADLINE_EXTENSION",
@@ -29,7 +24,6 @@ async function notifyDeadlineChange({ record, changeType, summary, deltas }) {
 	const newClosesAt = closesDelta?.newValue || record.currentCycle?.closesAt || record.deadline;
 
 	try {
-		// Event-driven BullMQ fan-out
 		const { scheduleDeadlineChangeAlert } = await import("../queues/reminderQueue.js");
 		const job = await scheduleDeadlineChangeAlert({
 			scholarshipId: record.id || record._id,
@@ -40,7 +34,6 @@ async function notifyDeadlineChange({ record, changeType, summary, deltas }) {
 			newClosesAt,
 		});
 
-		// Fail-open fallback: if Redis/BullMQ is offline, notify via service directly
 		if (!job) {
 			const { notificationService } = await import("../services/notificationService.js");
 			await notificationService.onScholarshipIngested({ ...record, _id: record.id || record._id }, false, {

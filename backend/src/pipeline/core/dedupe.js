@@ -1,15 +1,5 @@
 import { cleanTitle } from "./extract.js";
 
-/**
- * Conservative deduplication.
- *
- *  - Two records are the SAME scheme only if they produce the same schemeKey
- *    (namespace + administering body + canonical official title), or an explicit
- *    alias in the source registry says so.
- *  - Similar-looking titles are never merged automatically. They raise a
- *    `possible_duplicate` review issue instead. Merging two different schemes
- *    (e.g. Pragati Degree vs Pragati Diploma) is worse than showing both.
- */
 
 export function slugify(value, max = 80) {
 	return String(value || "")
@@ -56,10 +46,6 @@ export function titleSimilarity(a, b) {
 	return inter / (ta.size + tb.size - inter);
 }
 
-/**
- * Group candidate records by schemeKey. Returns merged records plus issues for
- * exact-key collisions that disagree and for near-duplicate titles.
- */
 export function dedupeCandidates(candidates, { similarityThreshold = 0.85 } = {}) {
 	const byKey = new Map();
 	const issues = [];

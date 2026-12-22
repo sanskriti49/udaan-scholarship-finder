@@ -1,7 +1,5 @@
 import { cleanOfficialUrl, isGenuinePdf } from "./formatEvidence.js";
 
-// An explicit URL contract, not a title/translation dictionary. Unknown API
-// paths retain their identity rather than being changed to a homepage.
 export function publicScholarshipUrl(raw) {
 	const clean = cleanOfficialUrl(raw);
 	if (!clean) return null;
@@ -29,8 +27,6 @@ export function citationLink(evidence, { title } = {}) {
 		}
 		return { href: url.toString(), label: Number.isInteger(evidence.page) && evidence.page > 0 ? `Open PDF · page ${evidence.page}` : "Open source PDF", rawUrl: null };
 	}
-	// Unsupported browsers still open the actual official document. SPA routes
-	// and raw APIs are left intact; text fragments are a navigation aid only.
 	if (!url.hash.startsWith("#/") && !/^\/api\//i.test(url.pathname) && !/\.json$/i.test(url.pathname)) {
 		const selections = [...new Set([fragmentText(title), fragmentText(evidence.quote)].filter(Boolean))];
 		if (selections.length) url.hash = `${url.hash.slice(1).split(":~:")[0]}:~:${selections.map(text => `text=${text}`).join("&")}`;

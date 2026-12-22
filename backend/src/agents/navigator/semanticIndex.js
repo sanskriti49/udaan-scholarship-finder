@@ -46,8 +46,6 @@ export function createSemanticIndex({ db, ScholarshipModel, loadSnapshots, encod
         pipeline: [{ $match: currentVersion }, { $project: { vector: 1, catalogueHash: 1 } }], as: '_vector' } },
     ]).option({ maxTimeMS: 500 }).exec();
     if (!share) return read();
-    // Concurrent requests with identical database filters can share the same
-    // read. Per-request entity scope and hydration still run independently.
     const key = mongoose.mongo.BSON.EJSON.stringify(conditions);
     if (scans.has(key)) return scans.get(key);
     if (scans.size >= 8) throw new Error('Too many concurrent catalogue scans');

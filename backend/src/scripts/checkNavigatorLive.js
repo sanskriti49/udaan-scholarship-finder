@@ -1,4 +1,3 @@
-// Offline by default. Run --live-free only after approving the printed allowance.
 import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -52,7 +51,6 @@ if (!args.includes('--live-free')) {
     console.log(JSON.stringify({ success: report.success, stages: report.stages, actualRequests: requests, receipt: fileURLToPath(path) }, null, 2));
     if (!report.success) process.exitCode = 1;
   } catch (error) {
-    // Never log raw DB/provider errors, headers, credentials or model thoughts.
     console.error(JSON.stringify({ stopped: error instanceof NavigatorError ? error.code : 'SETUP_UNAVAILABLE', actualRequests: requests, transport }));
     process.exitCode = 1;
   } finally {

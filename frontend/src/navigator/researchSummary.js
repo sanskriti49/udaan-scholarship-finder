@@ -1,7 +1,5 @@
 import { candidateStatus, FIELDS } from './contracts.js';
 
-// Presentation uses only retained findings. Lexical relevance and the number of
-// retrieved quotations never turn an uncertain candidate into a recommendation.
 export function findingGroup(entry) {
   if (candidateStatus(entry) === 'excluded') return 'excluded';
   if (entry.answer?.concern || entry.answer?.conditions.some(item => item.status === 'contradicted')) return 'concern';

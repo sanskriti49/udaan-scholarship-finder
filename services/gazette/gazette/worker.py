@@ -15,7 +15,6 @@ def main():
     except ParseError as error:
         payload = {"ok": False, "code": error.code, "message": error.message, "status": error.status}
     except Exception:
-        # PDF strings, local filenames, and native-library diagnostics stay private.
         payload = {"ok": False, "code": "PARSER_FAILED", "message": "The parsing worker could not process this document.", "status": 500}
     Path(output).write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding="utf-8")
 

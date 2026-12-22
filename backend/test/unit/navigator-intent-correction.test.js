@@ -41,8 +41,6 @@ async function journey({ again = false, outage = false, malformed = false, budge
           {schemeId:PRAGATI,requirementId:'q2',status:'supported',dependsOn:[],explanation:'The recorded renewal provision requires a passing certificate or marksheet and a letter from the Head of the Institution through NSP.',evidence:[proof(documents,policyFacts.renewal.quote)]},
         ]})}};
       }
-      // No scripted eligibility claim: this test checks recovery/execution,
-      // not fresh answer quality. Missing synthesis stays explicitly unknown.
       return { message: { content: '{"assessments":[]}' } };
     } } });
   return { ...result, calls };

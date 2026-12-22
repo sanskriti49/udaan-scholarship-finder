@@ -1,14 +1,6 @@
 import { CheckCheck, Forward, Search } from "lucide-react";
 import { Stamp } from "./PageKit";
 
-/**
- * Hero illustration for TrustShield.
- * An annotated scam forward: the red-flag phrases get highlighted once on load,
- * a stamp lands on top, and the button runs the real scan on this exact message.
- *
- * Props:
- *  onScan  called when the user clicks "Scan this message"
- */
 
 const FLAGS = [
 	{ text: "₹25,000 direct bank transfer", tag: "Guaranteed cash" },
@@ -16,7 +8,6 @@ const FLAGS = [
 	{ text: "Aadhaar on WhatsApp", tag: "ID sent over chat" },
 ];
 
-// Message split into plain text and flagged phrases, in reading order.
 const SEGMENTS = [
 	{ t: "PM Scholarship 2025: All eligible 10th and 12th pass students get " },
 	{ t: FLAGS[0].text, flag: 0 },
@@ -27,8 +18,8 @@ const SEGMENTS = [
 	{ t: " 9876543210." },
 ];
 
-const HIGHLIGHT_START = 600; // ms before the first highlight sweeps in
-const HIGHLIGHT_STEP = 450; // ms between highlights
+const HIGHLIGHT_START = 600;
+const HIGHLIGHT_STEP = 450;
 
 export default function HeroScamDemo({ onScan }) {
 	return (
@@ -62,7 +53,6 @@ export default function HeroScamDemo({ onScan }) {
 				}
 			`}</style>
 
-			{/* Offset backing shape so the card has depth without a soft shadow */}
 			<div
 				aria-hidden
 				className="absolute inset-0 translate-x-3 translate-y-3 rotate-[1.5deg] rounded-3xl border-[1.5px] border-emerald-950 bg-yellow-200"
@@ -78,13 +68,11 @@ export default function HeroScamDemo({ onScan }) {
 					Do not pay
 				</Stamp>
 
-				{/* Forward header */}
 				<div className="flex items-center gap-2 border-b-[1.5px] border-dashed border-emerald-950/20 pb-3 text-xs font-semibold text-emerald-950/60">
 					<Forward size={14} className="shrink-0 text-emerald-800" />
 					<span>Forwarded many times</span>
 				</div>
 
-				{/* Message bubble */}
 				<blockquote className="mt-4 rounded-2xl rounded-tl-sm border-[1.5px] border-emerald-950/15 bg-[#E9F0EA] p-4 text-[15px] leading-[1.75] text-emerald-950">
 					{SEGMENTS.map((s, i) =>
 						s.flag === undefined ? (
@@ -107,7 +95,6 @@ export default function HeroScamDemo({ onScan }) {
 					</span>
 				</blockquote>
 
-				{/* What was flagged */}
 				<figcaption className="mt-4 flex flex-wrap gap-2">
 					{FLAGS.map((f, i) => (
 						<span

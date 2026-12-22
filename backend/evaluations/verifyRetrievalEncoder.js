@@ -18,7 +18,6 @@ for (const vector of [one, padded, ...passages]) {
   assert.equal(vector.length, 384);
   assert.ok(Math.abs(dot(vector, vector) - 1) < 1e-4);
 }
-// Quantized inference can change scales slightly with different batch padding.
 assert.ok(dot(one, padded) > .995);
 const [query] = await encode(['query: Are management quota applicants eligible for this programme?']);
 const similarities = passages.map(vector => dot(query, vector));

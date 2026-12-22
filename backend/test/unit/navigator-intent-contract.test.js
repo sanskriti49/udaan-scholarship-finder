@@ -49,8 +49,6 @@ test('anchor repair rejects substitutions, omitted words, changed facts, truncat
 });
 
 test('the reported renewal wording reaches all three cited topics in an offline graph replay', async () => {
-	// Scripted intent plus an unchanged historical answer verifies execution and
-	// provenance only. It is not a new Gemini comprehension/quality measurement.
 	const read = name => JSON.parse(fs.readFileSync(new URL(`../../evaluations/results/${name}`, import.meta.url)));
 	const live = read('2026-11-01-gemini-postfix-observation.json'), receipt = read('2026-11-01-gemini-postfix-receipt.json');
 	const raw = JSON.parse(live.modelResponses[0].message.content);

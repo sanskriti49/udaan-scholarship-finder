@@ -2,15 +2,8 @@ import { notificationService } from "../services/notificationService.js";
 import { withDistributedLock } from "../utils/distributedLock.js";
 import { relayEligibilityAlerts } from "../services/eligibilityAlertRelay.js";
 
-/**
- * NotificationScheduler
- * Periodic background scheduler for:
- * 1. 7-Day & 48-Hour upcoming deadline reminders (Idempotent)
- * 2. Timezone-aware Monday morning curated scholarship digests
- */
 export class NotificationScheduler {
 	constructor(options = {}) {
-		// Default to every 30 minutes (1,800,000 ms)
 		this.intervalMs =
 			options.intervalMs ||
 			parseInt(process.env.NOTIFICATION_SCHEDULER_INTERVAL_MS, 10) ||
@@ -35,7 +28,6 @@ export class NotificationScheduler {
 			} minutes).`,
 		);
 
-		// Initial scan after 10 seconds of server boot
 		setTimeout(async () => {
 			if (this.active) {
 				await this.executeJobs("STARTUP_SCAN");
@@ -66,7 +58,6 @@ export class NotificationScheduler {
 		}
 
 		try {
-			// 1. Deadline scan with distributed lock (10-min lease)
 			await withDistributedLock("lock:notification:deadline_scan", 600, async () => {
 				const deadlineResult = await notificationService.runDeadlineCheck();
 				this.lastDeadlineScan = {
@@ -80,7 +71,6 @@ export class NotificationScheduler {
 		}
 
 		try {
-			// 2. Monday weekly digest check with distributed lock (20-min lease)
 			await withDistributedLock("lock:notification:weekly_digest", 1200, async () => {
 				const digestResult = await notificationService.runWeeklyDigest();
 				this.lastWeeklyDigestRun = {
@@ -101,7 +91,6 @@ export class NotificationScheduler {
 			await notificationService.runDeadlineCheck();
 		}
 		if (jobName === "digest" || jobName === "all") {
-			// Force true for manual trigger
 			await notificationService.runWeeklyDigest(true);
 		}
 	}

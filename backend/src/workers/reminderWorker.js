@@ -12,13 +12,6 @@ import SourceSnapshot from "../models/SourceSnapshot.js";
 import UserProfile from "../models/UserProfile.js";
 import { processEligibilityChange } from "./processEligibilityChange.js";
 
-/**
- * BullMQ Reminder Worker for Udaan
- *
- * Processes delayed deadline reminder countdowns and real-time scraper change alert fan-outs.
- * Concurrency: 5 parallel workers.
- * Features automatic retries with exponential backoff and structured event telemetry.
- */
 
 let workerInstance = null;
 
@@ -44,7 +37,6 @@ export function createReminderWorker() {
 		},
 	);
 
-	// Structured Event Logging
 	workerInstance.on("completed", (job, returnvalue) => {
 		console.log(
 			`[ReminderWorker] Job ${job.id} completed successfully:`,
@@ -69,10 +61,6 @@ export function createReminderWorker() {
 	return workerInstance;
 }
 
-/**
- * Processes an asynchronous scraper change event:
- * Fans out alerts to all bookmarked students and reschedules upcoming 7-day/48-hour reminders.
- */
 async function processDeadlineChangeAlert(job) {
 	const { scholarshipId, scholarshipTitle, changeType, summary, oldClosesAt, newClosesAt } = job.data;
 	console.log(
@@ -157,7 +145,6 @@ async function processDeadlineChangeAlert(job) {
 			if (notif) {
 				dispatchedCount++;
 
-				// Automatically reschedule fresh 7-day and 48-hour reminders for the newly extended deadline
 				if (newDeadline && new Date(newDeadline).getTime() > Date.now()) {
 					const userDoc = await User.findById(bm.user).select("email").lean();
 					if (userDoc?.email) {
@@ -207,16 +194,10 @@ async function processDeadlineChangeAlert(job) {
 	};
 }
 
-/**
- * Start worker in-process
- */
 export function startReminderWorker() {
 	return createReminderWorker();
 }
 
-/**
- * Gracefully close worker
- */
 export async function closeReminderWorker() {
 	if (workerInstance) {
 		try {
@@ -229,7 +210,6 @@ export async function closeReminderWorker() {
 	}
 }
 
-// Standalone execution support: node src/workers/reminderWorker.js
 if (process.argv[1]?.endsWith("reminderWorker.js")) {
 	import("dotenv").then(({ default: dotenv }) => {
 		dotenv.config();

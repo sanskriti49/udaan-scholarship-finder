@@ -5,7 +5,6 @@ import { CornerPeeker } from "./AnimatedIllustrations";
 import { GrantAmount } from "./ScholarshipKit";
 import { deadlineInfo } from "../utils/scholarshipMeta";
 
-// Preserve the server's ordering, including eligibility compatibility.
 export default function ScholarshipDiscoveryDesk({ items, loading, error, onOpen }) {
 	const [selectedId, setSelectedId] = useState(null);
 	const previews = items.slice(0, 3);

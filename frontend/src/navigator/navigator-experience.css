@@ -1,7 +1,7 @@
-/* An interactive research desk. Shell width and page tabs stay in navigator.css. */
+
 .nv-root .nv-hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin-top: 28px; }
 .nv-root .nv-hero-actions .nv-text-link { min-height: 44px; }
-/* The compass is Navigator's primary illustration; the draft stays secondary. */
+
 .nv-root .nv-compass-scene { min-width: 0; width: 100%; }
 .nv-root .nv-compass-scene .nv-art { width: 100%; margin: 0; }
 .nv-root .nv-compass-draft { margin: 24px 12px 0; padding: 16px 20px; border-left: 3px solid #8da67d; background: #fffdf2; border-radius: 0 9px 9px 0; }
@@ -117,7 +117,7 @@
   .nv-root .nv-connection-orbit { animation: none; }
 }
 
-/* ---------- Beginner Guide Card on Research Desk ---------- */
+
 .nv-root .nv-beginner-guide {
   display: flex;
   align-items: center;
@@ -190,7 +190,7 @@
   }
 }
 
-/* ---------- Connection & Reconnect Banner ---------- */
+
 .nv-root .nv-connection-card {
   display: flex;
   align-items: center;
@@ -231,7 +231,7 @@
   flex-shrink: 0;
 }
 
-/* ---------- Live Error Banner ---------- */
+
 .nv-root .nv-live-error {
   display: flex;
   align-items: flex-start;
@@ -279,7 +279,7 @@
   color: #fff;
 }
 
-/* ---------- Privacy & Data Accordion ---------- */
+
 .nv-root .nv-privacy-note {
   margin-top: 38px;
   padding: 16px 20px;
@@ -318,7 +318,7 @@
   font-weight: 600;
 }
 
-/* ---------- Colophon & 404 ---------- */
+
 .nv-root .nv-colophon {
   display: flex;
   justify-content: space-between;

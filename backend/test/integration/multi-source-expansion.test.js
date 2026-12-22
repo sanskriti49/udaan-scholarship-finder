@@ -25,7 +25,6 @@ test("integration: normalized JSON samples exercise feed mappings (not proof of 
 			}),
 	});
 
-	// Explicit test-only mappings: these portal homepages do not return these feeds.
 	const sources = SOURCE_REGISTRY.filter((source) => source.id === "nsp_central_sector" || source.jsonMapping).map((source) => ({
 		...source, enabled: true, ingestionStatus: "test_fixture", strategy: "static",
 		minExpectedSchemes: 1,
@@ -42,7 +41,6 @@ test("integration: normalized JSON samples exercise feed mappings (not proof of 
 	const allSchemes = await store.listScholarships();
 	assert.ok(allSchemes.length >= 50, "Expected at least 50 schemes across India, got " + allSchemes.length);
 
-	// Verify State coverage
 	const upSchemes = allSchemes.filter((s) => s.state === "UP");
 	assert.ok(upSchemes.length >= 4, "Expected at least 4 UP schemes, got " + upSchemes.length);
 
@@ -58,26 +56,22 @@ test("integration: normalized JSON samples exercise feed mappings (not proof of 
 	const brSchemes = allSchemes.filter((s) => s.state === "Bihar");
 	assert.ok(brSchemes.length >= 3, "Expected at least 3 Bihar schemes, got " + brSchemes.length);
 
-	// Verify DST INSPIRE
 	const inspire = allSchemes.find((s) => s.title.includes("INSPIRE"));
 	assert.ok(inspire, "INSPIRE scholarship must exist");
 	assert.equal(inspire.amount.value, 80000);
 	assert.equal(inspire.state, "All India");
 	assert.ok(inspire.tags.includes("STEM"));
 
-	// Verify AICTE PG
 	const aictePg = allSchemes.find((s) => s.title.includes("AICTE Post Graduate"));
 	assert.ok(aictePg, "AICTE PG scholarship must exist");
 	assert.equal(aictePg.amount.value, 148800);
 	assert.equal(aictePg.level, "PG");
 
-	// Verify Reliance Foundation
 	const reliance = allSchemes.find((s) => s.title.includes("Reliance Foundation Undergraduate"));
 	assert.ok(reliance, "Reliance Foundation scholarship must exist");
 	assert.equal(reliance.amount.value, 50000);
 	assert.equal(reliance.sourceType, "Corporate CSR");
 
-	// Verify Evidence Integrity
 	for (const scheme of allSchemes) {
 		assert.ok(scheme.sourceUrl, "Scheme " + scheme.title + " must have an official sourceUrl");
 		assert.ok(scheme.sourceUrl.startsWith("http"), "Scheme " + scheme.title + " sourceUrl must be http(s)");

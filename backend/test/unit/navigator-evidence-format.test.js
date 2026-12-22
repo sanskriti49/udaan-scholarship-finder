@@ -16,7 +16,7 @@ test('whitespace-only alignment returns original Unicode text and UTF-16 offsets
  for (const changed of [proposed.replace('3,00,000', '8,00,000'), proposed.replace('SC/ST', 'OBC'), proposed.replace('; exceptions remain applicable', ''), proposed.replace('may apply', 'may not apply')]) {
   assert.equal(quotationSpan(source, changed).ok, false, changed);
  }
- assert.equal(quotationSpan(source, proposed, 100, { startComplete: false }).ok, true); // Heading precedes this intact clause.
+ assert.equal(quotationSpan(source, proposed, 100, { startComplete: false }).ok, true);
  assert.equal(quotationSpan(original, proposed, 0, { endComplete: false }).ok, false);
  assert.equal(quotationSpan(`${original}\n\n${original}`, proposed).code, 'QUOTE_AMBIGUOUS');
 });

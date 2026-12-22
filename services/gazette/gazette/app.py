@@ -19,7 +19,6 @@ from .models import Extraction
 async def stop_worker(process):
     if process.returncode is not None:
         return
-    # Kill only this job's descendants, including Tesseract on Windows and Linux.
     with suppress(psutil.NoSuchProcess):
         for child in psutil.Process(process.pid).children(recursive=True):
             with suppress(psutil.NoSuchProcess):
@@ -40,8 +39,6 @@ async def run_worker(data, settings, languages):
             sys.executable, "-m", "gazette.worker", str(source), str(output),
             settings.model_dump_json(exclude={"api_key"}), languages,
             cwd=Path(__file__).resolve().parents[1], stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-            # Keep pytesseract's own temporary images/TSV files inside this job
-            # too, so a killed native process cannot leave files in global /tmp.
             env=worker_env,
         )
         try:
@@ -133,8 +130,6 @@ def create_app(settings=None, runner=run_worker):
                     raise HTTPException(499, detail={"code": "CLIENT_DISCONNECTED", "message": "The caller disconnected."})
                 return await job
             finally:
-                # is_disconnected() uses an AnyIO cancellation scope. A stop
-                # flag also ends the loop if that scope consumes cancellation.
                 monitor_stopped.set()
                 closed.cancel()
                 job.cancel()

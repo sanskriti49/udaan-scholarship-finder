@@ -1,5 +1,3 @@
-// Persistence defaults are not policy changes. Keep this dependency-free module
-// local to each deployable app; cross-runtime parity is tested.
 export const POLICY_DATE_FIELDS = new Set(["opensAt", "closesAt", "latestPossibleClosesAt", "defectiveVerificationUntil", "instituteVerificationUntil", "officerVerificationUntil", "deadline", "applicationOpenDate"]);
 
 function stable(value) {

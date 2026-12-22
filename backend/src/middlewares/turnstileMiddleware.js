@@ -1,6 +1,5 @@
 export const verifyTurnstile = async (req, res, next) => {
 	try {
-		// If Turnstile secret key is not configured in environment, skip verification in dev
 		if (!process.env.TURNSTILE_SECRET_KEY) {
 			return next();
 		}
@@ -30,7 +29,6 @@ export const verifyTurnstile = async (req, res, next) => {
 		}
 		next();
 	} catch (error) {
-		// If verification service is unavailable, let through in development or return error
 		if (!process.env.TURNSTILE_SECRET_KEY) {
 			return next();
 		}

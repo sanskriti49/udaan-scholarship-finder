@@ -10,13 +10,9 @@ const checks = result => new Map([
 ]);
 const brief = r => ({ ruleId: r.ruleId, field: r.field, requirement: r.required, description: r.description });
 
-// Evaluate the same saved profile twice; a profile edit alone is never a scheme change.
 export function explainEligibilityImpact(profile, previous, current) {
 	const before = evaluateEligibility(profile, previous.snapshot);
 	const after = evaluateEligibility(profile, current.snapshot);
-	// An alternative route may change without changing the student's outcome.
-	// For tree policies, report an overall transition rather than falsely treating
-	// each leaf as an independent mandatory criterion.
 	if (previous.snapshot.ruleTree != null || current.snapshot.ruleTree != null) {
 		if (before.status === after.status || before.ruleResults.some(r => r.reason === "invalid_rule_tree") || after.ruleResults.some(r => r.reason === "invalid_rule_tree")) return null;
 		const requirement = snapshot => snapshot.ruleTree ? describeRuleTree(ruleTreeSchema.parse(snapshot.ruleTree)) :

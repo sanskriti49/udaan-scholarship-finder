@@ -4,7 +4,6 @@ import { ArrowRight, ArrowUpRight, BookOpen, Search } from "lucide-react";
 import { ShockedStudent } from "./AnimatedIllustrations";
 import "./home-hero.css";
 
-// Use the same filter values as the scholarship catalogue.
 const LEVELS = [
   ["Class 10", "Class 10"], ["Class 12", "Class 12"],
   ["UG", "Undergraduate"], ["PG", "Postgraduate"], ["PhD", "PhD / research"],

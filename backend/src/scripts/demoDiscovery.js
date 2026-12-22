@@ -1,8 +1,6 @@
 import { rankDiscovery } from "../engine/discoveryRanking.js";
 import { now, scholarships, student } from "../../test/fixtures/discovery.js";
 
-// Offline illustration using synthetic candidate text scores, not a MongoDB
-// benchmark or a claim about the real catalogue's top five.
 for (const search of ["Engineering Merit", "National", "Maharashtra"]) {
 	const candidates = scholarships.filter(item => item.title.toLowerCase().includes(search.toLowerCase()));
 	console.log(JSON.stringify({ query: search,

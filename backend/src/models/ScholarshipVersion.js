@@ -1,9 +1,5 @@
 import mongoose from "mongoose";
 
-/**
- * Change history. Only written when normalised, cited data changes (never for
- * page-only changes). Each entry carries the evidence that justified it.
- */
 const scholarshipVersionSchema = new mongoose.Schema(
 	{
 		scholarship: { type: mongoose.Schema.Types.ObjectId, ref: "Scholarship", required: true, index: true },
@@ -25,7 +21,6 @@ const scholarshipVersionSchema = new mongoose.Schema(
 				"CRITERIA_MODIFIED",
 				"LINK_UPDATED",
 				"FIELD_UPDATED",
-				// pre-provenance values, kept so old documents still validate
 				"ELIGIBILITY_EXPANSION",
 				"DOCUMENT_REQUIREMENT_ADDED",
 			],
@@ -51,7 +46,6 @@ const scholarshipVersionSchema = new mongoose.Schema(
 		contentHash: String,
 		versionKey: { type: String, unique: true, sparse: true, immutable: true },
 		publicationState: { type: String, enum: ["published", "staged"], default: "published", index: true },
-		// Entries created by the old bootstrap script were invented; they are kept for audit only.
 		legacyUnverified: { type: Boolean, default: false, index: true },
 	},
 	{ timestamps: true },

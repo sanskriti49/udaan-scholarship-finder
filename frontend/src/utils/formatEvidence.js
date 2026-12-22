@@ -55,7 +55,6 @@ export function formatEvidenceText(rawQuote) {
 	return typeof rawQuote === "string" ? rawQuote : "";
 }
 
-// Preserve the actual cited path. A URL identifies a source; it is not proof of authenticity.
 export function cleanOfficialUrl(raw) {
 	if (!raw || typeof raw !== "string") return null;
 	try {

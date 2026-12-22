@@ -1,9 +1,6 @@
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 
-// Preregistered evaluation oracle. Never imported by application code or sent
-// to the model. Expectations were checked against the primary source clauses,
-// independently of Navigator's retrieved results and generated explanations.
 export const PRAGATI = '6aa58e923d52461bb6eb9e9a', TOP_SC = '6aa58e923d52461bb6eb9f0c', UP = '1385b34ddb800b59396c4d3e';
 const pdf = '6aab6c3e7bb4a9b75421023d', sc = '6aab6c617bb4a9b754210247', up = '6ad8baf5aa75a7b1dc5d90fa';
 export const policyFacts = {
@@ -74,8 +71,6 @@ export function loadStudentCorpus() {
     }
     return [...selected.values()];
   };
-  // Each real source bundle retains its own captured clock. A replay does not
-  // pretend a historical snapshot was freshly fetched today.
   const corpus = { version: 2, schemes: latest([pragmatic.catalogue.scheme, ...named.schemes, ...regional.schemes], s => s.freshness?.lastVerifiedAt),
     snapshots: latest([...pragmatic.catalogue.snapshots, ...named.snapshots, ...regional.snapshots], s => s.fetchedAt, true),
     asOf: pragmatic.capturedAt, notice: 'Frozen historical official-source corpus; not current-year verification. Candidate-pool research, not a benchmark of the production Mongo search query.' };

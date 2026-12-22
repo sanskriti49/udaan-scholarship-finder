@@ -1,5 +1,3 @@
-// Offline by default. This module never starts the application, ingestion,
-// SMTP or background workers. A live run requires explicit CLI opt-in.
 import { parseArgs } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -17,8 +15,6 @@ export function comparisonOptions(args) {
   return { live: values['live-free'], ids, names, maxCalls, models: Object.fromEntries(names.map(name => [name, values[`${name}-model`] ?? null])) };
 }
 
-/** Separate from CLI/environment/transport setup so the exact live ledger path
- * can be exercised with disposable MongoDB and injected provider transports. */
 export async function compareWithPersistentQuotas({ store, configs, providers, cases, maxCalls, signal, evaluate = comparePreparedCases }) {
   const active = new Map();
   try {
@@ -43,7 +39,6 @@ export async function compareWithPersistentQuotas({ store, configs, providers, c
     return await evaluate({ cases, providers: reservedProviders, maxCalls, signal,
       reserveCall: async provider => store.reserveModel(active.get(provider.name).lease, configs.get(provider.name)) });
   } finally {
-    // Delete synthetic investigations, never their conservative daily charges.
     for (const { ownerId, runId } of active.values()) await store.forget(ownerId, runId).catch(() => {});
   }
 }
@@ -55,7 +50,6 @@ export async function main(args = process.argv.slice(2)) {
     note: 'Fixed-evidence component comparison. No model winner is established by an offline manifest or scripted responses. Account billing and free quotas must be checked manually.' };
   if (!options.live) { console.log(JSON.stringify(manifest, null, 2)); return manifest; }
   if (options.names.some(name => !options.models[name])) throw new Error('EXPLICIT_MODELS_REQUIRED');
-  // Credentials are not even loaded for an offline manifest.
   await import('dotenv/config');
   const [{ default: mongoose }, { createMongoRunStore }, { readNavigatorConfig }, { createResearchProvider }, { createDatabaseConnection }] = await Promise.all([
     import('mongoose'), import('../agents/navigator/mongoRunStore.js'), import('../agents/navigator/config.js'), import('../agents/navigator/provider.js'), import('../config/db.js'),

@@ -2,7 +2,6 @@ import { Queue, Worker } from "bullmq";
 
 const QUEUE = "navigator-research";
 
-/** Mongo owns the dispatch and its lease. Redis carries only opaque execution IDs. */
 export function startNavigatorWorker({
 	store,
 	service,

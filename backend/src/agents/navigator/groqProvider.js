@@ -10,7 +10,6 @@ import { messageSchema, readBoundedJson } from './providerIO.js';
 const diagnostic = (error, values) => { error.providerDiagnostics = values; return error; };
 const networkCodes = new Set(['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET']);
 const preRequestNetworkCodes = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
-// Provider-documented strict-output capabilities; no provider/model fallback.
 const STRICT_INTENT_MODELS = new Set(['openai/gpt-oss-120b', 'openai/gpt-oss-20b']);
 const responseSchema = z.object({
 	choices: z.array(z.object({
@@ -27,7 +26,6 @@ const responseSchema = z.object({
 	usage: z.object({ prompt_tokens: z.number().int().nonnegative(), completion_tokens: z.number().int().nonnegative() }).optional(),
 });
 
-/** Fixed endpoint; no built-in browsing, remote MCP, retries, or paid fallback. */
 export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutputTokens = 1000, answerOutputTokens = 3000, fetchImpl = globalThis.fetch } = {}) {
 	if (!apiKey || typeof apiKey !== "string" || apiKey.length > 512 || /\s/.test(apiKey) || typeof model !== "string" || !/^[a-zA-Z\d][a-zA-Z\d._/-]{0,149}$/.test(model)
 		|| !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000 || !Number.isInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 2000 || !Number.isInteger(answerOutputTokens) || answerOutputTokens < 1000 || answerOutputTokens > 4000) {
@@ -46,7 +44,6 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 			const responseFormat = structuredIntent ? answering ? answerResponseFormat(input.data) : deciding ? decisionResponseFormat(input.data) : intentResponseFormat(input.data) : null;
 			if (typeof reserveCall !== "function") throw new NavigatorError("BUDGET_REQUIRED", "A model-call reservation is required before inference.");
 			if (signal?.aborted) throw new NavigatorError("CANCELLED", "The investigation was cancelled.");
-			// The caller must supply an atomic, persistent reservation before exposing this over HTTP.
 			await reserveCall({ provider: "groq", model, maxOutputTokens: outputAllowance });
 			if (signal?.aborted) throw new NavigatorError("CANCELLED", "The investigation was cancelled.");
 			const controller = new AbortController();
@@ -59,7 +56,6 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 			const cancellation = new Promise((_, reject) => { rejectCancellation = reject; });
 			signal?.addEventListener("abort", cancel, { once: true });
 			try {
-				// Race the whole operation, including body reads; injected transports may ignore abort.
 				const timeout = new Promise((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(timedOut()); }, timeoutMs); });
 				const request = async () => {
 					const response = await fetchImpl("https://api.groq.com/openai/v1/chat/completions", {
@@ -79,7 +75,7 @@ export function createGroqProvider({ apiKey, model, timeoutMs = 20000, maxOutput
 								if (['tool_use_failed', 'invalid_json_schema', 'invalid_request_error', 'json_validate_failed', 'model_not_found'].includes(failure?.code)) providerCode = failure.code;
 								if (/schema|grammar|response_format|structured.output/iu.test(String(failure?.message ?? ''))) reason = 'schema_rejected';
 							}
-							catch { /* Malformed/oversized bodies still receive a safe status-based category. */ }
+							catch {  }
 							const error = providerCode === 'tool_use_failed'
 								? new NavigatorError("MODEL_PROTOCOL", "The model returned an invalid research action. Use the collected evidence without another AI call, or retry explicitly when allowance is available.")
 								: new NavigatorError("PROVIDER_REQUEST_REJECTED", reason === 'schema_rejected' ? 'The AI service rejected the request format. This needs a backend configuration fix before retrying.' : "The provider rejected the research request. Check the configured model and request settings before retrying.");

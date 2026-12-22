@@ -18,7 +18,6 @@ export function hasDiscoveryProfile(rawProfile = {}) {
 	return RULE_FIELDS.some(field => profile[field] != null && profile[field] !== "");
 }
 
-// Used when Mongo's text index is unavailable. No semantic services or LLM calls.
 export function lexicalRelevance(scholarship, search = "") {
 	const tokens = [...new Set(search.toLowerCase().split(/[\s-]+/).filter(Boolean))];
 	return tokens.reduce((score, token) => score + [
@@ -49,10 +48,6 @@ function describe(evaluation, cycle, personalized) {
 	return reasons.slice(0, 3);
 }
 
-/** Rank the complete filtered candidate set, then paginate. Policy status is the
- * evaluator's root result, never a count of failed leaves (OR/NOT matter).
- * Metadata scope and marketing categories never create eligibility conditions.
- */
 export function rankDiscovery(candidates, { profile = {}, search = "", sort = "relevance", status = "active", page = 1, limit = 12, now = new Date() } = {}) {
 	const personalized = hasDiscoveryProfile(profile);
 	const wanted = new Set(String(status).split(","));

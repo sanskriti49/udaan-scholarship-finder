@@ -512,8 +512,6 @@ test('adaptive public-source replay prioritizes the engineering request while pr
   const up = run.plan.entries.find(e => e.schemeId === UP_ID); assert.ok(up);
   assert.ok(run.plan.entries.some(e => e.schemeId === PRAGATI_ID));
   assert.equal(up.matching.failedCount, 0);
-  // This UP capture has no encoded income rule; Pragati has a recorded limit.
-  // Unknown income must be retained where it is actually required, not invented.
   assert.ok(run.plan.entries.find(e => e.schemeId === PRAGATI_ID).matching.missingFields.includes('familyIncome'));
   assert.equal(up.answer.conditions.find(c => c.requirementId === 'c3').status, 'unknown');
   assert.ok(!run.plan.entries.some(e => /VJNT|Swami Vivekananda/.test(e.title)));
@@ -683,12 +681,9 @@ const start = (store, ownerId = owner(), input = request()) => store.create({ ..
 const acquire = (store, run, extra = {}) => store.acquire({ ownerId: run.ownerId, runId: run._id, revision: run.revision, ...extra });
 const response = calls => ({ message: { role: "assistant", content: null, tool_calls: calls }, usage: { inputTokens: 100, outputTokens: 20 } });
 const providerFor = complete => ({ name: "fixture", model: "scripted", complete });
-// The inline executor uses the same storage and graph as the worker.
 const service = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config, env: {}, ...options });
 const advance = (agent, ownerId, run, extra = {}) => agent.advance(ownerId, { runId: run.runId, revision: run.revision, ...extra });
 
-// Pause between stages when checking intermediate checkpoint contents.
-// The production two-call answer path is exercised separately below.
 const catalogueService = (store, provider, options = {}) => createDurableNavigator({ store, provider, repository: researchFixture().repository, config: { ...config, maxModelCalls: 1, maxToolCalls: 8 }, env: {}, step: true, ...options });
 
 test('one intent correction persists across Mongo reconstruction and leaves the final call for a cited answer', async () => {
@@ -857,7 +852,6 @@ test("invalid intent anchors expose the failure and never apply guessed filters 
     assert.equal(run.status, 'partial'); assert.equal(run.error.code, 'INVALID_RESEARCH_INTENT');
     assert.equal(calls, 1); assert.equal(search, undefined); assert.equal(run.plan, null); assert.equal(run.usage.toolCalls, 0);
     assert.ok(run.events.some(event => event.type === "model_failed" && event.code === "INVALID_RESEARCH_INTENT"));
-    // Repeating advance cannot spend another model call or silently discard exclusions.
     run = await advance(agent, ownerId, run); assert.equal(calls, 1); assert.equal(search, undefined);
     run = await agent.researchCatalogue(ownerId, {runId:run.runId,revision:run.revision});
     run = await finishCatalogue(agent, ownerId, run);
@@ -1012,7 +1006,6 @@ test("catalogue search filters filler/substrings and ranks meaningful matches be
 		assert.deepEqual(await repo.searchPublished({ query: "please help me find a scholarship" }), []);
 		assert.equal((await repo.searchPublished({ query: "", limit: 1000 })).length, 8);
 		assert.equal((await repo.searchPublished({ query: "hostel", limit: 1 })).length, 1);
-		// Undated/null-level records must not displace known undergraduate schemes in a broad query.
 		await db.collection("search_fixtures").insertMany([
 			{ publication: { state: "published" }, title: "Postdoctoral fellowship with unrecorded level", level: null, state: "All India", sortDeadline: new Date("2000-01-01") },
 			{ publication: { state: "published" }, title: "Recorded undergraduate scheme", level: "UG", state: "All India", sortDeadline: new Date("2030-01-01") },
@@ -1235,7 +1228,6 @@ test("request-limit retry times use the remaining fixed window, not another full
 		const resetLabel = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata", timeZoneName: "short" }).format(resetAt);
 		assert.ok(error.message.includes(resetLabel)); assert.ok(error.retryAfterSeconds <= Math.ceil((resetAt - serverNow) / 1000)); return true;
 	});
-	// Rejected starts never consume model quota.
 	assert.equal(await db.collection("navigator_quotas").countDocuments({}), 0);
 });
 
@@ -1357,7 +1349,6 @@ test("clarification answers remain private, refresh matching and survive a crash
 	assert.equal(run.status, "awaiting_input", JSON.stringify(run)); assert.deepEqual(run.clarification.fields, ["familyIncome"]);
 	await assert.rejects(advance(agent, ownerId, run), code("CLARIFICATION_REQUIRED"));
 	await assert.rejects(advance(agent, ownerId, run, { clarification: { skip: false, answers: { percentage: 80 } } }), code("INVALID_CLARIFICATION"));
-	// Simulate death after the atomic answer/lease write, before graph invocation.
 	await store.acquire({ ownerId, runId: run.runId, revision: run.revision, resume: { skip: false, answers: { familyIncome: 218765 } } });
 	await db.collection("navigator_runs").updateOne({ _id: run.runId }, { $set: { "lease.until": new Date(0) } });
 	agent = catalogueService(store, provider, { step: false }); run = await agent.get(ownerId, run.runId);
@@ -1748,7 +1739,6 @@ test('legacy or untagged workflows fail explicitly with Gemini and recover via n
   const provider = createGeminiProvider({ apiKey: 'synthetic-only', model: 'gemini-2.5-flash',
     fetchImpl: async () => assert.fail('incompatible legacy run must not invoke Gemini') });
   const agent = createDurableNavigator({ store, provider, repository: fixture.repository, config: { ...config, timeoutMs: 45000 }, maxAdvanceMs: budget.maxAdvanceMs, env: {} });
-  // Create a modern run, then downgrade workflow/provider to legacy Gemini state with a valid passage in checkpoint
   const started = await agent.start(ownerId, { ...request(), profile: { familyIncome: 150000 } });
   const claim = await store.acquire({ ownerId, runId: started.runId, revision: started.revision });
   const saver = new NavigatorMongoCheckpointer({ store, lease: claim.lease });
@@ -1765,7 +1755,6 @@ test('legacy or untagged workflows fail explicitly with Gemini and recover via n
   assert.equal(blocked.error.code, 'CHECKPOINT_INCOMPATIBLE');
   assert.equal(blocked.usage.modelCalls, 0);
 
-  // Explicit recovery via collected notes succeeds cleanly without AI
   const notes = await agent.prepareNotes(ownerId, { runId: blocked.runId, revision: blocked.revision });
   assert.equal(notes.status, 'completed');
   assert.equal(notes.plan.preparation, 'collected_evidence');
@@ -1850,7 +1839,6 @@ test('abandoned run with expired dispatch or lease recovers cleanly while live l
   const clientAgent = service(store, provider);
   const bgAgent = service(store, provider, { background: true });
 
-  // 1) Expired background dispatch can now be resumed directly by client-driven advance()
   const queuedRun = await bgAgent.start(ownerId, { ...request(), profile: { familyIncome: 100000 } });
   await db.collection('navigator_runs').updateOne({ _id: queuedRun.runId }, { $set: { 'dispatch.deadlineAt': new Date(0) } });
   const timedOutView = await clientAgent.get(ownerId, queuedRun.runId);
@@ -1858,7 +1846,6 @@ test('abandoned run with expired dispatch or lease recovers cleanly while live l
   const reclaimed = await advance(clientAgent, ownerId, timedOutView);
   assert.equal(reclaimed.status, 'completed');
 
-  // 2) Stale expired-lease running run transitions cleanly via recoverStaleRuns(), NEVER touching active live lease
   const staleRun = await clientAgent.start(ownerId, { ...request('Stale lease run'), profile: { familyIncome: 100000 } });
   const activeRun = await clientAgent.start(ownerId, { ...request('Active lease run'), profile: { familyIncome: 100000 } });
   const expiredRun = await clientAgent.start(ownerId, { ...request('Expired retention run'), profile: { familyIncome: 100000 } });
@@ -1874,7 +1861,6 @@ test('abandoned run with expired dispatch or lease recovers cleanly while live l
   assert.equal((await store.getOwned(ownerId, activeRun.runId)).lease.token, activeClaim.lease.token);
   await assert.rejects(advance(clientAgent, ownerId, activeRun), code('RUN_CONFLICT'));
 
-  // 3) Concurrent advance() calls on resumable interrupted run allow strictly 1 winner
   const resumable = await clientAgent.get(ownerId, staleRun.runId);
   const racers = await Promise.allSettled(Array.from({ length: 6 }, () => advance(clientAgent, ownerId, resumable)));
   assert.equal(racers.filter(r => r.status === 'fulfilled' && r.value.status === 'completed').length, 1);
@@ -1883,7 +1869,6 @@ test('abandoned run with expired dispatch or lease recovers cleanly while live l
 
 test('durable Gemini retries recover from connect timeout and brief 429, while never retrying ambiguous timeouts or 401', async () => {
   const budget = researchExecutionBudgets({ timeoutMs: 45000 });
-  // Case A: UND_ERR_CONNECT_TIMEOUT + short 429 Retry-After=1 both retry cleanly and account attempts in MongoDB
   {
     const { store, db } = await setup({ leaseMs: budget.leaseMs }), ownerId = owner();
     let calls = 0;
@@ -1908,7 +1893,6 @@ test('durable Gemini retries recover from connect timeout and brief 429, while n
     assert.equal((await db.collection('navigator_quotas').findOne({ _id: 'gemini' })).used, calls);
     assert.equal(run.events.filter(e => e.type === 'model_retrying').length, 2);
   }
-  // Case B: Permanent 401 never retries
   {
     const { store, db } = await setup({ leaseMs: budget.leaseMs }), ownerId = owner();
     let calls = 0;
@@ -1944,7 +1928,6 @@ test('service.list and service.start automatically reconcile stale runs while pr
   const staleDispatchId = randomUUID();
   await db.collection('navigator_runs').updateOne({ _id: finished.runId }, { $set: { dispatch: { id: staleDispatchId, mode: 'research', slices: 0, deadlineAt: past } } });
 
-  // Pure client-driven list() must invoke stale recovery without touching live lease or completed run
   const listed = await clientAgent.list(ownerId);
   const byId = new Map(listed.map(r => [r.runId, r]));
   assert.equal(byId.get(abandoned.runId).status, 'interrupted');
@@ -1955,7 +1938,6 @@ test('service.list and service.start automatically reconcile stale runs while pr
   assert.equal((await store.getOwned(ownerId, finished.runId)).status, 'completed');
   assert.equal(await store.claimDispatch(finished.runId, staleDispatchId), null);
 
-  // Verify pendingDispatches() only returns non-terminal, unexpired, lease-free queued dispatches
   const bgAgent = service(store, provider, { background: true });
   const queued = await bgAgent.start(ownerId, { ...request('Queued live'), profile: { familyIncome: 100000 } });
   const expiredDispatchRun = await bgAgent.start(ownerId, { ...request('Queued dead'), profile: { familyIncome: 100000 } });
@@ -1966,7 +1948,6 @@ test('service.list and service.start automatically reconcile stale runs while pr
   assert.equal((await store.getOwned(ownerId, expiredDispatchRun.runId)).status, 'interrupted');
   assert.equal(await store.claimDispatch(expiredDispatchRun.runId, expiredDispatchId), null);
 
-  // Atomic keepRemaining enforcement in reserveModel under concurrent requests
   const headroomRun = await store.create({ ...request('Headroom'), ownerId, provider: 'fixture', model: 'scripted', limits: { maxModelCalls: 2, maxToolCalls: 8 } });
   const { lease } = await acquire(store, await store.getOwned(ownerId, headroomRun._id));
   const race = await Promise.allSettled([
@@ -1978,7 +1959,6 @@ test('service.list and service.start automatically reconcile stale runs while pr
   await store.reserveModel(lease, { globalDailyLimit: 100, userDailyLimit: 20, keepRemaining: 0, stage: 'answer_evidence' });
   assert.equal((await store.getOwned(ownerId, headroomRun._id)).usage.modelCalls, 2);
 
-  // Also confirm client start() reconciles expired leases before creating a new investigation
   const staleBeforeStart = await clientAgent.start(ownerId, { ...request('Stale before start'), profile: { familyIncome: 100000 } });
   await db.collection('navigator_runs').updateOne({ _id: staleBeforeStart.runId }, { $set: { status: 'running', lease: { token: randomUUID(), until: past } } });
   await clientAgent.start(ownerId, { ...request('Fresh start'), profile: { familyIncome: 100000 } });
@@ -2012,7 +1992,6 @@ test('watchLease aborts a slow client-driven evidence_answer LLM call when its M
     sleep(10000).then(() => assert.fail('Did not reach evidence_answer stage')),
   ]);
   const aborted = once(modelSignal, 'abort', { signal: AbortSignal.timeout(6000) });
-  // Externally replace the lease in MongoDB while the slow LLM call is in flight (lease stolen by another worker)
   await db.collection('navigator_runs').updateOne({ _id: initial.runId }, { $set: { lease: { token: randomUUID(), until: new Date(Date.now() + 30000) } } });
   await aborted;
   finishAnswer?.({ message: { content: '{"assessments":[]}' } });

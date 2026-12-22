@@ -1,11 +1,6 @@
 import * as cheerio from "cheerio";
 import { sha256 } from "./http.js";
 
-/**
- * Turns a fetch result into a normalised text document that adapters parse and
- * that citations point into. The same text is stored in the snapshot, so any
- * quote we show a student can be re-located byte-for-byte later.
- */
 
 const BLOCK_TAGS = new Set([
 	"p", "div", "section", "article", "header", "footer", "main", "aside", "nav", "table", "thead",
@@ -31,12 +26,6 @@ function resolveHref(href, baseUrl) {
 	}
 }
 
-/**
- * HTML → text. Headings become "#"-prefixed lines, links become [text](href) and
- * images become ![alt](src), which is the same shape as a markdown capture of
- * the page. Adapters therefore parse one format regardless of how the page was
- * obtained.
- */
 export function htmlToText(html, baseUrl) {
 	const $ = cheerio.load(html);
 	$("script, style, noscript, template, svg, iframe").remove();
@@ -131,11 +120,6 @@ export async function pdfToText(buffer) {
 	}
 }
 
-/**
- * Heuristic OCR/garbage detector. Scanned government PDFs often turn "₹" into
- * "{" or "t", merge words, and swap digits ("Rs. 12000/-" → "Rs. 120001").
- * A low score means numeric fields must not be auto-extracted.
- */
 export function assessTextQuality(text) {
 	const reasons = [];
 	const sample = String(text || "");
@@ -156,7 +140,6 @@ export function assessTextQuality(text) {
 	return { ocrSuspect, reasons, words: words.length };
 }
 
-/** Pull a self-declared document date/version label from the first lines. */
 export function detectDocumentDateLabel(text) {
 	const head = String(text || "").split("\n").slice(0, 12).join("\n");
 	const monthYear = head.match(
@@ -172,10 +155,6 @@ export function detectDocumentDateLabel(text) {
 	return null;
 }
 
-/**
- * Build a document from a fetch result.
- * kind: html | pdf | json | text
- */
 export async function toDocument(fetchResult, { gazetteClient = null, ocrLanguages, onIssue = async () => {} } = {}) {
 	const contentType = fetchResult.contentType || "";
 	const body = fetchResult.body;
@@ -187,7 +166,6 @@ export async function toDocument(fetchResult, { gazetteClient = null, ocrLanguag
 	let extractionMethod = null;
 
 	if (contentType.startsWith("text/x-captured-text")) {
-		// Recorded capture: the text was extracted at capture time.
 		const src = fetchResult.capturedSourceType || "text/plain";
 		if (src.includes("json")) {
 			kind = "json";

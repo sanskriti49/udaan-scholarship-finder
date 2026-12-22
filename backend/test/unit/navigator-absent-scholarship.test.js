@@ -280,7 +280,6 @@ test("officialTitle alternative name resolves verified scholarship, while ground
 	}]);
 	const repo = createMongoResearchRepository({ ScholarshipModel: fakeModel, SnapshotModel: fakeSnaps });
 
-	// Query mentions XYZ Scholarship + Engineering OBC -> XYZ remains not_found (TARGET_UNCONFIRMED), alternative appears separately!
 	const { session } = await runGraphToEnd({
 		goal: "Tell me about XYZ Scholarship for Engineering OBC students",
 		repository: repo,
@@ -322,7 +321,6 @@ test("officialTitle alternative name resolves verified scholarship, while ground
 	assert.equal(session.plan.answer.reason, "TARGET_UNCONFIRMED");
 	assert.equal(session.plan.entries[0]?.relationship, "alternative");
 
-	// Sub-scenario: same officialTitle alias resolves verified scheme directly!
 	const aliasDocs = [
 		{
 			...altDocs[0],

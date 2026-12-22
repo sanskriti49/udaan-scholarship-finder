@@ -1,8 +1,6 @@
 import { parseDate, parseMoney, parsePeriod, schemas } from "./extract.js";
 import { indiaDate } from "./documentAudit.js";
 
-// Certificate requirements need source excerpts, not inferred catalogue metadata.
-// Keep production decisions disabled until cycle-scoped rules are reviewed.
 export const verifiedRules = [];
 
 export function safeSource(url) {

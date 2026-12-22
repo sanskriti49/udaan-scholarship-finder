@@ -124,7 +124,6 @@ test('research does not turn another jurisdiction into a domicile rejection, whi
   assert.equal(plan.entries[0].matching.status, 'unknown');
   assert.equal(plan.entries[0].matching.failedCount, 0);
   assert.equal(plan.entries[0].qualification.status, 'needs_verification');
-  // Both public matching and research now require an actual domicile policy.
   assert.equal(evaluateEligibility(profile, fixture.scheme).status, 'unknown');
   assert.equal(evaluateEligibility(profile, fixture.scheme).failedRules.length, 0);
   fixture.scheme.rules = [rule('domicile', 'state', 'West Bengal')];

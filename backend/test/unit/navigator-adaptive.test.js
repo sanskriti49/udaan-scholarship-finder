@@ -21,9 +21,6 @@ test('stored sufficient evidence finishes without an unnecessary planner or acqu
 
 test('an optional missing profile field cannot block a source-backed preliminary answer', async () => {
   const f = adaptiveFixture();
-  // The request identifies the funded course, without authorizing a stored
-  // current-enrollment value. That unknown must survive, but need not stop the
-  // independent explanation of the actual course and policy clauses.
   f.goal = f.goal.replace('got admitted to B.Tech', 'am looking for B.Tech funding');
   f.intent.constraints.find(c => c.field === 'educationLevel').role = 'funding';
   f.intent.constraints.find(c => c.field === 'educationLevel').source.quote = 'B.Tech funding';

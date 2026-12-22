@@ -1,11 +1,5 @@
 import { buildRequiredDocuments } from "../pipeline/core/requiredDocuments.js";
 
-/**
- * Migration 002 — Populate required documents on all scholarships.
- *
- * Scans for any scholarship records with empty or missing requiredDocuments
- * and populates them using the deterministic requiredDocuments engine.
- */
 export const id = "002-populate-required-documents";
 
 export async function up({ db, models, log = console.log }) {

@@ -47,10 +47,6 @@ export const failing = (code = "ECONNRESET") => async () => {
 	throw e;
 };
 
-/**
- * Build a pipeline over recorded captures. `overrides` maps URL → transport fn
- * and can be swapped between runs via the returned setter.
- */
 export function makeHarness({ now = new Date("2026-09-17T08:00:00.000Z"), store = new MemoryStore(), onDataChange } = {}) {
 	resetHostState();
 	const state = { overrides: {}, now };

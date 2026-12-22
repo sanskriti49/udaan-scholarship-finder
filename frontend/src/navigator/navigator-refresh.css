@@ -1,28 +1,20 @@
-/* Navigator results: a case file on the desk.
-   The answer is a pinned note; each scholarship is an index card with a status tab.
-   Colour is reserved for status: moss = fits, gold = to check, clay = conflicts.
 
-   Order: tokens > shared disclosure pattern > page sections (top to bottom) >
-   focus, hover, motion > responsive. One block of each, nothing repeated.
 
-   Specificity: generic resets use :is()/:where() so component rules only need
-   `.nv-root .rp-x`. No !important. Keep the shared resets ABOVE the components. */
 
-/* ---------- Tokens ---------- */
 .nv-root {
-	/* ink and paper */
+	
 	--rp-ink: #193f34;
-	--rp-cream: #fff9dc; /* text on ink */
-	--rp-highlight: #fff1b8; /* primary action on ink */
+	--rp-cream: #fff9dc; 
+	--rp-highlight: #fff1b8; 
 	--rp-paper: #fffdf5;
-	--rp-wash: #f4f7ec; /* quiet fill for tiles sitting on paper */
+	--rp-wash: #f4f7ec; 
 	--rp-hover: #eaf1de;
 	--rp-line: #d2dcc8;
 	--rp-rule: rgba(25, 63, 52, 0.12);
 	--rp-rule-strong: rgba(25, 63, 52, 0.22);
 	--rp-muted: #566a4d;
 
-	/* status */
+	
 	--rp-moss: #51754b;
 	--rp-moss-tint: #e8f1dc;
 	--rp-moss-edge: #a9c79a;
@@ -38,14 +30,14 @@
 	--rp-clay-edge: #dfb2a2;
 	--rp-clay-text: #8b4836;
 
-	/* shape: small controls, tiles and panels, cards */
+	
 	--rp-r-sm: 8px;
 	--rp-r-md: 12px;
 	--rp-r-lg: 16px;
 	--rp-lift: 0 2px 0 rgba(25, 63, 52, 0.07);
 }
 
-/* ---------- Shared: disclosures (panel, card details, research details) ---------- */
+
 .nv-root :is(.rp-panel, .rp-more, .rp-research) > summary {
 	display: flex;
 	align-items: center;
@@ -72,7 +64,7 @@
 .nv-root :is(.rp-panel, .rp-more, .rp-research)[open] > summary::after {
 	transform: translateY(2px) rotate(-135deg);
 }
-/* Resets for text inside disclosures (zero-weight inner selector) */
+
 .nv-root :is(.rp-panel, .rp-more, .rp-research) :where(h3) {
 	margin: 0 0 8px;
 	font-family: inherit;
@@ -90,7 +82,7 @@
 	padding-left: 18px;
 }
 
-/* ---------- Header ---------- */
+
 .nv-root .rp-head {
 	display: grid;
 	grid-template-columns: 1fr auto;
@@ -144,7 +136,7 @@
 	display: none;
 }
 
-/* ---------- Status notes ---------- */
+
 .nv-root .rp-notes {
 	margin-bottom: 16px;
 	padding: 10px 14px;
@@ -162,7 +154,7 @@
 	margin-top: 6px;
 }
 
-/* ---------- Verdict: the one expressive element ---------- */
+
 .nv-root .rp-verdict {
 	display: flex;
 	gap: 18px;
@@ -237,7 +229,7 @@
 	background: var(--rp-clay);
 }
 
-/* ---------- Cards shared by Open questions and Research details ---------- */
+
 .nv-root :is(.rp-panel, .rp-research) {
 	border: 1px solid var(--rp-line);
 	border-radius: var(--rp-r-md);
@@ -251,7 +243,7 @@
 	padding: 4px 18px 20px;
 }
 
-/* ---------- Open questions panel ---------- */
+
 .nv-root .rp-panel {
 	margin-top: 16px;
 }
@@ -282,7 +274,7 @@
 	margin: 4px 0 0;
 }
 
-/* ---------- Filters ---------- */
+
 .nv-root .rp-filters {
 	display: flex;
 	flex-wrap: wrap;
@@ -332,11 +324,11 @@
 	box-shadow: 0 0 0 2px rgba(255, 249, 220, 0.4);
 }
 
-/* ---------- Index cards ---------- */
+
 .nv-root .rp-list {
 	display: grid;
 	gap: 48px;
-	padding-top: 40px; /* room for the first card's tab */
+	padding-top: 40px; 
 }
 .nv-root .rp-empty-filter {
 	margin: 0;
@@ -427,7 +419,7 @@
 	cursor: not-allowed;
 }
 
-/* Card alerts: stale guidance is "to check", so it uses gold, not a fourth colour */
+
 .nv-root .rp-freshness {
 	margin: 14px 0 0;
 	padding: 9px 12px;
@@ -459,8 +451,7 @@
 	color: var(--rp-muted);
 }
 
-/* Findings: tinted rows, an icon chip, and a state word instead of a long label.
-   --rp-state / --rp-state-bg are set once per status and reused below. */
+
 .nv-root .rp-findings {
 	display: grid;
 	gap: 10px;
@@ -509,7 +500,7 @@
 	font-weight: 700;
 	color: var(--rp-state, var(--rp-moss-text));
 }
-/* Same state word inside "All conditions & sources", where there is no tinted parent */
+
 .nv-root .rp-finding-title span.is-unknown {
 	--rp-state: var(--rp-gold-text);
 }
@@ -574,7 +565,7 @@
 	text-decoration: none;
 }
 
-/* Card details: "All conditions & sources" */
+
 .nv-root .rp-more {
 	margin-top: 18px;
 	border-top: 1px solid var(--rp-line);
@@ -584,7 +575,7 @@
 	font-size: 14px;
 }
 .nv-root .rp-more > summary > span {
-	margin-left: auto; /* count sits right, chevron follows */
+	margin-left: auto; 
 	font-size: 12px;
 	font-weight: 400;
 	color: var(--rp-muted);
@@ -662,7 +653,7 @@
 	font-weight: 600;
 }
 
-/* ---------- Compare tray ---------- */
+
 .nv-root .rp-tray {
 	position: sticky;
 	bottom: 12px;
@@ -733,7 +724,7 @@
 	cursor: not-allowed;
 }
 
-/* ---------- Refine ---------- */
+
 .nv-root .rp-refine {
 	display: flex;
 	align-items: center;
@@ -749,7 +740,7 @@
 	line-height: 1.6;
 }
 
-/* ---------- Research details ---------- */
+
 .nv-root .rp-research {
 	margin-top: 20px;
 }
@@ -804,7 +795,7 @@
 	margin-top: 3px;
 }
 
-/* What you asked for: label / value tiles */
+
 .nv-root .rp-asked-list {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -842,7 +833,7 @@
 	margin-top: 3px;
 }
 
-/* What was checked. dt comes first in the DOM, so column-reverse puts the number on top */
+
 .nv-root .rp-stats {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -870,7 +861,7 @@
 	color: var(--rp-muted);
 }
 
-/* Checklist */
+
 .nv-root .rp-checklist {
 	padding: 14px 16px 12px;
 	border: 1px solid var(--rp-line);
@@ -978,7 +969,7 @@
 	text-underline-offset: 4px;
 }
 
-/* ---------- Focus (no border-radius here: it would square off the pills) ---------- */
+
 .nv-root
 	:is(
 		.rp-filters button,
@@ -1000,7 +991,7 @@
 	outline-offset: 2px;
 }
 
-/* ---------- Hover ---------- */
+
 @media (hover: hover) {
 	.nv-root .rp-filters button[aria-pressed="false"]:hover,
 	.nv-root .rp-compare[aria-pressed="false"]:not(:disabled):hover,
@@ -1023,7 +1014,7 @@
 	}
 }
 
-/* ---------- Motion: only things that answer a click ---------- */
+
 @media (prefers-reduced-motion: no-preference) {
 	.nv-root
 		:is(
@@ -1065,7 +1056,7 @@
 	}
 }
 
-/* ---------- Responsive ---------- */
+
 @media (max-width: 780px) {
 	.nv-root .rp-head {
 		grid-template-columns: 1fr;
@@ -1145,7 +1136,7 @@
 		display: none;
 	}
 	.nv-root .rp-more > summary::after {
-		margin-left: auto; /* count is hidden, so the chevron takes the right edge */
+		margin-left: auto; 
 	}
 	.nv-root .rp-tray {
 		bottom: 8px;

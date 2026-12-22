@@ -14,20 +14,17 @@ async function syncLinks() {
 	for (const doc of published) {
 		let modified = false;
 
-		// 1. If guidelinesUrl is present, sourceUrl should point to the exact guidelines PDF
 		const guidelinePdf = doc.officialLinks?.guidelinesUrl;
 		if (guidelinePdf && doc.sourceUrl !== guidelinePdf) {
 			doc.sourceUrl = guidelinePdf;
 			modified = true;
 		}
 
-		// 2. Ensure officialLinks.applyUrl is set
 		if (doc.applicationLink && doc.officialLinks && !doc.officialLinks.applyUrl) {
 			doc.officialLinks.applyUrl = doc.applicationLink;
 			modified = true;
 		}
 
-		// 3. For provenanceQuotes, ensure each quote has a valid sourceUrl
 		if (Array.isArray(doc.provenanceQuotes)) {
 			for (const q of doc.provenanceQuotes) {
 				if (!q.sourceUrl) {

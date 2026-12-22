@@ -3,7 +3,6 @@ import { UNVERIFIED_UPDATE_SUMMARIES } from "./003-seed-recent-updates.js";
 
 export const id = "004-quarantine-unverified-samples";
 
-/** Only known sample captures and exact canned summaries are affected; nothing is deleted. */
 export async function up({ db, log = console.log }) {
 	const scholarships = db.collection("scholarships");
 	const cleared = await scholarships.updateMany(

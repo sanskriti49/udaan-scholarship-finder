@@ -1,13 +1,3 @@
-/**
- * Field extractors. Every extractor returns candidates of the form
- * { value, quote, index } where `quote` is a verbatim substring of the input
- * text starting at `index`. Callers turn quotes into evidence; a value without
- * a locatable quote is discarded.
- *
- * Extractors are intentionally narrow: they recognise the phrasing used in
- * Indian central-government scholarship guidelines and return nothing rather
- * than guess when the phrasing differs.
- */
 
 const RUPEE = String.raw`(?:Rs\.?|₹|INR)`;
 const NUMBER = String.raw`([0-9][0-9,]*(?:\.[0-9]+)?)`;
@@ -16,7 +6,6 @@ function lineBounds(text, index, length) {
 	let start = text.lastIndexOf("\n", index - 1) + 1;
 	let end = text.indexOf("\n", index + length);
 	if (end === -1) end = text.length;
-	// Short wrapped lines: include the following line for readable context.
 	if (end - start < 50 && end < text.length) {
 		const next = text.indexOf("\n", end + 1);
 		end = next === -1 ? text.length : next;
@@ -50,11 +39,6 @@ function normalizePeriod(raw) {
 	return null;
 }
 
-/**
- * Scholarship award amounts, e.g. "Rs. 50,000/- per annum",
- * "₹12,000/-per annum", "Rs.8,000/- per month for 10 months".
- * Skips lines about income limits and "Note:" lines about past rates.
- */
 export function extractAmounts(text) {
 	const re = new RegExp(
 		String.raw`${RUPEE}\s*${NUMBER}\s*(?:\/-|\/)?\s*(per\s+annum|p\.\s?a\.|per\s+year|per\s+month)(?:\s+for\s+(\d{1,2})\s+months)?`,
@@ -66,9 +50,6 @@ export function extractAmounts(text) {
 		const { start, end } = lineBounds(text, m.index, m[0].length);
 		const line = text.slice(start, end);
 		if (/income/i.test(line)) continue;
-		// PDF line wrapping can put "annual income ... not" on the previous
-		// line and only "exceeding Rs..." beside the number. Check that
-		// continuation without excluding a following explicit award clause.
 		const prefix = text.slice(start, m.index);
 		const previousStart = text.lastIndexOf("\n", start - 2) + 1;
 		if (/^\s*(?:not\s+)?(?:exceed(?:ing|s)?|more\s+than|less\s+than|below|up\s+to)\b/i.test(prefix) && /\bincome\b/i.test(text.slice(previousStart, start))) continue;
@@ -89,10 +70,6 @@ export function extractAmounts(text) {
 	return out;
 }
 
-/**
- * Family-income ceilings, e.g. "income ... should not be more than Rs. 8 lakh",
- * "income upto ₹ 4.5 lakh", "income ... should be below Rs. 04.50 lakh".
- */
 export function extractIncomeLimits(text) {
 	const re = new RegExp(
 		String.raw`income[^\n.;]{0,80}(?:\n[^\n.;]{0,60})?\s(not\s+(?:be\s+)?more\s+than|upto|up\s+to|not\s+exceed(?:ing)?|below|less\s+than\s+or\s+equal\s+to|less\s+than)\s*${RUPEE}\s*${NUMBER}\s*(lakhs?|lacs?)?`,
@@ -111,7 +88,6 @@ export function extractIncomeLimits(text) {
 	return out;
 }
 
-/** "disability of not less than 40%" */
 export function extractMinDisabilityPercent(text) {
 	const re = /disability\s+of\s+not\s+less\s+than\s+(\d{2})\s*%/gi;
 	const out = [];
@@ -123,7 +99,6 @@ export function extractMinDisabilityPercent(text) {
 	return out;
 }
 
-/** Collapse candidates with identical values; report whether they disagree. */
 export function consolidate(candidates, keyFn = (c) => JSON.stringify([c.value, c.period ?? null, c.operator ?? null])) {
 	const groups = new Map();
 	for (const c of candidates) {
@@ -134,7 +109,6 @@ export function consolidate(candidates, keyFn = (c) => JSON.stringify([c.value, 
 	return { distinct, agreed: distinct.length === 1 ? distinct[0] : null, conflicting: distinct.length > 1 };
 }
 
-// ---- Title-derived facts (evidence = the official title line itself) ----
 
 export function schemeTypeFromTitle(title) {
 	if (/\(\s*Merit Based Scheme\s*\)/i.test(title)) return "Merit based";
@@ -197,11 +171,6 @@ const DOMICILE_STATES = [
 	["delhi", "Delhi"],
 ];
 
-/**
- * Extract structured eligibility conditions strictly from `eligibility` /
- * `eligibility.exclusions` evidence passages (never from titles or descriptions).
- * Every returned rule carries its exact source quote, URL and snapshot reference.
- */
 export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme") {
 	const rules = [];
 	const quotes = [];
@@ -228,7 +197,6 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 	for (const ev of eligItems) {
 		const text = ev.quote.replace(/\s+/g, " ").trim();
 
-		// Income ceiling: "upto Rs. 2 Lakh", "not more than ₹ 8 lakh", "below Rs. 4,50,000"
 		const incMatch = text.match(/(?:upto|up\s+to|not\s+(?:be\s+)?more\s+than|not\s+exceed(?:ing)?|below|less\s+than\s+or\s+equal\s+to|less\s+than)\s*(?:Rs\.?|₹|INR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?)?/i);
 		if (incMatch && /income/i.test(text)) {
 			const base = parseIndianNumber(incMatch[1]);
@@ -250,7 +218,6 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 			}
 		}
 
-		// Caste/category restriction (only when stated in eligibility clause)
 		const matchedCats = CASTE_PATTERNS.filter((p) => p.re.test(text)).map((p) => p.value);
 		if (matchedCats.length) {
 			add(
@@ -265,7 +232,6 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 			);
 		}
 
-		// Explicit domicile / native state requirement
 		if (/\b(?:native|domicile|permanent\s+resident|resident)\b/i.test(text)) {
 			const lower = text.toLowerCase();
 			for (const [needle, code] of DOMICILE_STATES) {
@@ -285,7 +251,6 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 			}
 		}
 
-		// Disability requirement
 		if (/\b(?:specially\s+abled|persons?\s+with\s+disabilit|disability\s+of\s+not\s+less\s+than)\b/i.test(text)) {
 			add(
 				{
@@ -299,7 +264,6 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 			);
 		}
 
-		// Gender restriction inside eligibility text
 		if (/\b(?:girl\s+students?\s+only|female\s+(?:students?|candidates?)\s+only|only\s+for\s+(?:girls|female))\b/i.test(text)) {
 			add(
 				{

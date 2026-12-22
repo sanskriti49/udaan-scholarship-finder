@@ -137,8 +137,6 @@ export function parsePeriod(raw) {
 }
 const datePattern =
   /\b(?:\d{4}-\d{2}-\d{2}|\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{4}|\d{1,2}(?:st|nd|rd|th)?[\s-]+[A-Za-z]+[\s,-]+\d{4}|[A-Za-z]+\s+\d{1,2}(?:st|nd|rd|th)?[\s,]+\d{4})\b/g;
-// Join only explicit standalone labels with their next line. PDF text layers and
-// OCR often place a label and its value on separate lines; preserve both as evidence.
 const hindiSep = "(?:[:=：]|ः|[:-]+)";
 const standaloneLabel = /^(?:(?:(?:student|applicant|candidate|beneficiary|holder|account holder)(?:'s)?\s+)?(?:full\s+)?name|name of (?:the )?(?:student|applicant|candidate|beneficiary|account holder)|date of issue|issue date|issued date|issued on|expiry date|valid until|valid up ?to|(?:total )?annual family income|annual income of (?:the )?family|financial year|academic (?:year|session)|institution(?: name)?|college(?: name)?|course|programme|program|(?:आवेदक|विद्यार्थी|छात्र|छात्रा|अभ्यर्थी|लाभार्थी|प्रमाण\s*पत्र\s*धारक)\s*(?:का|की)?\s*नाम|नाम|जारी (?:करने की (?:तिथि|तारीख)|दिनांक|तिथि)|निर्गमन (?:तिथि|दिनांक)|समाप्ति (?:तिथि|दिनांक)|परिवार की (?:कुल )?वार्षिक आय|वार्षिक पारिवारिक आय|पारिवारिक वार्षिक आय|वित्तीय वर्ष|शैक्षणिक (?:वर्ष|सत्र)|संस्थान का नाम|पाठ्यक्रम)\s*(?:[:=：-]|ः|[:-]+)?$/iu;
 const genericNameTokens = /^(?:candidate|applicant|student|beneficiary|holder|mr|ms|mrs|shri|smt|kumari)$/i;
@@ -201,7 +199,6 @@ export function extract(type, pages) {
         prepared = `${strippedCheck.replace(/\s*(?:[:=：-]|ः|[:-]+)?$/, "")}: ${next.trim()}`;
         original += `\n${next}`;
       }
-      // Keep double-space column gap info while stripping leading list bullets/numbering.
       const normalized = normalizeDigits(prepared)
         .replace(/：/g, ":")
         .replace(/^\s*(?:\d+[.)]|\([a-zA-Z0-9]+\)|[a-z][.)]|[•▪●*])\s+/, "")
@@ -210,8 +207,6 @@ export function extract(type, pages) {
       const line = normalized.replace(/ {2,}/g, " ");
       if (!line) continue;
 
-      // Hindi labels are parsed without translating personal names or guessing
-      // unlabeled identities. Parent names and DOB are deliberately excluded.
       const hindiName = normalized.match(new RegExp(`(?:^|[/|])\\s*(?:(?:आवेदक|विद्यार्थी|छात्र|छात्रा|अभ्यर्थी|लाभार्थी|प्रमाण\\s*पत्र\\s*धारक)\\s*(?:का|की)?\\s*)?नाम\\s*(?:${hindiSep}|\\s{2,}|-\\s+)\\s*(.+)$`, "u"));
       if (hindiName) {
         const name = cleanExtractedName(hindiName[1]);
@@ -270,8 +265,6 @@ export function extract(type, pages) {
       if (type === "identity" && /आधार|अंक[ -]?पत्र|अंकतालिका|बैंक पासबुक/u.test(line))
         add("documentLabel", line.match(/आधार|अंक[ -]?पत्र|अंकतालिका|बैंक पासबुक/u)[0], original, page);
 
-      // Explicit holder/student labels only. Parent, issuer and institution
-      // names are never guessed as the applicant's identity.
       const named = normalized.match(/^(?:(?:(?:student|applicant|candidate|beneficiary|holder|account holder)(?:'s)?\s+(?:full\s+)?name)|(?:name of (?:the )?(?:student|applicant|candidate|beneficiary|account holder))|(?:full name)|name)\s*(?:[:=]|[:-]+|\s-\s+|\s{2,})\s*(.+)$/iu);
       if (named) {
         const name = cleanExtractedName(named[1]);
@@ -290,7 +283,6 @@ export function extract(type, pages) {
       const validityYearLine = /\b(?:valid for (?:the )?(?:financial year|f\.?y\.?|year)|(?:certificate )?validity(?: period)?\s*[:=-]?\s*(?:for\s+)?(?:the )?(?:financial year|f\.?y\.?|year))(?=\s|:|\d)/i.test(line);
       if (validityYearLine)
         add("validForYear", parsePeriod(line), original, page);
-      // Only dates attached to an explicit label; DOB and unlabeled dates are never issue dates.
       for (const [key, label] of [
         [
           "issueDate",

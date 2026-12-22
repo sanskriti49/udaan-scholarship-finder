@@ -1,4 +1,3 @@
-/** Document requirements need item-specific source excerpts. Other items are preparation suggestions. */
 export function isCitedDocument(doc) {
 	const evidence = doc?.evidence;
 	return doc?.verificationStatus === "source_cited" && evidence?.field === `requiredDocuments.${doc.code}` && Boolean(evidence?.quote?.trim()) &&

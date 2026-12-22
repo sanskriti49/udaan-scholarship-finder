@@ -28,7 +28,6 @@ import { AnswerNotice } from "./EvidenceAnswer";
 import FindingsComparison from "./FindingsComparison";
 import { downloadResearchPdf, RESEARCH_NEXT_STEPS as tasks } from './researchPdf';
 
-// How many findings a card shows before the rest move into "All conditions & sources".
 const PREVIEW_LIMIT = 3;
 
 const groups = {
@@ -66,7 +65,6 @@ const targetMessage = (status) =>
 	})[status] ??
 	"The findings below cover this scheme. Supported conditions and open questions are shown separately; full eligibility is not confirmed.";
 
-// "Course level: UG" -> ["Course level", "UG"]; text without a label returns [null, text].
 const splitCondition = (text) => {
 	const value = String(text ?? "");
 	const i = value.indexOf(": ");
@@ -88,7 +86,6 @@ export default function ResearchPlan({ research, query }) {
 		compareButtonRef = useRef(null);
 	const summary = plan ? researchSummary(plan) : null;
 	const onlyAlternatives = Boolean(plan?.entries.length) && plan.entries.every(entry => entry.relationship === 'alternative');
-	// Store IDs, not copied findings: refreshed server results remain authoritative.
 	const selected = comparisonIds
 		.map((id) => summary?.entries.find((entry) => entry.schemeId === id))
 		.filter(Boolean);
@@ -188,7 +185,6 @@ export default function ResearchPlan({ research, query }) {
 						);
 					}) ?? []);
 
-	// Secondary information is gathered into one quiet panel instead of four stacked sections.
 	const targets = plan?.targets ?? [];
 	const gaps = (plan?.research?.gaps ?? [])
 		.filter((gap) => gap.kind !== "interpretation_needed")

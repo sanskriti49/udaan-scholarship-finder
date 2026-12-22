@@ -5,15 +5,6 @@ import { preferredSourceUrl } from "./sourceLinks.js";
 import { buildRequiredDocuments } from "./requiredDocuments.js";
 import { extractRulesFromEvidence } from "./extract.js";
 
-/**
- * Assemble a normalised scholarship record from:
- *   - the listing candidate (title, body, cycle dates, links — all cited)
- *   - guideline facts (amount, income, disability — all cited, may be absent)
- *   - cross-check assertions from other official pages
- *
- * Nothing is filled in from defaults. Unknown stays null and is listed in
- * dataQuality.unknownFields so the UI can say "not published" honestly.
- */
 
 const REGION_FROM_TITLE = [
 	[/\bNER\b|north\s+eastern/i, "North Eastern Region"],
@@ -40,7 +31,6 @@ function ruleCitation(rule, evidenceList) {
 	};
 }
 
-/** Build evaluator rules only from facts that carry evidence. */
 export function buildRules(schemeKey, facts, evidence) {
 	const rules = [];
 	const quotes = [];
@@ -104,7 +94,6 @@ export function buildRules(schemeKey, facts, evidence) {
 			evidenceFor(evidence, "casteGroups"),
 		);
 	}
-	// Supplement missing structured rules from verified `eligibility` evidence clauses.
 	const existingFields = new Set(rules.map((r) => r.field));
 	const derived = extractRulesFromEvidence(evidence, schemeKey);
 	for (const dRule of derived.rules) {
@@ -118,12 +107,6 @@ export function buildRules(schemeKey, facts, evidence) {
 	return { rules, provenanceQuotes: quotes };
 }
 
-/**
- * Apply cross-check assertions (e.g. an NSP announcement stating a closing
- * date). Agreement adds evidence; disagreement is recorded as a conflict and
- * the earlier (safer) date is used as closesAt with the later one kept as
- * latestPossibleClosesAt.
- */
 export function applyAssertions(record, assertions) {
 	const issues = [];
 	const title = canonicalTitle(record.officialTitle || record.title);
@@ -171,7 +154,6 @@ export function selectCurrentCycle(cycles) {
 	if (!cycles?.length) return null;
 	return [...cycles].sort((a, b) => {
 		if (a.academicYear !== b.academicYear) return a.academicYear < b.academicYear ? 1 : -1;
-		// Prefer the general window over renewal-only when both exist for one year.
 		if (a.applicationType !== b.applicationType) return a.applicationType === "general" ? -1 : 1;
 		return 0;
 	})[0];
@@ -312,7 +294,6 @@ export function assembleRecord(candidate, { source, guideline, assertions = [] }
 		});
 	}
 
-	// Plain factual summary built only from cited fields.
 	const portalName = source.name && source.name.includes("National Scholarship Portal")
 		? "the National Scholarship Portal"
 		: (source.name || "the official portal");

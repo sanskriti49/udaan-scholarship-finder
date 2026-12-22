@@ -84,7 +84,6 @@ const SPARKS = [
 	"#022c22",
 ];
 
-/* Bookmark toggle with a small burst when something gets saved. */
 export function SaveButton({
 	saved,
 	saving,
@@ -143,7 +142,6 @@ export function SaveButton({
 	);
 }
 
-/* The scholarship card used across Home, Browse and the Saved shelf. */
 export function ScholarshipCard({
 	s,
 	saved,

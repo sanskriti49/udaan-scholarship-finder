@@ -1,5 +1,4 @@
 export const DIMENSIONS = 384;
-// Normalized E5 vectors use a dot product as cosine similarity.
 export function packVector(values) {
   if (values.length !== DIMENSIONS || values.some(value => !Number.isFinite(value))
     || Math.abs(values.reduce((total, value) => total + value ** 2, 0) - 1) > .02) {
@@ -12,7 +11,6 @@ export function packVector(values) {
 
 export function scoreVectors(query, entries) {
   return entries.flatMap(({ id, vector }) => {
-    // The native driver returns BSON Binary; fixture and newly generated rows use Buffer.
     const bytes = Buffer.isBuffer(vector) ? vector : vector?.value?.();
     if (bytes?.length !== DIMENSIONS * 4) return [];
     const buffer = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes);

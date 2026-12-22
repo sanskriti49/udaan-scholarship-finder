@@ -6,7 +6,6 @@ const REVISION = '761b726dd34fb83930e26aab4e9ac3899aa1fa78';
 export const EMBEDDING_VERSION = `${MODEL}@${REVISION}:q8:mean:l2:text-v1`;
 const LOAD_RETRY_MS = 60_000;
 
-// Only topical search text is passed here. Never pass the account/profile object.
 export function semanticQuery(text) {
   return String(text ?? '').normalize('NFKC')
     .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/gu, ' ')
@@ -71,8 +70,6 @@ export function createLocalEncoder({ download = false, efficient = false, cacheS
         pending.set(key, job);
         return job;
       }
-      // A backfill or another request may own the CPU slot. Let Navigator fall
-      // back instead of queueing requests behind native inference.
       if (busy || !loaded) throw new Error('Encoder busy or warming');
       busy = true;
       try { return (await encode([query], 'query'))[0]; }
@@ -86,8 +83,6 @@ export function createLocalEncoder({ download = false, efficient = false, cacheS
       finally { busy = false; }
     },
     async passageWindows(texts) {
-      // Share the same queue as student queries, including between windows
-      // of a large source section.
       const encoder = await initialized();
       const windows = texts.map(text => encoder.windows(text));
       const flat = windows.flat();

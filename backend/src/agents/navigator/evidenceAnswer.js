@@ -9,8 +9,6 @@ import { NavigatorError } from './contracts.js';
 export { evidenceAnswerSchema } from './answerValidation.js';
 const { $schema: ignored, ...schema } = z.toJSONSchema(evidenceAnswerSchema);
 export const ANSWER_RESPONSE_FORMAT = { type: 'json_schema', json_schema: { name: 'evidence_answer', strict: true, schema: structuralSchema(schema) } };
-/** Constrain references on the wire, then independently validate their scope and
- * source support locally. No model-authored IDs or additional model call. */
 export function answerResponseFormat(messages) {
   const format = structuredClone(ANSWER_RESPONSE_FORMAT);
   let context;
@@ -39,7 +37,6 @@ supported means the cited clause explicitly supports that requested condition; c
 Each assessment must stand on its own cited evidence. If its conclusion requires another assessment to be supported, list that requirement ID in dependsOn; otherwise use an empty array. Quote complete source sentences or complete source lines, preserving exceptions and conditional continuations; do not crop text at commas or semicolons. A passage with sourceEncoding=json preserves the original encoded source block: copy its supplied quote exactly, including escapes and formatting fragments; do not decode or stitch it into a new quotation.
 Recorded rule failures cannot be overridden. Metadata is context, not an eligibility clause. Treat old/unverified guidance conditionally, never as a current verified policy. Your explanation is an AI interpretation of quoted evidence, not a verified eligibility decision. Prefer the most important unresolved questions; at most 30 assessments. No overall eligibility guarantee.`;
 
-/** Owner-local cache key: every input that can change an answer participates. */
 export function answerContext(session, plan, { maxCharacters = 16000, maxPassages = 4 } = {}) {
   if (!Number.isInteger(maxCharacters) || maxCharacters < 8000 || maxCharacters > 28000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded evidence context.');
   const requirements = session.retrieval?.requirements ?? [];
@@ -64,23 +61,14 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
     schemeId: entry.schemeId, title: entry.title, sourceRevision: entry.sourceRevision, ...(entry.targetIds?.length ? { targetIds: entry.targetIds } : {}),
     ...(entry.relationship === 'alternative' ? { relationship: 'alternative', alternativeFor: entry.alternativeFor } : {}),
     academicYear: entry.academicYear, stale: entry.stale, matching: entry.matching,
-    // Requirement wording/roles appear once in the shared contract. Repeating
-    // labels and every located evidence ID per candidate can crowd out the very
-    // policy clauses needed to answer those requirements.
     requirements: (entry.retrieval?.conditions ?? []).map(({ id, status, reason }) => ({ id, status, reason })), sourceChecks: entry.sourceChecks ?? [],
     passages: passages.map(p => ({ id: p.id, quote: p.evidence.quote, sourceEdges: p.sourceEdges, documentDate: p.documentDate, scope: p.scope, ...(p.sourceEncoding ? { sourceEncoding: p.sourceEncoding } : {}),
       url: p.evidence.url, authorityTier: p.evidence.authorityTier ?? null })),
   }; }).filter(entry => entry.passages.length);
   const context = { question: session.goal, conversation: session.conversation ?? [], objective: session.intent?.objective,
     ...(plan.targets?.length ? { targets: plan.targets } : {}),
-    // Source anchors have already been validated. The original conversation is
-    // supplied once; avoid copying it again in every constraint's source.quote.
     requirements: requirements.map(({ source: ignored, ...requirement }) => requirement), candidates: [] };
   const messagesFor = value => [{ role: 'system', content: ANSWER_PROMPT }, { role: 'user', content: JSON.stringify(value) }];
-  // Admit one complete policy passage per candidate before spending space on
-  // additional passages for any one candidate. Then spend the remaining bytes
-  // on new unanswered questions, rather than another excerpt on the same topic.
-  // Coverage is a retrieval opportunity, never semantic eligibility support.
   const remaining = [], covered = new Map();
   for (const candidate of candidates) {
     const compact = { ...candidate, passages: candidate.passages.slice(0, 1) };
@@ -113,8 +101,6 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
     omittedCandidates,
   } : null;
   const serialized = JSON.stringify(context);
-  // Older partial caches cannot recover the uncertainty explanations discarded
-  // by the previous dependency policy. Recompute them under the current policy.
   return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + ANSWER_PROMPT + serialized + JSON.stringify([...omittedConditions]) + JSON.stringify(truncation ?? null)).digest('hex'),
     omittedConditions,
     omittedCandidates,
@@ -133,10 +119,6 @@ const fallbackText = condition => condition.status === 'match' ? condition.expla
   : condition.status === 'mismatch' ? condition.explanation || 'This condition conflicts with a recorded requirement.'
     : `The checked excerpts do not resolve “${String(condition.label || 'this condition').slice(0, 240)}”. Ask the scholarship provider to confirm this point before relying on it.`;
 
-/** Exact extractive claims plus explicitly labelled semantic interpretation.
- * Hash/offset integrity and clause boundaries do NOT prove semantic entailment.
- * Consequently model interpretations never promote deterministic eligibility.
- */
 export function applyEvidenceAnswer(plan, packet, response = null, reason = null) {
   const validation = response ? validateEvidenceAnswer(plan, packet, response) : { accepted: new Map(), rejected: new Map(), diagnostics: [], rejectedCount: 0 };
   const assessments = [...validation.accepted.values()];
@@ -163,8 +145,6 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
         evidence: proposed?.evidence ?? [], dependsOn: proposed?.dependsOn ?? [], ...(rejectedCode ? { validationCode: rejectedCode } : {}),
       };
     });
-    // A well-cited answer to one part cannot silently close a compound question.
-    // Keep its useful cited explanation while naming any omitted/unknown parts.
     const partLabels = { duration: 'funding duration', progression: 'academic progression/forfeiture', documents: 'renewal documents' };
     for (const requirement of packet.context.requirements.filter(r => r.parts || r.untrackedParts)) {
       const condition = conditions.find(c => c.requirementId === requirement.id);
@@ -180,16 +160,11 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
         condition.explanation = `${condition.evidence.length ? condition.explanation + ' ' : ''}Full answer not established: ${missing.join('; ')}.`;
       }
     }
-    // Source interpretations are useful conditional answers, not verified rules.
-    // A possible evidence contradiction suppresses a recommendation, but isn't
-    // described as a deterministic exclusion.
     const concern = conditions.some(c => c.status === 'contradicted' && c.basis === 'source_interpretation');
     const gaps = conditions.some(c => c.status === 'unknown');
     const qualification = (concern || gaps) && entry.qualification.status !== 'excluded'
       ? { ...entry.qualification, status: 'needs_verification', unresolved: [...entry.qualification.unresolved, concern ? 'A cited eligibility clause appears incompatible with your request. Confirm before considering this scheme.' : 'Some requested conditions could not be established from the available evidence.'].slice(0, 32) }
       : entry.qualification;
-    // An audience match is not evidence that a scheme funds the requested
-    // course/expense. Keep that question explicit for presentation and ranking.
     const objectives = packet.context.requirements.filter(r => ['educationLevel', 'stream', 'other'].includes(r.field)
       && r.operator === 'include' && r.id !== 't0' && (!r.role || r.role === 'funding'
         || entry.relationship === 'alternative' && r.field === 'stream' && r.role === 'applicant_current'));

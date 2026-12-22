@@ -1,4 +1,3 @@
-// Shared catalogue vocabulary; this is normalization, not a domicile inference.
 export const STATE_ALIASES = {
 		ap: "andhra pradesh",
 		ar: "arunachal pradesh",

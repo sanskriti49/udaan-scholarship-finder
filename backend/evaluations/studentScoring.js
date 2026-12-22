@@ -3,8 +3,6 @@ import { policyFacts } from './studentQuestions.js';
 import { findingGroup } from '../../frontend/src/navigator/researchSummary.js';
 import { studentCondition } from '../../frontend/src/navigator/studentFindings.js';
 
-/** Diagnose proposal fidelity without relaxing the production validator. A
- * whitespace-only difference is NOT automatically an accepted or true claim. */
 export function quotationDiagnostics(result) {
   if (!result.modelResponses?.length) return null;
   const counts = { exact: 0, whitespaceOnlyDifferences: 0, otherDifferences: 0, unknownEvidence: 0 };
@@ -53,8 +51,6 @@ function citedPassages(plan) {
   }))).filter(Boolean);
 }
 
-/** Exact excerpt binding prevents stale/invented reviews from grading a changed
- * answer. Semantic judgments remain explicit source review, not keyword scores. */
 export function validateReview(result, item, review) {
   if (!review || review.responseFingerprint !== responseFingerprint(result) || review.oracleFingerprint !== oracleFingerprint(item)) throw new Error('REVIEW_FINGERPRINT_MISMATCH');
   if (typeof review.reviewer !== 'string' || !review.reviewer.trim()) throw new Error('REVIEWER_REQUIRED');
@@ -74,8 +70,6 @@ export function validateReview(result, item, review) {
   return review;
 }
 
-/** Measure delivery quality, not the number of safe-looking unknown statuses.
- * Unreviewed free text has UNKNOWN correctness/helpfulness, never zero errors. */
 export function scoreStudentResult(result, item, review = null) {
   const entries = result.plan?.entries ?? [], exclusions = result.plan?.coverage?.excluded ?? [];
   const recommendations = entries.filter(e => !['excluded', 'concern'].includes(findingGroup(e)));

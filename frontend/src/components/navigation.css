@@ -1,4 +1,4 @@
-/* ───────────────────────── Header shell ───────────────────────── */
+
 .site-header {
 	--nav-ink: #12332a;
 	--nav-soft: #52665b;
@@ -27,7 +27,7 @@
 	border-bottom-color: var(--nav-line);
 	box-shadow: 0 14px 30px -22px rgba(18, 51, 42, 0.45);
 }
-/* A fine brass thread along the bottom edge */
+
 .site-header::after {
 	content: "";
 	position: absolute;
@@ -65,7 +65,7 @@
 	position: relative;
 }
 
-/* ───────────────────────── Main links ───────────────────────── */
+
 .site-nav-main {
 	display: flex;
 	align-items: center;
@@ -128,7 +128,7 @@
 	transform: rotate(180deg);
 }
 
-/* AI Agent Nav Link & Badge */
+
 .site-nav-agent-link {
 	gap: 7px !important;
 }
@@ -160,7 +160,7 @@
 	gap: 8px;
 }
 
-/* ───────────────────────── Actions ───────────────────────── */
+
 .site-nav-actions {
 	display: flex;
 	align-items: center;
@@ -231,7 +231,7 @@
 	transform: rotate(45deg);
 }
 
-/* Account trigger */
+
 .site-nav-account {
 	display: flex;
 	align-items: center;
@@ -280,7 +280,7 @@
 	display: none;
 }
 
-/* ───────────────────────── Dropdown panels ───────────────────────── */
+
 .site-nav-panel {
 	position: absolute;
 	top: calc(100% + 16px);
@@ -402,7 +402,7 @@
 	transform: translate(2px, -2px);
 }
 
-/* Search */
+
 .site-nav-search-form label {
 	display: block;
 	margin-bottom: 8px;
@@ -450,7 +450,7 @@
 	background: var(--nav-green);
 }
 
-/* Account panel */
+
 .site-nav-user {
 	display: flex;
 	align-items: center;
@@ -524,7 +524,7 @@
 	border-radius: 999px;
 }
 
-/* ───────────────────────── Tablet & mobile ───────────────────────── */
+
 @media (max-width: 1100px) {
 	.site-nav-inner {
 		display: flex;
@@ -663,10 +663,7 @@
 		animation: none !important;
 	}
 }
-/* Append to the end of navigation.css.
-   Replaces the gold "Agent" pill with a sparkle, and styles the new
-   "Browse all resources" footer link. The old .site-nav-agent-badge
-   rules can be deleted. */
+
 
 .site-nav-spark {
 	flex: none;

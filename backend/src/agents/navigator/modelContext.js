@@ -1,4 +1,3 @@
-/** Keep full proofs server-side; the model only needs references and readable research facts. */
 export function compactModelMessages(messages) {
 	return messages.map(message => {
 		if (message.role !== "tool") return structuredClone(message);

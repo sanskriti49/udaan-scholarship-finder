@@ -2,7 +2,6 @@ import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
-// This runner owns its container. It never touches production data or existing databases.
 const name = `udaan-auth-test-${randomUUID()}`;
 const docker = (...args) =>
 	execFileSync("docker", args, {

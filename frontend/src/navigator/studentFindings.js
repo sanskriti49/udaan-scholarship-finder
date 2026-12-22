@@ -13,8 +13,6 @@ export function studentCondition(condition, requirements = []) {
   return `${requirement.operator === 'exclude' ? 'Exclude ' : ''}${title}${value != null ? `: ${bound}${value}` : ''}`;
 }
 
-// A useful explanation must already have survived the server's source/rule
-// checks. This module formats findings; it never derives eligibility from prose.
 export function studentFindings(entry, requirements = []) {
   const conditions = entry.answer?.conditions ?? [];
   const questions = new Set(requirements.filter(r => r.field === 'question').map(r => r.id));
@@ -24,8 +22,6 @@ export function studentFindings(entry, requirements = []) {
     .sort(questionFirst);
   const explained = conditions.filter(c => c.status === 'unknown' && c.evidence.length).sort(questionFirst);
   const unanswered = conditions.filter(c => c.status === 'unknown' && !c.evidence.length);
-  // Keep a source-backed explanation of an open condition visible even when
-  // several easier recorded checks already passed.
   const importantUnknown = [...unanswered].sort(questionFirst).slice(0, 1);
   const open = [...explained.slice(0, 1), ...importantUnknown];
   return { established, explained, unanswered, visible: [...established.slice(0, Math.max(1, 3 - open.length)), ...open].sort(questionFirst),

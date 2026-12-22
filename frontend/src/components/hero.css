@@ -1,5 +1,4 @@
-/* Udaan hero refresh — scoped classes, no extra dependencies.
-   Everything below is presentational. Existing state/handlers stay in JSX. */
+
 
 .uh-hero {
 	--uh-ink: #143b31;
@@ -397,7 +396,7 @@
 	padding-left: 2px;
 }
 
-/* Right-hand scholarship preview */
+
 .uh-showcase {
 	position: relative;
 	min-width: 0;
@@ -451,7 +450,7 @@
 	color: #29694b;
 }
 
-/* Dark proof band anchors the bottom of the light hero. */
+
 .uh-proof-section {
 	position: relative;
 	margin-top: clamp(50px, 6vw, 78px);
@@ -523,7 +522,7 @@
 	place-items: center;
 	width: 37px;
 	height: 37px;
-	/* border: 1px solid #56816b; */
+	
 	border-radius: 11px;
 	background: #f0fff7;
 }
@@ -574,7 +573,7 @@
 	box-shadow: 0 0 0 4px rgba(140, 234, 175, 0.12);
 }
 
-/* Scholarship spotlight — warm paper stack rather than an outlined ticket. */
+
 .uh-card-stack {
 	position: relative;
 	isolation: isolate;

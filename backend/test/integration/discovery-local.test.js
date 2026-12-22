@@ -2,8 +2,6 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 
-// Explicit opt-in; only fixed loopback hosts are accepted. A random database
-// and Redis namespace are created and removed by this test, never the app DB.
 test("local Mongo discovery and optional Redis cache integration", { skip: process.env.DISCOVERY_LOCAL_SMOKE !== "1", timeout: 60000 }, async () => {
 	const dbName = `udaan_discovery_smoke_${randomUUID().replaceAll("-", "")}`;
 	process.env.MONGO_URI = `mongodb://127.0.0.1:27017/${dbName}`;

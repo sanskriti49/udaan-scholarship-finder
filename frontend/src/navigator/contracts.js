@@ -67,7 +67,6 @@ export const sourceCheckText = check => check ? SOURCE_REASONS[check.reason] : "
 const validSourceCheck = check => check && /^[a-f\d]{24}$/i.test(check.snapshotId) && safeSourceUrl(check.url) && date(check.checkedAt)
 	&& Object.hasOwn(SOURCE_REASONS, check.reason) && check.status === (check.reason === "same_bytes" ? "unchanged" : check.reason === "different_bytes" ? "changed" : "unavailable");
 
-/** Blank is unknown; zero and false are deliberately retained. No implicit saved-profile access. */
 export function selectedProfile(values, fields = Object.keys(FIELDS)) {
 	const result = {};
 	for (const key of fields) {
@@ -89,7 +88,6 @@ export function selectedProfile(values, fields = Object.keys(FIELDS)) {
 	return result;
 }
 
-/** Validate bounded responses before rendering. Unknown server fields never become profile state. */
 export function parseRun(value) {
 	const r = value;
 	if (r?.provider != null && (!['groq', 'gemini'].includes(r.provider) || !string(r.model, 150) || !/^[a-zA-Z\d][a-zA-Z\d._/-]{0,149}$/.test(r.model))) invalid();

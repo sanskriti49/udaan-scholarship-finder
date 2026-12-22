@@ -66,7 +66,6 @@ def lines_from_words(words):
 
 
 def cell_text(words):
-    # Cell-local reading order, independent of a multi-column page's prose order.
     rows = []
     for word in sorted(words, key=lambda item: (item["bbox"][1], item["bbox"][0])):
         if not rows or abs(word["bbox"][1] - rows[-1][0]["bbox"][1]) > 4:
@@ -86,8 +85,6 @@ def clustered(values, tolerance=2):
 
 def table_from_boxes(boxes, words, page, method, identifier):
     if method == "pdfplumber_text":
-        # Alignment can place the last edge through a long amount. Keep whole
-        # source words rather than clipping digits at that inferred boundary.
         top, bottom = min(b[1] for b in boxes), max(b[3] for b in boxes)
         original_right = right = max(b[2] for b in boxes)
         for _ in range(12):
@@ -115,13 +112,11 @@ def table_from_boxes(boxes, words, page, method, identifier):
     if not cells or sum(bool(cell["text"]) for cell in cells) < 3:
         return None
     if method == "pdfplumber_text":
-        # Numbered prose headings are not evidence of a table of policy values.
         def numeric(value):
             return bool(re.fullmatch(r"\s*[<>=≤≥₹]*\s*\d[\d,.]*(?:\s*[-–]\s*\d[\d,.]*)?\s*(?:%|seats?)?\s*", value or "", re.I)
                         or re.search(r"(?:Rs\.?|INR|₹)\s*[\d,]+|\d[\d,.]*\s*%", value or "", re.I))
         if sum(any(numeric(value) for value in row) for row in rows) < 2:
             return None
-        # Text alignment creates artificial whitespace bands between text rows.
         keep_rows = [r for r, values in enumerate(rows) if any(value and value.strip() for value in values)]
         keep_cols = [c for c in range(len(rows[0])) if any(row[c] and row[c].strip() for row in rows)]
         if len(keep_rows) < 2 or len(keep_cols) < 2:

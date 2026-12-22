@@ -3,7 +3,6 @@ import { toDocument } from '../../pipeline/core/documents.js';
 import { hostMatches } from '../../pipeline/core/urls.js';
 import { NavigatorError } from './contracts.js';
 
-/** Capture registered scheme-owned documents, never publish inferred policy. */
 export function createOfficialAcquisition({ sources, transport, timeoutMs, now, sleep }) {
   const canonical = value => { try { return new URL(value).href; } catch { return null; } };
   const locate = (scheme, role) => {

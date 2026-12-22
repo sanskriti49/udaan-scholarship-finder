@@ -6,9 +6,6 @@ import { scoreStudentResult, summarizeStudentResults, responseFingerprint, oracl
 
 export const studentCorpusFingerprint = corpus => createHash('sha256').update(JSON.stringify(corpus)).digest('hex');
 
-/** Actual research graph and tools on a frozen real-source candidate pool.
- * No reference intent, expected answer or reviewer label enters the graph.
- * Checkpoint storage is in-memory: deployment/HTTP/Mongo latency is separate. */
 export async function runStudentCase({ item, corpus, provider, config, signal, cachedIntent = null, reusedIntentFrom = null, profile = {} }) {
   const started = performance.now(), events = [];
   const run = { privateProfile: structuredClone(profile), limits: { maxModelCalls: Math.min(config.maxModelCalls, 2 + config.maxResearchDecisions), maxToolCalls: config.maxToolCalls },
@@ -28,8 +25,6 @@ export async function runStudentCase({ item, corpus, provider, config, signal, c
   const modelResponses = [];
   const observedProvider = { name: provider.name, model: provider.model, async complete(request) {
     const result = await provider.complete(request);
-    // Evaluation questions are fictional and sources public. Retain only the
-    // provider adapter's visible response, never hidden thoughts or headers.
     modelResponses.push({ mode: request.mode, message: { content: result.message?.content ?? null }, intentFormat: result.intentFormat, usage: result.usage });
     return result;
   } };

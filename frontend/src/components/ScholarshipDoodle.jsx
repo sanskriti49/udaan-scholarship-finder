@@ -1,5 +1,3 @@
-// The same ink, paper and accent colours as Udaan's StudentDoodles.
-// Decorative artwork: the marks on the paper never represent a verified result.
 export default function ScholarshipDoodle({ section = "overview" }) {
 	return <svg className="sch-notes-doodle" viewBox="0 0 210 160" fill="none" stroke="#193f34" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
 		<path d="M29 116Q8 72 45 40t100-15q52 12 48 58t-66 52Z" fill="#ffdb58" stroke="none" />

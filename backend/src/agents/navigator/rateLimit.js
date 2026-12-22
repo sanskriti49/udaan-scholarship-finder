@@ -6,7 +6,6 @@ function duration(value) {
 	if (!parts.length || parts.map(part => part[0]).join("") !== value) return null;
 	return seconds(parts.reduce((sum, part) => sum + Number(part[1]) * ({ ms: .001, s: 1, m: 60, h: 3600, d: 86400 })[part[2]], 0));
 }
-/** Whitelisted rate headers only. Never retain provider bodies, prompts or failed generations. */
 export function providerRateLimit(headers, now = Date.now()) {
 	const exhausted = name => /^0(?:\.0+)?$/.test(headers.get(name) ?? "");
 	const tokenLimit = exhausted("x-ratelimit-remaining-tokens"), requestLimit = exhausted("x-ratelimit-remaining-requests");

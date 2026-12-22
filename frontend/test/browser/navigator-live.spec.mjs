@@ -1,6 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-// Opt-in local integration check. Uses the running API and never calls research writes.
 test('the running Navigator UI reaches the real API without a false offline banner', async ({ page, request }) => {
   test.skip(!process.env.NAVIGATOR_LIVE_BASE_URL, 'Set NAVIGATOR_LIVE_BASE_URL to the running local frontend.');
   const base = process.env.NAVIGATOR_LIVE_BASE_URL;

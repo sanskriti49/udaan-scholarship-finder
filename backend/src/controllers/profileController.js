@@ -1,9 +1,5 @@
 import UserProfile from "../models/UserProfile.js";
 
-/**
- * GET /api/user/profile
- * Retrieve authenticated user's student academic/demographic profile
- */
 export const getUserProfile = async (req, res) => {
 	try {
 		if (!req.user) {
@@ -26,10 +22,6 @@ export const getUserProfile = async (req, res) => {
 	}
 };
 
-/**
- * PUT /api/user/profile
- * Create or update authenticated user's student profile
- */
 export const updateUserProfile = async (req, res) => {
 	try {
 		if (!req.user) {
@@ -60,7 +52,6 @@ export const updateUserProfile = async (req, res) => {
 			}
 		}
 
-		// Normalize aliases
 		if (updatePayload.income && !updatePayload.familyIncome) {
 			updatePayload.familyIncome = updatePayload.income;
 		}

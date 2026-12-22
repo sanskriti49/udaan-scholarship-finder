@@ -11,7 +11,6 @@ export const RESEARCH_NEXT_STEPS = [
 ];
 const doodle = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="90" viewBox="0 0 100 90"><path d="M21 21 71 13 82 70 32 78Z" fill="#e9e3fb" stroke="#193f34" stroke-width="2"/><path d="M17 15 68 15 68 71 17 71Z" fill="#fffdf5" stroke="#193f34" stroke-width="2"/><path d="M25 31h33M25 39h23M25 47h29" stroke="#a7b9a9" stroke-width="2"/><circle cx="35" cy="57" r="2" fill="#193f34"/><circle cx="50" cy="57" r="2" fill="#193f34"/><path d="M38 62q5 5 10 0M77 8v12M71 14h12" fill="none" stroke="#193f34" stroke-width="2" stroke-linecap="round"/><path d="m83 40 3 5 6 1-4 5 1 6-6-3-5 3 1-6-4-5 6-1Z" fill="#ffd966" stroke="#193f34" stroke-width="1.5"/></svg>`;
 
-// Keep Hindi, rupees and source punctuation selectable, with locally hosted fonts.
 // eslint-disable-next-line no-misleading-character-class -- Keep Devanagari combining marks with their base characters.
 const rich = (value) => String(value ?? '').replace(/[\u2010-\u2015]/g, '-').split(/([\u0900-\u097f\ua8e0-\ua8ff]+(?:[\s\u0900-\u097f\ua8e0-\ua8ff]*[\u0900-\u097f\ua8e0-\ua8ff])?)/u)
   .filter(Boolean).map(text => ({ text, font: /[\u0900-\u097f]/u.test(text) ? 'Devanagari' : 'Noto' }));

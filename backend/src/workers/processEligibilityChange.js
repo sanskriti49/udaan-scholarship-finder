@@ -59,7 +59,6 @@ export async function processEligibilityChange(job, { Scholarship, EligibilityRu
 		if (batch.length === 10) await flush();
 	}
 	if (batch.length) await flush();
-	// Never swallow failures: BullMQ retries the event; permanent receipts skip prior deliveries.
 	if (errors.length) throw new AggregateError(errors, `${errors.length} eligibility alert deliveries failed; retry required`);
 	return finish("completed", { status: "COMPLETED", recipients, dispatched, unchanged, skipped });
 }

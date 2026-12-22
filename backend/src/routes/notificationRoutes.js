@@ -14,7 +14,6 @@ import { protect, authorizeRoles } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
-// All notification routes require authentication
 router.use(protect);
 
 router.get("/", getNotifications);

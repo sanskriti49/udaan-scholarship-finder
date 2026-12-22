@@ -1,18 +1,5 @@
 import React from "react";
 
-/**
- * Udaan illustration family, v2: chibi proportions + die-cut sticker look.
- * Drop-in replacement: all exports and public props are unchanged.
- *
- * What makes it cute / Gen Z:
- *  - big heads, tiny bodies, dot eyes with double sparkle highlights
- *  - rosy cheeks, tiny "w" mouths, ^_^ joy eyes
- *  - every character is a sticker: white die-cut border + soft drop shadow
- *    (one SVG filter, no CSS, no dependencies)
- *  - candy accents (hot pink, lilac, butter, sky) on top of the Udaan greens
- *
- * Decorative SVGs are hidden from screen readers.
- */
 
 const C = {
 	ink: "#193D34",
@@ -47,10 +34,6 @@ const svgBase = {
 
 const useUid = typeof React.useId === "function" ? React.useId : () => "static";
 
-/**
- * Wraps artwork in a die-cut sticker filter: white border + soft shadow.
- * `decor` renders behind the sticker (sparkles, motion lines).
- */
 function Sticker({
 	width,
 	height,
@@ -104,8 +87,6 @@ function Sticker({
 }
 
 
-// JSX callers also supply numeric strings. Convert before addition so an eye
-// at cy="70" stays at 72 rather than becoming a path at coordinate "702".
 const Eye = ({ cx, cy, r = 4.5 }) => {
 	const x = Number(cx), y = Number(cy), radius = Number(r);
 	return (
@@ -143,10 +124,6 @@ const Sparkle4 = ({ x, y, s = 1, fill = C.yellow }) => (
 );
 
 
-/**
- * "No way, me?!" — huge sparkly eyes, tiny "o" mouth, hands squishing
- * the cheeks, cosy hoodie with pink drawstring beads.
- */
 export function ShockedStudent({
 	size = 72,
 	className = "",
@@ -169,7 +146,6 @@ export function ShockedStudent({
 					</g>
 				}
 			>
-				{/* hoodie */}
 				<path
 					d="M30 116C30 96 42 85 60 85C78 85 90 96 90 116Z"
 					fill={C.green}
@@ -199,12 +175,10 @@ export function ShockedStudent({
 					stroke={C.ink}
 					strokeWidth="1.4"
 				/>
-				{/* sleeves up to the cheeks */}
 				<path d="M40 100C32 95 28 84 28 72" stroke={C.ink} strokeWidth="14" />
 				<path d="M40 100C32 95 28 84 28 72" stroke={C.green} strokeWidth="10" />
 				<path d="M80 100C88 95 92 84 92 72" stroke={C.ink} strokeWidth="14" />
 				<path d="M80 100C88 95 92 84 92 72" stroke={C.green} strokeWidth="10" />
-				{/* head: bob + ahoge */}
 				<ellipse
 					cx="60"
 					cy="52"
@@ -240,7 +214,6 @@ export function ShockedStudent({
 					stroke={C.hairLight}
 					strokeWidth="2.4"
 				/>
-				{/* face */}
 				<path
 					d="M40 51Q46 45 52 50M68 50Q74 45 80 51"
 					stroke={C.ink}
@@ -259,7 +232,6 @@ export function ShockedStudent({
 					stroke={C.ink}
 					strokeWidth="1.8"
 				/>
-				{/* squishy hands */}
 				<ellipse
 					cx="29"
 					cy="71"
@@ -278,7 +250,6 @@ export function ShockedStudent({
 					stroke={C.ink}
 					strokeWidth="2.2"
 				/>
-				{/* sweat drop */}
 				<path
 					d="M96 30C91 37 91 41 96 42C101 41 101 37 96 30Z"
 					fill={C.blue}
@@ -300,7 +271,6 @@ export function ShockedStudent({
 	);
 }
 
-/** Mid-jump, ^_^ eyes, twin buns, holding up a sealed letter. */
 export function CheeringStudent({ size = 70, className = "" }) {
 	return (
 		<Sticker
@@ -330,7 +300,6 @@ export function CheeringStudent({ size = 70, className = "" }) {
 				</g>
 			}
 		>
-			{/* legs + sneakers */}
 			<path d="M53 98L44 108M68 98L78 106" stroke={C.ink} strokeWidth="8" />
 			<path
 				d="M53 98L44 108M68 98L78 106"
@@ -357,7 +326,6 @@ export function CheeringStudent({ size = 70, className = "" }) {
 				strokeWidth="2"
 				transform="rotate(20 80 108)"
 			/>
-			{/* tee */}
 			<path
 				d="M45 78C45 74 50 73 60 73C70 73 75 74 75 78L78 99C70 103 50 103 42 99Z"
 				fill={C.yellow}
@@ -370,7 +338,6 @@ export function CheeringStudent({ size = 70, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="1.3"
 			/>
-			{/* arms up */}
 			<path d="M47 82C38 76 31 66 25 54" stroke={C.ink} strokeWidth="12" />
 			<path d="M47 82C38 76 31 66 25 54" stroke={C.yellow} strokeWidth="8" />
 			<path d="M73 82C82 76 89 66 95 54" stroke={C.ink} strokeWidth="12" />
@@ -391,7 +358,6 @@ export function CheeringStudent({ size = 70, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2"
 			/>
-			{/* the letter */}
 			<g transform="rotate(-14 17 37)">
 				<rect
 					x="3"
@@ -411,7 +377,7 @@ export function CheeringStudent({ size = 70, className = "" }) {
 					strokeWidth="1.2"
 				/>
 			</g>
-			{/* twin buns */}
+
 			<circle
 				cx="30"
 				cy="22"
@@ -483,7 +449,6 @@ export function CheeringStudent({ size = 70, className = "" }) {
 	);
 }
 
-/** Pigtail kid with big sparkly eyes hugging a glossy rupee coin. */
 export function CoinHugger({ size = 56, className = "" }) {
 	return (
 		<Sticker
@@ -503,7 +468,6 @@ export function CoinHugger({ size = 56, className = "" }) {
 				</g>
 			}
 		>
-			{/* coin */}
 			<circle
 				cx="63"
 				cy="46"
@@ -538,14 +502,13 @@ export function CoinHugger({ size = 56, className = "" }) {
 			>
 				₹
 			</text>
-			{/* floating heart */}
+
 			<path
 				d="M24 14C20 9 13 12 16 18C18 21 24 25 24 25C24 25 30 21 32 18C35 12 28 9 24 14Z"
 				fill={C.hot}
 				stroke={C.ink}
 				strokeWidth="1.8"
 			/>
-			{/* hoodie body */}
 			<path
 				d="M9 97C9 79 17 70 30 70C43 70 50 79 50 97Z"
 				fill={C.mint}
@@ -553,7 +516,6 @@ export function CoinHugger({ size = 56, className = "" }) {
 				strokeWidth="2.4"
 			/>
 			<path d="M23 71C26 78 34 78 37 71" stroke={C.ink} strokeWidth="2" />
-			{/* pigtail puffs + hair */}
 			<circle
 				cx="8"
 				cy="50"
@@ -599,7 +561,6 @@ export function CoinHugger({ size = 56, className = "" }) {
 			<Blush cx="15" cy="58" rx="4" ry="2.4" />
 			<Blush cx="45" cy="58" rx="4" ry="2.4" />
 			<path d="M27 58Q30.5 62.5 34 58" stroke={C.ink} strokeWidth="2.2" />
-			{/* hugging arm */}
 			<path d="M38 84C47 83 54 78 59 70" stroke={C.ink} strokeWidth="10" />
 			<path d="M38 84C47 83 54 78 59 70" stroke={C.mint} strokeWidth="6" />
 			<circle
@@ -614,7 +575,6 @@ export function CoinHugger({ size = 56, className = "" }) {
 	);
 }
 
-/** Detective-cap kid with one enormous magnified eye. Very "huh??". */
 export function ConfusedDetective({ size = 90, className = "" }) {
 	return (
 		<Sticker
@@ -629,7 +589,6 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 				</g>
 			}
 		>
-			{/* coat */}
 			<path
 				d="M30 116C30 96 41 86 58 86C75 86 86 96 86 116Z"
 				fill={C.yellow}
@@ -643,7 +602,7 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 				strokeWidth="2.2"
 			/>
 			<circle cx="58" cy="108" r="2.2" fill={C.ink} />
-			{/* head, slightly tilted */}
+
 			<g transform="rotate(-6 58 56)">
 				<ellipse
 					cx="58"
@@ -663,7 +622,6 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 					stroke={C.ink}
 					strokeWidth="2.4"
 				/>
-				{/* flat cap */}
 				<path
 					d="M25 47C24 25 40 14 58 14C76 14 92 25 91 47Z"
 					fill={C.lilac}
@@ -684,11 +642,9 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 					stroke={C.ink}
 					strokeWidth="1.6"
 				/>
-				{/* face */}
 				<Eye cx="43" cy="64" r="4.6" />
 				<Blush cx="33" cy="72" />
 				<path d="M46 76Q50 72 54 76T62 76" stroke={C.ink} strokeWidth="2.3" />
-				{/* magnifier over the other eye */}
 				<circle
 					cx="75"
 					cy="63"
@@ -710,7 +666,7 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 				<Eye cx="76" cy="64" r="5.8" />
 				<path d="M63 54C66 49 71 47.5 76 48.5" stroke="#fff" strokeWidth="3" />
 			</g>
-			{/* handle + arm + hand */}
+
 			<path d="M87 75L105 94" stroke={C.ink} strokeWidth="9" />
 			<path d="M87 75L105 94" stroke={C.hot} strokeWidth="5" />
 			<path d="M76 104C86 102 92 96 95 87" stroke={C.ink} strokeWidth="12" />
@@ -723,7 +679,6 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2"
 			/>
-			{/* thought mark */}
 			<circle
 				cx="20"
 				cy="30"
@@ -747,7 +702,6 @@ export function ConfusedDetective({ size = 90, className = "" }) {
 	);
 }
 
-/** Proud kid presenting a pinboard of saved scholarships. */
 export function BoardCurator({ size = 110, className = "" }) {
 	return (
 		<Sticker
@@ -762,7 +716,6 @@ export function BoardCurator({ size = 110, className = "" }) {
 				</g>
 			}
 		>
-			{/* board */}
 			<rect
 				x="42"
 				y="8"
@@ -865,7 +818,7 @@ export function BoardCurator({ size = 110, className = "" }) {
 					strokeWidth="1.4"
 				/>
 			</g>
-			{/* sweater */}
+
 			<path
 				d="M9 116C9 98 17 88 34 88C51 88 59 98 59 116Z"
 				fill={C.lilac}
@@ -873,7 +826,6 @@ export function BoardCurator({ size = 110, className = "" }) {
 				strokeWidth="2.4"
 			/>
 			<path d="M26 89C29 96 39 96 42 89" stroke={C.ink} strokeWidth="2" />
-			{/* pointing arm */}
 			<path d="M52 99C62 95 67 85 71 75" stroke={C.ink} strokeWidth="11" />
 			<path d="M52 99C62 95 67 85 71 75" stroke={C.lilac} strokeWidth="7" />
 			<circle
@@ -884,7 +836,6 @@ export function BoardCurator({ size = 110, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2"
 			/>
-			{/* head: twin buns */}
 			<circle
 				cx="12"
 				cy="48"
@@ -955,7 +906,6 @@ export function BoardCurator({ size = 110, className = "" }) {
 	);
 }
 
-/** Bad connection: a worried helper and two unplugged, very sad cables. */
 export function CablesDoctor({ size = 80, className = "" }) {
 	return (
 		<Sticker
@@ -974,7 +924,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 				</g>
 			}
 		>
-			{/* body */}
 			<path
 				d="M38 100C38 84 46 76 60 76C74 76 82 84 82 100Z"
 				fill={C.blue}
@@ -982,7 +931,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 				strokeWidth="2.4"
 			/>
 			<path d="M52 77C55 84 65 84 68 77" stroke={C.ink} strokeWidth="2" />
-			{/* head */}
 			<ellipse
 				cx="60"
 				cy="44"
@@ -1007,7 +955,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2.2"
 			/>
-			{/* plus-shaped hair clip */}
 			<circle
 				cx="79"
 				cy="25"
@@ -1017,7 +964,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 				strokeWidth="1.8"
 			/>
 			<path d="M79 21V29M75 25H83" stroke="#fff" strokeWidth="2.6" />
-			{/* worried face */}
 			<path d="M40 47L52 42M80 47L68 42" stroke={C.ink} strokeWidth="2.6" />
 			<Eye cx="47" cy="53" r="4.6" />
 			<Eye cx="73" cy="53" r="4.6" />
@@ -1030,7 +976,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="1.6"
 			/>
-			{/* cables, plug and socket each get a tiny worried face */}
 			<path d="M3 108C14 108 20 104 28 104" stroke={C.ink} strokeWidth="4" />
 			<path
 				d="M117 108C106 108 100 104 94 104"
@@ -1075,15 +1020,6 @@ export function CablesDoctor({ size = 80, className = "" }) {
 	);
 }
 
-/**
- * PaperReader — paste this into your illustrations file (below CablesDoctor
- * is a good spot). It reuses what's already there: C, Sticker, Eye, Blush,
- * Sparkle4. No new dependencies, no animation.
- *
- * Round-glasses kid in a coral hoodie, holding up a certificate that has a
- * yellow-highlighted line, a mint scan band sweeping across it, and a tiny
- * padlock charm clipped to the corner (files stay on your device).
- */
 export function PaperReader({ size = 112, className = "" }) {
 	return (
 		<Sticker
@@ -1104,7 +1040,6 @@ export function PaperReader({ size = 112, className = "" }) {
 				</g>
 			}
 		>
-			{/* body: hoodie */}
 			<path
 				d="M12 118C12 92 24 76 40 76C56 76 68 92 68 118Z"
 				fill={C.coral}
@@ -1117,7 +1052,6 @@ export function PaperReader({ size = 112, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2.2"
 			/>
-			{/* resting arm */}
 			<path d="M16 102C13 108 14 112 18 115" stroke={C.ink} strokeWidth="10" />
 			<path d="M16 102C13 108 14 112 18 115" stroke={C.coral} strokeWidth="6" />
 			<circle
@@ -1129,7 +1063,6 @@ export function PaperReader({ size = 112, className = "" }) {
 				strokeWidth="1.8"
 			/>
 
-			{/* the certificate, tilted */}
 			<g transform="rotate(8 88 66)">
 				<rect
 					x="66"
@@ -1141,7 +1074,6 @@ export function PaperReader({ size = 112, className = "" }) {
 					stroke={C.ink}
 					strokeWidth="2.2"
 				/>
-				{/* title + seal */}
 				<path d="M72 42H88" stroke={C.deepGreen} strokeWidth="3" opacity=".7" />
 				<path
 					d="M72 47.5H82"
@@ -1163,7 +1095,6 @@ export function PaperReader({ size = 112, className = "" }) {
 					strokeWidth="2"
 					opacity=".45"
 				/>
-				{/* highlighted line */}
 				<rect x="69" y="57" width="36" height="7" rx="2" fill={C.yellow} />
 				<path
 					d="M72 60.5H99"
@@ -1171,7 +1102,6 @@ export function PaperReader({ size = 112, className = "" }) {
 					strokeWidth="2"
 					opacity=".6"
 				/>
-				{/* scan band, slips behind the head on the left */}
 				<rect
 					x="60"
 					y="66"
@@ -1195,7 +1125,6 @@ export function PaperReader({ size = 112, className = "" }) {
 					strokeWidth="2"
 					opacity=".45"
 				/>
-				{/* padlock charm */}
 				<path
 					d="M98 82V78.5C98 74 106 74 106 78.5V82"
 					stroke={C.ink}
@@ -1213,7 +1142,7 @@ export function PaperReader({ size = 112, className = "" }) {
 				/>
 				<circle cx="102" cy="87" r="1.7" fill={C.ink} />
 			</g>
-			{/* holding arm + hand */}
+
 			<path d="M60 104C65 99 66 92 65 87" stroke={C.ink} strokeWidth="10" />
 			<path d="M60 104C65 99 66 92 65 87" stroke={C.coral} strokeWidth="6" />
 			<circle
@@ -1225,7 +1154,6 @@ export function PaperReader({ size = 112, className = "" }) {
 				strokeWidth="1.9"
 			/>
 
-			{/* head: bob + fringe */}
 			<ellipse
 				cx="40"
 				cy="50"
@@ -1263,7 +1191,6 @@ export function PaperReader({ size = 112, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="1.5"
 			/>
-			{/* face: eyes glance toward the paper */}
 			<Eye cx="31.5" cy="58" r="4.2" />
 			<Eye cx="51.5" cy="58" r="4.2" />
 			<circle
@@ -1296,7 +1223,6 @@ export function PaperReader({ size = 112, className = "" }) {
 	);
 }
 
-/** Cat-ear beanie peeking over a ledge, tiny paws on top. */
 export function CornerPeeker({ size = 48, className = "" }) {
 	return (
 		<Sticker
@@ -1306,7 +1232,6 @@ export function CornerPeeker({ size = 48, className = "" }) {
 			className={className}
 			outline={3}
 		>
-			{/* ears */}
 			<path
 				d="M29 26L27 5L45 14Z"
 				fill={C.hair}
@@ -1321,7 +1246,7 @@ export function CornerPeeker({ size = 48, className = "" }) {
 				strokeWidth="2.4"
 			/>
 			<path d="M70 21L71 11L62 15Z" fill={C.hot} />
-			{/* head */}
+
 			<path
 				d="M26 58V36C26 20 37 12 51 12C65 12 76 20 76 36V58Z"
 				fill={C.skin}
@@ -1343,7 +1268,6 @@ export function CornerPeeker({ size = 48, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="1.8"
 			/>
-			{/* ledge + paws */}
 			<rect
 				x="12"
 				y="56"
@@ -1376,7 +1300,6 @@ export function CornerPeeker({ size = 48, className = "" }) {
 	);
 }
 
-/** Chunky four-point star with a glossy highlight. */
 export function DoodleSparkle({
 	size = 18,
 	color = "#FFD966",
@@ -1401,7 +1324,6 @@ export function DoodleSparkle({
 	);
 }
 
-/** Bouncy loop-de-loop arrow with a rounded head. */
 export function DoodleSquiggleArrow({ size = 32, className = "" }) {
 	return (
 		<svg

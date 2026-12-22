@@ -14,7 +14,6 @@ const observation = () => ({ caseId: item.id, question: recorded.question, conve
   corpusFingerprint: 'test-only', status: 'completed', error: null, elapsedMs: 100, usage: recorded.usage, plan: structuredClone(recorded.plan) });
 function reviewFor(result, question = item) {
   const conditions = result.plan.entries[0].answer.conditions;
-  // Positive scoring control, not a generated answer or a model-quality result.
   conditions[0].explanation += ' Obtain the required State/UT income certificate before applying.';
   return { caseId: question.id, responseFingerprint: responseFingerprint(result), oracleFingerprint: oracleFingerprint(question), reviewer: 'Unit-test scoring control', allExplanationsReviewed: true,
     facts: question.facts.map(id => ({ id, explained: true, supported: true,
@@ -24,7 +23,6 @@ function reviewFor(result, question = item) {
 
 test('seven preregistered questions use intact primary-source anchors and cover every requested dimension', () => {
   const corpus = loadStudentCorpus(); assert.equal(studentQuestions.length, 7); assert.ok(corpus.snapshots.length > 2);
-  // File order must never let an older duplicate overwrite the newer capture.
   assert.equal(corpus.schemes.find(s => s._id === PRAGATI).freshness.lastVerifiedAt, recorded.catalogue.scheme.freshness.lastVerifiedAt);
   const tags = new Set(studentQuestions.filter(c => c.pilot).flatMap(c => c.tags));
   for (const tag of ['unknown-income', 'category-exclusions', 'renewal', 'schooling-versus-domicile', 'intended-course', 'follow-ups', 'missing-guidance']) assert.ok(tags.has(tag));

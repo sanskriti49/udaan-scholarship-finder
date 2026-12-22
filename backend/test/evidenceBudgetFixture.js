@@ -31,7 +31,6 @@ export function policyFixture() {
   return { ...fixture, intent, retrieval, renewal, combined };
 }
 
-// Reviewed synthetic assessment for end-to-end UI checks, not a live-model claim.
 export async function renewalPlanFixture({ now = () => FIXTURE_NOW } = {}) {
  const f = policyFixture();
  const tools = createResearchTools({ repository: f.repository, retrieval: f.retrieval, includeContext: true, now });

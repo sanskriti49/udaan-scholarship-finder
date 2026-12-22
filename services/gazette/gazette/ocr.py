@@ -52,7 +52,6 @@ def grid_tables(image, scale, words, page_number):
         ys = clustered(np.where(np.count_nonzero(horizontal[y:y + th, x:x + tw], axis=1) > tw * .4)[0].tolist(), 4)
         if len(xs) < 3 or len(ys) < 3 or (len(xs) - 1) * (len(ys) - 1) > 2000:
             continue
-        # Merge adjacent grid slots when the divider does not cross the slot.
         cols, rows = len(xs) - 1, len(ys) - 1
         parent = list(range(cols * rows))
         def root(slot):

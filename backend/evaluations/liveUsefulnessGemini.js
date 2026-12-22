@@ -1,5 +1,3 @@
-// Explicit, one-shot evaluation for this task's approved THREE-attempt ceiling.
-// Reuses the production Gemini adapter, graph and persistent quota reservations.
 import fs from 'node:fs/promises';
 import dotenv from 'dotenv';
 import mongoose from 'mongoose';
@@ -13,7 +11,6 @@ import { studentQuestions, loadStudentCorpus } from './studentQuestions.js';
 
 if (!process.argv.includes('--approved-three-attempts')) throw new Error('Explicit live opt-in required.');
 const receiptPath = new URL('./results/2026-10-30-gemini-usefulness-receipt.json', import.meta.url);
-// Exclusive creation refuses a second execution; do not remove/reset this ledger.
 const handle = await fs.open(receiptPath, 'wx');
 await handle.close();
 const receipt = { approvedMaximum: 3, attempts: [], startedAt: new Date().toISOString(), provider: 'gemini', noRetries: true,
@@ -37,13 +34,12 @@ try {
     if (receipt.attempts.length >= 3) throw Object.assign(new Error(), { code: 'EVALUATION_LIMIT' });
     if (url !== `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`) throw new Error('Unapproved endpoint');
     const attempt = { number: receipt.attempts.length + 1, mode, startedAt: new Date().toISOString() };
-    receipt.attempts.push(attempt); await save(); // Count BEFORE every transport invocation, including failures.
+    receipt.attempts.push(attempt); await save();
     const started = performance.now();
     try {
       const response = await fetch(url, options);
       attempt.httpStatus = response.status;
-      // Visible usage metadata only; never persist credentials or hidden thoughts.
-      try { const data = await response.clone().json(); attempt.usageMetadata = data.usageMetadata ?? null; } catch { /* Adapter reports bounded response failures. */ }
+      try { const data = await response.clone().json(); attempt.usageMetadata = data.usageMetadata ?? null; } catch {  }
       return response;
     } catch { attempt.transportFailed = true; throw Object.assign(new Error(), { code: 'EVALUATION_TRANSPORT_FAILURE' }); }
     finally { attempt.elapsedMs = Math.round(performance.now() - started); await save(); }
@@ -56,7 +52,6 @@ try {
   receipt.actualAttemptCount = receipt.attempts.length;
   receipt.cost = 'No monetary billing information returned by the API; token counts are not a cost estimate.';
   await fs.writeFile(new URL('./results/2026-10-30-gemini-usefulness-observation.json', import.meta.url), JSON.stringify(result, null, 2) + '\n');
-  // Preserve daily charges in this dedicated local evaluation DB; synthetic runs are removed by the existing harness.
   receipt.quotaUsage = (await db.collection('navigator_quotas').find({}, { projection: { _id: 1, used: 1 } }).toArray());
 } catch (error) {
   receipt.error = /^[A-Z_]{1,60}$/.test(error.code ?? '') ? error.code : 'EVALUATION_SETUP_FAILED';

@@ -4,8 +4,6 @@ import { compileResearchIntent } from '../src/agents/navigator/researchIntent.js
 import { createResearchTools } from '../src/agents/navigator/researchTools.js';
 import { answerContext } from '../src/agents/navigator/evidenceAnswer.js';
 
-// Evaluation-only synthetic policies. These are never imported by the server,
-// ingested into the catalogue or offered as real scholarship recommendations.
 const at = new Date('2026-10-26T10:00:00Z'), schemeId = '123456789012345678901234', snapshotId = 'abcdefabcdefabcdefabcdef';
 const c = (field, value, quote, role = 'funding', operator = 'include', messageIndex = 0) => ({ field, value, role, operator, source: { messageIndex, quote } });
 const q = (text, quote) => ({ text, source: { messageIndex: 0, quote } });

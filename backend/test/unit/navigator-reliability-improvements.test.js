@@ -198,9 +198,6 @@ test('5-candidate adaptive graph reads all initial candidates deterministically,
   });
 
   const graph = build();
-  // Invoke step-by-step and verify:
-  // 1) research_decision was NOT burned before reading all 5 initial candidates
-  // 2) intermediate session checkpoints do not duplicate plan.entries / coverage.reviewed / intentReport.requirements
   let firstDecisionCandidateCount = 0;
   let maxIntermediatePlanBytes = 0;
   let sawDuplicatedCoverage = false;
@@ -294,7 +291,6 @@ test('researchTools bounds >48 passages gracefully while retaining exclusion and
   };
   const repo = { async searchPublished() { return [scheme]; }, async getPublished() { return [scheme]; }, async getSnapshots() { return [snapshot]; } };
   const tools = createResearchTools({ repository: repo, includeContext: true });
-  // Feed 60 distinct passages into state via repeated calls with exclusions so >48 accumulates
   const seen = [];
   for (let i = 0; i < 14; i++) {
     const res = await tools.execute('findGuidelinePassages', { schemeId: SCHEME_ID, query: `Clause ${i * 4 + 1}`, excludeEvidenceIds: seen.slice(-12) });
@@ -345,12 +341,11 @@ test('answerContext distinguishes CONTEXT_LIMIT from INSUFFICIENT_EVIDENCE acros
       stale: false,
       qualification: { status: 'needs_verification', unresolved: [] },
       matching: { status: 'passed', failedCount: 0, missingFields: [] },
-      citations: [hiddenPassage], // placeholder, we will drop c2 from citations to simulate >5 truncation!
+      citations: [hiddenPassage],
       retrieval: { conditions: retrieval.requirements.map(r => ({ id: r.id, label: r.label, status: 'unknown', reason: 'requires_evidence_review' })) },
       sourceRevision: 'a'.repeat(64),
     }],
   };
-  // Case A: citation excluded from entry.citations, still sitting in session.context.passages -> CONTEXT_LIMIT!
   const withSessionPassage = {
     goal: f.goal,
     intent: f.intent,
@@ -363,7 +358,6 @@ test('answerContext distinguishes CONTEXT_LIMIT from INSUFFICIENT_EVIDENCE acros
   const answeredA = applyEvidenceAnswer(plan, packedA, null);
   assert.equal(answeredA.answer.reason, 'CONTEXT_LIMIT');
 
-  // Case B: clause truly never located in session or citations -> INSUFFICIENT_EVIDENCE!
   const withoutSessionPassage = { goal: f.goal, intent: f.intent, retrieval, conversation: [], context: { passages: [] } };
   const packedB = answerContext(withoutSessionPassage, { entries: [{ ...plan.entries[0], citations: [{ ...hiddenPassage, id: 'ev_' + '1'.repeat(40), policyTopics: ['category'], evidence: { ...hiddenPassage.evidence, quote: 'For SC category students.' } }] }] });
   const answeredB = applyEvidenceAnswer(plan, packedB, null);
@@ -394,7 +388,6 @@ test('transientProviderError and completeWithRetry retry 5xx/connect/short-429 c
   assert.equal(transientProviderError(err503), true);
   assert.equal(transientProviderError(errShort429), true);
 
-  // Verify Retry-After backoff timing + exact attempt reservation on short 429 recovery
   let attempts = 0, retries = [];
   const started = Date.now();
   const fakeRun = { limits: { maxModelCalls: 4 }, usage: { modelCalls: 0 } };
@@ -430,7 +423,6 @@ test('transientProviderError and completeWithRetry retry 5xx/connect/short-429 c
   assert.ok(retries[0].delay >= 1050, 'Retry-After=1s must wait >= 1050ms including jitter buffer');
   assert.ok(Date.now() - started >= 1000);
 
-  // Exhausted retries on persistent 503 cap at max 3 attempts and leave accurate modelCalls
   let failAttempts = 0;
   fakeRun.usage.modelCalls = 0;
   await assert.rejects(
@@ -525,7 +517,6 @@ test('trimState records dropped passages/evaluations and lost requirement target
   assert.ok([...retainedPassageSchemes].every(id => evaluatedSchemes.has(id)), 'retained passage schemes keep their evaluations ahead of unreferenced schemes');
   assert.ok(exported.passages.some(([, p]) => p.evidence.quote.includes('marksheet')), 'sole-target document passage survives eviction');
 
-  // Verify extreme overflow (>48 across 25 schemes) records omittedTargetsByScheme automatically
   const overflowTools = createResearchTools({ repository, profile: { familyIncome: 150000 }, retrieval, includeContext: true });
   for (const s of schemes.slice(0, 26)) {
     await overflowTools.execute('findGuidelinePassages', { schemeId: s._id, query: 'OBC category marksheet tuition All India' });
@@ -534,11 +525,9 @@ test('trimState records dropped passages/evaluations and lost requirement target
   assert.ok(overflowExported.trimmed?.passages > 0);
   assert.ok(Object.keys(overflowExported.trimmed.omittedTargetsByScheme).length > 0, 'overflow past 48 records omittedTargetsByScheme');
 
-  // Verify surviving checkpoint restores trimmed state accurately on reload
   const restored = createResearchTools({ repository, profile: { familyIncome: 150000 }, retrieval, checkpoint: exported, includeContext: true });
   assert.deepEqual(restored.exportState().trimmed, exported.trimmed);
 
-  // Verify omittedTargetsByScheme propagates to answerContext -> CONTEXT_LIMIT when remaining citations omit that target
   const targetScheme = schemes[0]._id;
   const nonObcEvidence = makeEvidence(snapshots[0], snapshots[0].text.split('\n\n')[0], { field: 'rules.eligibility' });
   const nonObcId = 'ev_' + '0'.repeat(40);
@@ -603,14 +592,12 @@ test('nextStageNeedsModel reserves generous model window for cache-hit/answer st
     research: { decisions: 0, stopReason: null, providerBlocked: null },
   };
   const run = { limits: { maxModelCalls: 4, maxToolCalls: 8, decisions: 0 }, usage: { modelCalls: 1, toolCalls: 2 }, events: [], modelAttempts: {} };
-  // Answer MUST classify as needsModel=true (even when cached) whenever an answer attempt could invoke the model
   assert.equal(nextStageNeedsModel(session, run, { noAI: false, adaptive: true, next: 'answer' }), true);
   assert.equal(nextStageNeedsModel(session, run, { noAI: true, adaptive: true, next: 'answer' }), false);
   assert.equal(nextStageNeedsModel(session, { ...run, modelAttempts: { answer_evidence: 1 } }, { noAI: false, adaptive: true, next: 'answer' }), false);
   assert.equal(nextStageNeedsModel(session, run, { noAI: false, adaptive: true, next: 'tool' }), false);
   assert.equal(nextStageNeedsModel(session, run, { noAI: false, adaptive: true, next: 'clarify' }), false);
 
-  // Slow evidence_answer response (> 2.5s deterministic window) completes cleanly inside configured model window
   const f = adaptiveFixture();
   const base = adaptiveProvider(f);
   const modes = [];

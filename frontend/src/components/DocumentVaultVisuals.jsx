@@ -21,8 +21,8 @@ const BANDS = [
 	"#FFE58F",
 ];
 const TILT = [-2, 1.5, -1, 2, -1.5, 1, -2];
-const HIDE = 122; // paper fully inside the folder
-const HALF = 58; // paper half inside
+const HIDE = 122;
+const HALF = 58;
 const PAPER_W = 62;
 const STEP = 44;
 const X0 = 38;
@@ -57,7 +57,6 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 		>
 			<ellipse cx="200" cy="308" rx="170" ry="8" fill={INK} opacity=".12" />
 
-			{/* back of the folder */}
 			<rect
 				x="24"
 				y="62"
@@ -79,7 +78,6 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 				strokeWidth="2.5"
 			/>
 
-			{/* the papers */}
 			{docs.map((d, i) => {
 				const s = statuses[d.id] || "pending";
 				const dy = !up || s === "ready" ? HIDE : s === "in_progress" ? HALF : 0;
@@ -131,7 +129,6 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 				);
 			})}
 
-			{/* front flap */}
 			<rect
 				x="24"
 				y="150"
@@ -144,7 +141,6 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 			/>
 			<path d="M42 162H358" stroke="#fff" strokeWidth="3" opacity=".55" />
 
-			{/* one slot per paper */}
 			{docs.map((d, i) => {
 				const s = statuses[d.id] || "pending";
 				const cx = X0 + i * STEP + PAPER_W / 2;

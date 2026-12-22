@@ -1,4 +1,3 @@
-// The BullMQ worker and isolated regression tests use this same processor.
 export async function processReminderJob(job, { Scholarship, Bookmark, notificationService, NotificationLog, clock = () => new Date() }) {
 	const {
 		userId,
@@ -15,7 +14,6 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		`[ReminderWorker] Processing reminder job ${job.id} for user ${userId} on '${scholarshipName}' (${reminderWindow}).`,
 	);
 
-	// Step 1: Re-verify scholarship status and deadline freshness
 	const scholarship = await Scholarship.findById(scholarshipId).lean();
 	if (!scholarship) {
 		console.warn(
@@ -38,15 +36,12 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		return { status: "SKIPPED", reason: "Deadline expired" };
 	}
 
-	// A delayed job is an intention for one specific cutoff. Never let an old
-	// job consume the new deadline's dedup key after an extension or reopening.
 	if (deadlineDate != null && new Date(deadlineDate).getTime() !== cutoff) {
 		return { status: "SKIPPED", reason: "Scheduled deadline changed" };
 	}
 	const windowMs = (reminderWindow === "7_days" ? 7 * 24 : 48) * 60 * 60 * 1000;
 	if (cutoff - now.getTime() > windowMs) return { status: "SKIPPED", reason: "Reminder window has not started" };
 
-	// Check if user still has this scholarship bookmarked
 	const isStillBookmarked = await Bookmark.exists({
 		user: userId,
 		scholarship: scholarshipId,
@@ -58,7 +53,6 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		return { status: "SKIPPED", reason: "Scholarship no longer bookmarked" };
 	}
 
-	// Step 2: Check user notification preferences
 	const prefs = await notificationService.getPreferences(userId);
 	if (!prefs.deadlineAlerts) {
 		console.log(
@@ -82,7 +76,6 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		.slice(0, 10);
 	const dedupKey = `${alertType.toLowerCase()}:${userId}:${scholarshipId}:${deadlineIsoDate}`;
 
-	// Step 3: Dispatch In-App & Email Notification (Idempotent via unique dedupKey)
 	const notification = await notificationService.createNotification(userId, {
 		type: alertType,
 		title: isUrgent
@@ -108,8 +101,6 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		dedupKey,
 	});
 
-	// If notification is null, the unique dedupKey already exists in the database
-	// (e.g. from a prior run or retried job). Cleanly skip to enforce idempotency.
 	if (!notification) {
 		console.log(
 			`[ReminderWorker] Reminder already delivered for user ${userId} on ${scholarship.title} (${dedupKey}). Skipping cleanly.`,
@@ -119,7 +110,6 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 
 	const emailSent = notification.deliveryChannels?.email?.status === "sent";
 
-	// Step 4: Log telemetry in NotificationLog
 	await NotificationLog.create({
 		notification: notification._id,
 		user: userId,

@@ -9,8 +9,6 @@ mongoose.set('debug',(collection,method)=>{const key=`${collection}.${method}`;d
 await mongoose.connect(process.env.MONGO_URI,{maxPoolSize:20,minPoolSize:2});
 await new Promise(resolve=>setTimeout(resolve,1200));
 const app=express();app.use(helmet());app.use(express.json());
-// The production router/middleware/controllers are unchanged. The per-IP global
-// quota, logging and background schedulers are excluded from endpoint capacity tests.
 app.use('/api/scholarships',router);
 app.get('/health',(_,res)=>res.json({ready:mongoose.connection.readyState===1,cache:isRedisAvailable(),databaseCalls}));
 app.use((err,req,res,next)=>res.status(err.status||500).json({success:false,message:err.message}));

@@ -6,18 +6,6 @@ import {
 	extractMinDisabilityPercent,
 } from "../core/extract.js";
 
-/**
- * Extracts award amount, income ceiling and disability threshold from an
- * official guideline document.
- *
- * Safety rules:
- *  - If the document text looks like noisy OCR, no numbers are extracted.
- *  - If one document is linked by several schemes (e.g. one DEPwD PDF for
- *    pre-matric, post-matric and top-class), its numbers are NOT attached to
- *    any of them, because we cannot tell which figure belongs to which scheme.
- *  - If a document states several different income limits, none is used.
- *  - Implausible values are withheld and flagged.
- */
 
 const PLAUSIBLE = {
 	yearly: [1000, 500000],
@@ -84,7 +72,6 @@ export const guidelinePdfAdapter = {
 			return { facts, issues };
 		}
 
-		// Amount
 		const amountCandidates = extractAmounts(doc.text);
 		const amounts = consolidate(amountCandidates, (c) => JSON.stringify([c.value, c.period, c.months]));
 		const plausible = amounts.distinct.filter((c) => inRange(c.value, PLAUSIBLE[c.period]));
@@ -114,7 +101,6 @@ export const guidelinePdfAdapter = {
 			}
 		}
 
-		// Income ceiling
 		const incomes = consolidate(extractIncomeLimits(doc.text), (c) => JSON.stringify([c.value, c.operator]));
 		if (incomes.conflicting) {
 			issues.push({
@@ -133,7 +119,6 @@ export const guidelinePdfAdapter = {
 			}
 		}
 
-		// Disability threshold
 		const disability = consolidate(extractMinDisabilityPercent(doc.text), (c) => String(c.value));
 		if (disability.agreed) {
 			const c = disability.agreed;

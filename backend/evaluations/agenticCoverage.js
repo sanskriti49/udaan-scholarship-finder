@@ -1,4 +1,3 @@
-// Offline, scripted product-path checks. No live provider or source requests.
 import fs from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
@@ -58,8 +57,6 @@ export function agenticScenarios() {
   ];
 }
 
-// Fixed scripted explanations test the packet, validator and presentation. This
-// provider does not measure natural-language understanding or fresh LLM quality.
 export function scenarioProvider(item, packets = []) {
   return { name: 'offline-scripted', model: 'agentic-coverage-fixture', async complete({ mode, messages }) {
     if (mode === 'research_intent') return { intentFormat: 'json_schema', message: { content: JSON.stringify(item.intent) } };
@@ -72,8 +69,6 @@ export function scenarioProvider(item, packets = []) {
       const anchors = reply.literal ? [reply.literal] : (reply.quotes ?? [reply.quote]).map(key => policyFacts[key].quote);
       const evidence = anchors.map(anchor => {
         const passage = candidate.passages.find(p => p.quote.includes(anchor));
-        // Use the complete original passage, never an evaluation-oracle quote
-        // that was not actually supplied to synthesis.
         return passage ? { evidenceId: passage.id, quote: passage.quote, relation: 'supports' } : null;
       }).filter(Boolean);
       assessments.push({ schemeId: candidate.schemeId, requirementId: req.id, status: reply.status ?? (evidence.length === anchors.length ? 'supported' : 'unknown'),

@@ -1,23 +1,10 @@
 import { createPortal } from "react-dom";
 import Logo from "./Logo";
 
-/**
- * "Udaan" means flight, so the loader is a flight:
- * a paper plane flies a hand-drawn loop-de-loop route, drawing its trail
- * behind it, and sparkles ("opportunities") pop where it passes.
- * Then it fades and flies again. Nothing pulses.
- *
- * Timing is tied to the route: the plane moves at constant speed and
- * finishes the route at 76% of the cycle, so a stop at X% of the route
- * pops at roughly X * 0.76 of the cycle. If you change --T the stops stay
- * in sync; if you move a stop (STOPS[].at), update its ud-pop-* keyframes.
- */
 
-// 300 x 170 route with a loop in the middle
 const D =
 	"M8 128C50 128 70 96 100 96C135 96 140 140 112 140C88 140 92 100 130 84C170 66 200 90 226 70C246 55 266 44 292 40";
 
-// `at` = % along the route (kept clear of the loop)
 const STOPS = [
 	{ name: "a", at: 12, fill: "#FFD966", size: 24 },
 	{ name: "b", at: 68, fill: "#FF7FA8", size: 24 },

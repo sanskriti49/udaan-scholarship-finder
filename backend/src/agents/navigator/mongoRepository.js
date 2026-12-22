@@ -12,11 +12,9 @@ const SNAPSHOT_FIELDS = "sourceId url kind fetchedAt textHash sha256 text pages 
 const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const FILLERS = new Set("a an and are as at be been being by can could do does for from had has have help how i im in into is it its me my of on or our please scholarship scholarships search show some student students tell than that the their them there these they this those to us was we were what when where which who will with would you your find finding looking want need s".split(" "));
 const wordsOf = query => [...new Set(query.normalize("NFKC").toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [])].filter(word => !FILLERS.has(word)).slice(0, 12);
-// Unicode boundaries prevent short terms such as "art" from matching "department".
 const wordPattern = words => `(?<![\\p{L}\\p{M}\\p{N}])(?:${words.map(escape).join("|")})(?![\\p{L}\\p{M}\\p{N}])`;
 const projection = Object.fromEntries(SCHEME_FIELDS.split(" ").map(field => [field, 1]));
 
-/** Fixed query construction: models never receive model-authored Mongo filters. */
 export function createMongoResearchRepository({ ScholarshipModel = Scholarship, SnapshotModel = SourceSnapshot, semantic = null, mode = 'hybrid', selectDiscovery = null } = {}) {
 	const searchFields = semantic ? `${SCHEME_FIELDS} ${EMBEDDING_FIELDS}` : SCHEME_FIELDS;
 	const searchProjection = Object.fromEntries(searchFields.split(' ').map(field => [field, 1]));
@@ -59,7 +57,6 @@ export function createMongoResearchRepository({ ScholarshipModel = Scholarship, 
 			if (state) conditions.push({ state: { $in: [state, "All India", null] } });
 			if (!retrieval && levels) conditions.push({ level: { $in: levels } });
 			if (!retrieval && states) conditions.push({ state: { $in: states } });
-			// Unknown metadata cannot establish that an explicitly excluded category is absent.
 			if (!retrieval && excludeLevels) conditions.push({ level: { $exists: true, $ne: null, $nin: excludeLevels } });
 			if (!retrieval && excludeStates) conditions.push({ state: { $exists: true, $ne: null, $nin: excludeStates } });
 			if (retrieval) conditions.push(...discoveryFilters(retrieval));
@@ -71,7 +68,6 @@ export function createMongoResearchRepository({ ScholarshipModel = Scholarship, 
 			const groups = retrieval ? [...new Set(retrieval.discovery)].map(queryTerms).filter(terms => terms.length) : [];
             const countGroups = field => ({ $sum: groups.map(terms => ({ $cond: [{ $regexMatch: { input: field, regex: wordPattern(terms), options: 'i' } }, 1, 0] })) });
             const countMatches = field => ({ $sum: words.map(word => ({ $cond: [{ $regexMatch: { input: field, regex: wordPattern([word]), options: "i" } }, 1, 0] })) });
-			// Rank the full filtered set BEFORE limiting, rather than reranking eight deadline-sorted records.
 			const genders = retrieval?.requirements.filter(r => r.field === 'gender' && r.operator === 'include').flatMap(r => Array.isArray(r.value) ? r.value : [r.value]) ?? [];
 			const fundedLevels = retrieval?.requirements.filter(r => r.field === 'educationLevel' && r.role === 'funding' && r.operator === 'include').flatMap(r => Array.isArray(r.value) ? r.value : [r.value]) ?? [];
 			const pipeline = [
@@ -83,14 +79,11 @@ export function createMongoResearchRepository({ ScholarshipModel = Scholarship, 
 				] } } },
 				{ $set: { _navigatorRequirements: groups.length ? countGroups("$_navigatorText") : 0, _navigatorCoverage: words.length ? countMatches("$_navigatorText") : 0, _navigatorTitleMatches: words.length ? countMatches({ $ifNull: ["$title", ""] }) : 0,
 					_navigatorKnownLevel: level ? { $cond: [{ $eq: ["$level", level] }, 1, 0] } : 0,
-					// This ranks a requested ceiling; it never supplies a student's income to matching.
 					_navigatorIncomeMatch: incomeCeiling ? { $cond: [{ $isNumber: "$eligibility.familyIncome.max" },
 						{ $cond: [{ $eq: ["$eligibility.familyIncome.max", incomeCeiling] }, 3, { $cond: [{ $gte: ["$eligibility.familyIncome.max", incomeCeiling] }, 2, 1] }] }, 0] } : 0 } },
 			];
 			const topical = { _navigatorRequirements: -1, _navigatorCoverage: -1, _navigatorTitleMatches: -1, _navigatorKnownLevel: -1, _navigatorIncomeMatch: -1, sortDeadline: 1, _id: 1 };
 			if (retrieval) {
-				// Two independent admission paths stop lexical matches monopolizing
-				// the finite horizon. Neither audience hints nor links certify eligibility.
 				pipeline.push({ $set: {
 					_navigatorAudience: { $add: [{ $cond: [{ $in: ['$eligibility.gender', genders] }, 1, 0] }, { $cond: [{ $in: ['$level', fundedLevels] }, 1, 0] }] },
 					_navigatorPolicy: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$officialLinks.guidelinesUrl', ''] } }, 0] }, 1, 0] },

@@ -1,7 +1,3 @@
-/**
- * Canonical List of all 28 Indian States, 8 Union Territories, and All-India Scope.
- * Single source of truth for Domicile selection, Rule evaluation, and Ingestion filters.
- */
 
 export const NATIONAL_SCOPE = {
 	code: "ALL_INDIA",
@@ -59,7 +55,6 @@ export const ALL_INDIAN_DOMICILES = [
 	...UNION_TERRITORIES,
 ];
 
-// Quick lookup mapping for aliases and lowercase canonicalization
 const DOMICILE_MAP = new Map();
 ALL_INDIAN_DOMICILES.forEach((item) => {
 	DOMICILE_MAP.set(item.value.toLowerCase(), item);
@@ -68,7 +63,6 @@ ALL_INDIAN_DOMICILES.forEach((item) => {
 	DOMICILE_MAP.set(item.short.toLowerCase(), item);
 });
 
-// Common extra aliases
 DOMICILE_MAP.set("delhi ncr", DOMICILE_MAP.get("delhi"));
 DOMICILE_MAP.set("nct of delhi", DOMICILE_MAP.get("delhi"));
 DOMICILE_MAP.set("orissa", DOMICILE_MAP.get("odisha"));

@@ -5,7 +5,6 @@ import StudentDoodles from "./StudentDoodles";
 const focusRing =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200 focus-visible:ring-offset-0";
 
-/* Shared scene: soft blob, floating circle, desk line. Each step only draws what's unique. */
 function Scene({ label, circle = [210, 50, 30], children }) {
 	const [cx, cy, r] = circle;
 	return (
@@ -328,7 +327,6 @@ export default function HowItWorks() {
 								</div>
 							</article>
 
-							{/* Arrow in the gap: this really is a sequence, so show the direction. */}
 							{i < STEPS.length - 1 && (
 								<span
 									aria-hidden="true"
@@ -341,7 +339,6 @@ export default function HowItWorks() {
 					))}
 				</ol>
 
-				{/* The conversion point lives at the end of the story, and works on mobile. */}
 				<div className="mt-12 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
 					<Link
 						to="/eligibility"

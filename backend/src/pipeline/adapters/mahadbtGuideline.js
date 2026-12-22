@@ -2,7 +2,6 @@ import * as cheerio from "cheerio";
 import { htmlToText, assessTextQuality } from "../core/documents.js";
 import { guidelinePdfAdapter } from "./guidelinePdf.js";
 
-/** Keep portal help modals and unrelated navigation out of scheme-specific facts. */
 export const mahadbtGuidelineAdapter = {
 	id: "mahadbtGuideline",
 	extract(doc, snapshot, ctx) {

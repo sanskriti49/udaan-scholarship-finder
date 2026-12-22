@@ -5,7 +5,6 @@ import { compileResearchIntent } from '../src/agents/navigator/researchIntent.js
 import { createResearchTools } from '../src/agents/navigator/researchTools.js';
 import { answerContext, applyEvidenceAnswer } from '../src/agents/navigator/evidenceAnswer.js';
 
-// Synthetic source and scripted interpretation for UI/contract acceptance, not model accuracy.
 export async function answerPlanFixture({ invalidRenewal = false } = {}) {
   const fixture = researchFixture();
   const qualification = 'Applicants who have completed Class 12 may apply for a first diploma course.';

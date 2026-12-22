@@ -1,8 +1,3 @@
-// Menu metadata only. Source detection and translation are always done by the
-// provider, including languages and titles never previously seen by Udaan.
-// Common destinations supported by Google's NMT API. This menu never limits
-// automatic source detection. BCP-47 tags also keep names script-aware in Intl.
-// https://docs.cloud.google.com/translate/docs/languages
 const LANGUAGE_CODES = ["en", "as", "bn", "bho", "doi", "gu", "gom", "hi", "kn", "mai", "ml", "mni-Mtei", "mr", "ne", "or", "pa", "sa", "sd", "ta", "te", "ur"];
 
 export function getLanguageName(code, locale = "en") {
@@ -28,7 +23,6 @@ export function getTranslationErrorMessage(error) {
 
 const abortError = () => new DOMException("Translation cancelled", "AbortError");
 
-/** Shared bounded cache; concurrent cards/dialogs share work, not cancellation. */
 export function createTitleTranslator(request, { maxEntries = 100, ttlMs = 30 * 60 * 1000, now = Date.now } = {}) {
 	const cache = new Map(), pending = new Map();
 	return async ({ scholarshipId, title, targetLanguage = "en", sourceLanguage = "auto", signal }) => {

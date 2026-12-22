@@ -1,10 +1,5 @@
 import mongoose from "mongoose";
 
-/**
- * Immutable text snapshot of an official document. Evidence quotes point into
- * `text` by character offset. A snapshot is reused (lastSeenAt bumped) when the
- * same URL returns identical text, so evidence offsets stay valid.
- */
 const ALLOWED_REFRESH_FIELDS = new Set(["lastSeenAt", "fetchMethod", "etag", "lastModified", "updatedAt"]);
 
 const sourceSnapshotSchema = new mongoose.Schema(
@@ -50,7 +45,6 @@ function validateSnapshotUpdate(update, options) {
 		if (op === "$set") continue;
 		if (op === "$setOnInsert") {
 			const keys = update.$setOnInsert && typeof update.$setOnInsert === "object" ? Object.keys(update.$setOnInsert) : [];
-			// Mongoose timestamps:true automatically injects $setOnInsert: { createdAt } on update queries.
 			if (options?.upsert || (keys.length > 0 && keys.every((k) => k === "createdAt"))) continue;
 		}
 		throw new Error(`SourceSnapshot documents are immutable; operator "${op}" is not permitted.`);

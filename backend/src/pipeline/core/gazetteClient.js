@@ -5,7 +5,6 @@ export class GazetteError extends Error {
 	constructor(code, message, { transient = true, status = null } = {}) { super(message); this.code = code; this.transient = transient; this.status = status; }
 }
 
-/** Internal raw-byte transport. The service never fetches scholarship URLs. */
 export function createGazetteClient({ baseUrl = process.env.GAZETTE_SERVICE_URL || "", apiKey = process.env.GAZETTE_API_KEY || "", timeoutMs = Number(process.env.GAZETTE_TIMEOUT_MS || 90000),
 	maxUploadBytes = 20 * 1024 * 1024, maxResponseBytes = 4 * 1024 * 1024, failureThreshold = 2, cooldownMs = 30000, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
 	let failures = 0, openUntil = 0;

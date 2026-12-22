@@ -5,7 +5,6 @@ import { deflateSync } from "node:zlib";
 
 async function chooseDocumentType(page, type) {
   await page.getByLabel("Document type", { exact: true }).selectOption(type);
-  // The native select changes before a router transition commits its keyed workflow.
   await expect(page.locator(".scanner-workspace-top > span")).toHaveText(schemas[type].label);
 }
 
@@ -137,8 +136,6 @@ test("PDF page-image reading recovers Hindi hidden by an incomplete English text
       binary += String.fromCharCode(...rgb.subarray(offset, offset + 0x8000));
     return { width: canvas.width, height: canvas.height, data: btoa(binary) };
   }, buffer.toString("base64"));
-  // Keep this PDF-recovery fixture lossless. Browser JPEG encoders can alter
-  // narrow Devanagari digit strokes differently on Windows and Linux.
   const hex = deflateSync(Buffer.from(pixels.data, "base64")).toString("hex") + ">";
   const commands = "q 560 0 0 367.5 26 300 cm /Im0 Do Q BT /F1 8 Tf 20 20 Td (This incomplete text layer contains only a long scanner watermark and no certificate details.) Tj ET";
   const hybrid = assemblePdf([
@@ -487,7 +484,6 @@ test("corrupt/unsupported/over-page-limit files and cancellation never leave sta
 
 test("an immediate upload after a type change belongs to the new workflow", async ({ page }) => {
   await open(page);
-  // Intentionally no chooseDocumentType wait: switching must commit before upload.
   await page.getByLabel("Document type", { exact: true }).selectOption("bonafide");
   await page.locator("#certificate").setInputFiles({
     name: "immediate-bonafide.pdf", mimeType: "application/pdf",
@@ -546,7 +542,6 @@ test("scanned PDF and JPEG bonafide use real OCR; failed OCR cleans up", async (
   ]) {
     await test.step(`Real OCR: ${file.mimeType}`, async () => {
       await page.locator("#certificate").setInputFiles(file);
-      // Report an actual scan error immediately instead of waiting for an absent field.
       await expect(page.locator("#review-title, .scanner-error").first()).toBeVisible({ timeout: 90000 });
       await expect(page.locator(".scanner-error"), `${file.mimeType} should reach review without a scan error`).toHaveCount(0);
       await expect(page.getByLabel("Institution name", { exact: true })).toHaveValue("Synthetic Engineering College");
@@ -640,7 +635,6 @@ test("shadowed tinted certificate image OCR enhances readability and renders pag
     canvas.width = 1400;
     canvas.height = 850;
     const ctx = canvas.getContext("2d");
-    // Tinted cream paper + uneven diagonal shadow gradient simulating a phone photo
     const bg = ctx.createLinearGradient(0, 0, canvas.width, canvas.height);
     bg.addColorStop(0, "#b8ae8e");
     bg.addColorStop(0.45, "#dfd7b8");

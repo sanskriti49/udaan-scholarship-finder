@@ -16,8 +16,6 @@ export function readRefreshPolicy(env = process.env, overrides = {}) {
 	};
 }
 
-/** Persisted attempts survive restarts. Failed attempts back off without
- * declaring old scholarship evidence freshly verified. */
 export function dueSources(sources, states, now, policy) {
 	const byId = new Map(states.map(state => [state.sourceId, state]));
 	return sources.filter(source => source.enabled !== false).map(source => {

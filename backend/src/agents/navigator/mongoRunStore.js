@@ -24,10 +24,6 @@ const DISPATCH_WINDOW_MS = 10 * 60 * 1000;
 const DISPATCH_LIVE = { $gt: ["$dispatch.deadlineAt", "$$NOW"] };
 const dispatchTimeout = { code: "QUEUE_TIMEOUT", message: "Background research reached its waiting limit. Continue from saved progress." };
 
-/**
- * Explicitly initialized native collections; never reads MONGO_URI or connects.
- * All checkpoint/control writes share the run's lease token and CAS version.
- */
 export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } = {}) {
 	if (!db?.collection || !Number.isInteger(leaseMs) || leaseMs < 1000 || leaseMs > 120000 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 14) throw new NavigatorError("INVALID_CONFIGURATION", "Configure a database and bounded run retention and lease.");
 	const runs = db.collection("navigator_runs"), quotas = db.collection("navigator_quotas"), httpLimits = db.collection("navigator_http_limits");
@@ -59,8 +55,6 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 
 	return {
 		leaseMs,
-		// Frequent cancellation/budget checks need the same owner/lease/expiry
-		// fence, without transferring serialized research checkpoints again.
 		readControl: lease => readLease(lease, false),
 		async assertLease(lease) {
 			return call(async () => {
@@ -266,7 +260,6 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					if (keepRemaining) throw new NavigatorError('RESEARCH_HEADROOM', 'Keep the remaining allowance for answering.');
 					throw new NavigatorError("QUOTA_EXHAUSTED", "The daily Navigator allowance is exhausted. Resume after the UTC daily reset.", { retryAfterSeconds: Math.ceil((Date.UTC(clock.now.getUTCFullYear(), clock.now.getUTCMonth(), clock.now.getUTCDate() + 1) - clock.now) / 1000) });
 				}
-				// Separate writes deliberately fail conservatively: never refund an ambiguous reservation.
 				const charged = await runs.updateOne({
 					...fenced(lease),
 					$expr: { $and: [LIVE, LEASE_LIVE, { $lt: ["$usage.modelCalls", { $subtract: ["$limits.maxModelCalls", keepRemaining] }] }] },
@@ -305,7 +298,6 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 			return mutate(lease, run => ({ usage: { ...run.usage,
 				inputTokens: run.usage.inputTokens + (usage?.inputTokens ?? 0), outputTokens: run.usage.outputTokens + (usage?.outputTokens ?? 0),
 				reportedModelCalls: run.usage.reportedModelCalls + (usage == null ? 0 : 1),
-				// A failed/ambiguous attempt remains visible even after later successful calls.
 				tokenUsageIncomplete: run.usage.modelCalls !== run.usage.reportedModelCalls + (usage == null ? 0 : 1) } }));
 		},
 		async appendEvent(lease, type, extra = {}) {

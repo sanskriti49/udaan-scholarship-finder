@@ -8,7 +8,7 @@ const focusRing =
 
 export default function AddToCalendarButton({
 	scholarship,
-	variant = "default", // 'default' | 'pill' | 'mini' | 'icon'
+	variant = "default",
 	className = "",
 }) {
 	const [isOpen, setIsOpen] = useState(false);

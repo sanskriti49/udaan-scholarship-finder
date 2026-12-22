@@ -19,11 +19,6 @@ const digestEventSchema = new mongoose.Schema(
 	{ _id: false },
 );
 
-/**
- * Persistent outbox for batched admin ingestion-review email digests.
- * Keyed by unique `batchId` so multi-source scheduled runs emit one digest
- * and concurrent workers cannot double-dispatch the same batch.
- */
 const adminReviewDigestSchema = new mongoose.Schema(
 	{
 		batchId: { type: String, required: true, unique: true },

@@ -12,7 +12,6 @@ import { CoinHugger } from "./AnimatedIllustrations";
 import { TearOffCountdown } from "./SignatureInteractions";
 import { CountUp } from "./MotionKit";
 
-// Scheme metadata and numerical behavior are unchanged.
 const SCHEMES = [
 	{
 		id: "all_degrees",
@@ -79,7 +78,6 @@ const lakh = (n) => `₹${(n / 100000).toFixed(n % 100000 ? 1 : 0)}L`;
 const focusRing =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600 focus-visible:ring-offset-2";
 
-// Slider thumb styling for WebKit + Firefox, done with arbitrary variants.
 const thumb = [
 	"[&::-webkit-slider-thumb]:appearance-none",
 	"[&::-webkit-slider-thumb]:h-6 [&::-webkit-slider-thumb]:w-6",
@@ -104,7 +102,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 	const ok = income <= activeScheme.limit;
 	const limitPct = Math.min(100, (activeScheme.limit / activeScheme.max) * 100);
 
-	// Same tab switch and income clamping logic as before.
 	const handleSwitch = (idx) => {
 		setActiveIdx(idx);
 		const targetScheme = SCHEMES[idx];
@@ -119,7 +116,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 		}
 	};
 
-	// Keyboard arrow/Home/End support for the tab buttons.
 	const handleTabKeyDown = (e, idx) => {
 		let next;
 		if (e.key === "ArrowRight") next = (idx + 1) % SCHEMES.length;
@@ -135,7 +131,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 
 	return (
 		<div className="relative mx-auto w-full max-w-[540px]">
-			{/* Soft glow behind the card */}
 			<div
 				aria-hidden="true"
 				className="pointer-events-none absolute -inset-6 -z-10 rounded-[3rem] bg-gradient-to-br from-amber-200/60 via-emerald-200/40 to-transparent blur-3xl"
@@ -145,7 +140,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 				aria-label="Interactive scholarship preview"
 				className="overflow-hidden rounded-[28px] bg-white shadow-[0_30px_80px_-24px_rgba(16,54,43,0.35),0_2px_6px_rgba(16,54,43,0.06)] ring-1 ring-emerald-950/10"
 			>
-				{/* Header */}
 				<div className="flex items-center justify-between px-5 pt-5 sm:px-6">
 					<div className="flex items-center gap-2.5">
 						<span
@@ -175,7 +169,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 					</span>
 				</div>
 
-				{/* Tabs: segmented control */}
 				<div
 					role="tablist"
 					aria-label="Popular scholarship examples"
@@ -209,7 +202,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 					})}
 				</div>
 
-				{/* Panel */}
 				<div
 					id="uh-scheme-tab-panel"
 					role="tabpanel"
@@ -238,7 +230,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 						</p>
 					</div>
 
-					{/* Payout: the one loud element */}
 					<div className="relative mt-5 flex min-h-32 items-center justify-between gap-3 overflow-hidden rounded-3xl bg-gradient-to-br from-amber-100 via-amber-50 to-yellow-100 p-5 ring-1 ring-amber-300/50">
 						<div
 							aria-hidden="true"
@@ -273,7 +264,6 @@ export default function HeroSchemeCard({ deadline, onView }) {
 						</div>
 					</div>
 
-					{/* Income */}
 					<div className="mt-6">
 						<div className="flex flex-wrap items-center justify-between gap-2">
 							<div className="inline-flex items-center gap-2 text-emerald-900">

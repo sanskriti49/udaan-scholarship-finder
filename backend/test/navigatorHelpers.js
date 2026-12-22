@@ -6,7 +6,6 @@ export const OTHER_ID = "222222222222222222222222";
 export const SNAPSHOT_ID = "aaaaaaaaaaaaaaaaaaaaaaaa";
 export const FIXTURE_NOW = new Date("2026-10-22T08:00:00.000Z");
 
-/** Entirely synthetic; neither a scholarship feed nor a live model response. */
 export function researchFixture({ linkedPdf = false } = {}) {
 	const income = "SYNTHETIC TEST ONLY: Annual family income must not exceed Rs 300000.";
 	const hostel = "SYNTHETIC TEST ONLY: Maintenance allowance for boarders is subject to the provider's hostel conditions.";
@@ -35,7 +34,6 @@ export function toolCall(name, args, id = "call_1") {
 	return { id, type: "function", function: { name, arguments: JSON.stringify(args) } };
 }
 
-/** Synthetic semantic output; never attempts to interpret the supplied prose. */
 export function intentCall(patch = {}) {
 	return toolCall("interpretResearchRequest", { objective: "Find relevant recorded opportunities", searchQuery: "income", constraints: [], questions: [], ambiguities: [], ...patch });
 }

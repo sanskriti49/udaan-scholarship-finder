@@ -14,8 +14,6 @@ import FullScreenLoader from "./components/FullScreenLoader";
 import { useAuth } from "./hooks/useAuth";
 import { safeReturnPath } from "./utils/authNavigation";
 
-// Route-level code splitting: secondary routes and heavy libraries (gsap, oauth, turnstile)
-// are loaded on-demand, keeping the initial home page bundle ultra-compact.
 const Support = lazy(() => import("./pages/Support"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Login = lazy(() => import("./pages/Login"));
@@ -39,7 +37,6 @@ const withSuspense = (Component) => (
 	</Suspense>
 );
 
-// Signed-in only pages. Guests are sent to login and brought back afterwards.
 function RequireAuth({ children }) {
 	const { user } = useAuth();
 	const location = useLocation();
@@ -76,7 +73,6 @@ function RequireAdmin({ children }) {
 	return children;
 }
 
-// Login/Signup are for guests only.
 function GuestOnly({ children }) {
 	const { user } = useAuth();
 	const location = useLocation();

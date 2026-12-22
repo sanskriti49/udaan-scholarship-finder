@@ -1,11 +1,7 @@
 import { getRedisClient, isRedisAvailable } from "../config/redis.js";
 
-/**
- * In-memory token bucket / sliding window fallback when Redis is offline
- */
 const memoryStore = new Map();
 
-// Periodic cleanup of stale in-memory entries every 5 minutes
 setInterval(() => {
 	const now = Date.now();
 	for (const [key, record] of memoryStore.entries()) {
@@ -34,7 +30,6 @@ export function rateLimiter({
 	const windowSeconds = Math.ceil(windowMs / 1000);
 
 	return async (req, res, next) => {
-		// Identify client IP (respecting reverse proxies like Vercel/Render)
 		const ip =
 			req.headers["x-forwarded-for"]?.split(",")[0]?.trim() ||
 			req.socket?.remoteAddress ||
@@ -53,7 +48,6 @@ export function rateLimiter({
 				const count = results[0][1];
 				let ttl = results[1][1];
 
-				// Set expiration on the first hit
 				if (count === 1 || ttl < 0) {
 					await redis.expire(key, windowSeconds);
 					ttl = windowSeconds;
@@ -78,7 +72,6 @@ export function rateLimiter({
 			console.warn(`[RateLimiter] Redis error (${err.message}). Falling back to memory store.`);
 		}
 
-		// In-Memory Fallback
 		const now = Date.now();
 		let record = memoryStore.get(key);
 
@@ -109,10 +102,9 @@ export function rateLimiter({
 	};
 }
 
-// Preconfigured limiters
 export const authLimiter = rateLimiter({
-	windowMs: 15 * 60 * 1000, // 15 minutes
-	max: 20, // 20 attempts per 15 minutes
+	windowMs: 15 * 60 * 1000,
+	max: 20,
 	keyPrefix: "auth",
 	message: "Too many login/registration attempts from this IP. Please try again after 15 minutes.",
 });

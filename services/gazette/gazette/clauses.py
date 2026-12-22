@@ -70,7 +70,6 @@ def analyse(text, pages, tables):
                 for match in DATE.finditer(value):
                     iso, note = date_candidate(match[0])
                     meta["deadline_dates"].append({**hit, "value": match[0], "quote": take(context["start"], context["end"]), "end": context["end"], "bbox": context["bbox"], "date_text": match[0], "iso_date": iso, "date_note": note})
-    # A parent section's range includes its children; sibling ranges do not overlap.
     if not headings or headings[0]["start"] > 0:
         headings.insert(0, {"title": "Preamble", "heading_text": None, "kind": "preamble", "level": 0, "start": 0, "page": 1})
     if len(headings) > 500:
@@ -78,7 +77,6 @@ def analyse(text, pages, tables):
     sections, stack = [], []
     for index, heading in enumerate(headings):
         end = next((other["start"] for other in headings[index + 1:] if other["level"] <= heading["level"]), utf16_length(text))
-        # Preamble is a generated label, not a parent or a source quotation.
         if heading["kind"] == "preamble":
             end = headings[index + 1]["start"] if index + 1 < len(headings) else end
         while stack and stack[-1]["level"] >= heading["level"]:

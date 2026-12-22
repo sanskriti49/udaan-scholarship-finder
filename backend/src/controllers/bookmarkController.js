@@ -3,10 +3,6 @@ import Bookmark from "../models/Bookmark.js";
 import Scholarship from "../models/Scholarship.js";
 import User from "../models/User.js";
 
-/**
- * GET /api/bookmarks
- * Fetch all bookmarked scholarships for the authenticated user
- */
 export const getBookmarks = async (req, res) => {
 	try {
 		const bookmarks = await Bookmark.find({ user: req.user._id })
@@ -41,14 +37,8 @@ export const getBookmarks = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/bookmarks/:scholarshipId
- * Toggle bookmark state for a scholarship and schedule BullMQ deadline alerts
- */
 export const toggleBookmark = (req, res) => mutateBookmark(req, res, false);
 
-// Desired-state save: safe to repeat after an uncertain response or for Undo.
-// The existing POST toggle and DELETE removal retain their contracts.
 export const saveBookmark = (req, res) => mutateBookmark(req, res, true);
 
 async function mutateBookmark(req, res, saveOnly) {
@@ -87,7 +77,6 @@ async function mutateBookmark(req, res, saveOnly) {
 			});
 		}
 
-		// Create bookmark with idempotent handling for concurrent requests
 		let bookmark;
 		try {
 			bookmark = await Bookmark.create({
@@ -105,14 +94,12 @@ async function mutateBookmark(req, res, saveOnly) {
 			throw createErr;
 		}
 
-		// Queue real-time BullMQ countdown alerts for active deadline
 		if (scholarship.deadline && new Date(scholarship.deadline).getTime() > Date.now()) {
 			const { scheduleDeadlineReminder } = await import("../queues/reminderQueue.js");
 			const user = await User.findById(req.user._id).select("email").lean();
 			const email = user?.email;
 
 			if (email) {
-				// 1. Enqueue 7-day reminder
 				await scheduleDeadlineReminder({
 					userId: String(req.user._id),
 					email,
@@ -124,7 +111,6 @@ async function mutateBookmark(req, res, saveOnly) {
 					console.warn("[Bookmark] BullMQ 7-day reminder enqueue warning:", err.message),
 				);
 
-				// 2. Enqueue 48-hour reminder
 				await scheduleDeadlineReminder({
 					userId: String(req.user._id),
 					email,
@@ -154,10 +140,6 @@ async function mutateBookmark(req, res, saveOnly) {
 	}
 }
 
-/**
- * DELETE /api/bookmarks/:scholarshipId
- * Remove a bookmark
- */
 export const removeBookmark = async (req, res) => {
 	try {
 		const { scholarshipId } = req.params;

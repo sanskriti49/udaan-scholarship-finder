@@ -117,11 +117,9 @@ test("admin authorization enforces 401/403 for guests and ordinary students acro
 	const studentToken = jwt.sign({ id: studentId }, SECRET);
 	const adminToken = jwt.sign({ id: adminId }, SECRET);
 
-	// 1. Guest requests blocked with 401
 	assert.equal((await fetch(base)).status, 401);
 	assert.equal((await fetch(`${base}/fake-id/approve`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).status, 401);
 
-	// 2. Ordinary student blocked with 403 across read and write endpoints
 	for (const [method, path] of [
 		["GET", ""],
 		["GET", "/abc"],
@@ -138,7 +136,6 @@ test("admin authorization enforces 401/403 for guests and ordinary students acro
 		assert.equal(res.status, 403, `${method} ${path} must reject non-admin with 403`);
 	}
 
-	// 3. Admin succeeds with 200 on list
 	const okRes = await fetch(base, { headers: { Authorization: `Bearer ${adminToken}` } });
 	assert.equal(okRes.status, 200);
 	const body = await okRes.json();
@@ -147,7 +144,6 @@ test("admin authorization enforces 401/403 for guests and ordinary students acro
 });
 
 test("pipeline distinguishes all 5 blocking paths while capturing proposals and clean subsequent ingestion resolution", async () => {
-	// Scenario A: Page-level failure sets issueScope="page", preserves existing published scheme, blocks approval
 	{
 		const harness = makeHarness();
 		await harness.run();
@@ -170,10 +166,8 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 			service.approveIssue({ issueId: pageIssue.id, actor: { _id: "a1", role: "admin", name: "Admin" }, body: {} }),
 			(err) => err.status === 422 && err.code === "EXTRACTION_BLOCKER_REQUIRES_RECRAWL",
 		);
-		// Existing published scheme untouched
 		assert.equal((await harness.store.getScholarship(KEYS.csss)).publication.state, "published");
 
-		// Clean subsequent crawl restores clean state and auto-resolves open page issue
 		harness.setOverrides({});
 		const clean = await harness.run();
 		assert.equal(clean.status, "success");
@@ -181,7 +175,6 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 		assert.ok(afterClean.issues.some((i) => i.code === "page_structure_changed"));
 	}
 
-	// Scenario B & C & D: Pipeline upsert blocking paths (new_scholarship_blocked, existing_rejected_before_merge, merge_conflict, clean recovery)
 	{
 		const store = new MemoryStore();
 		const at1 = new Date("2026-10-01T10:00:00.000Z");
@@ -189,7 +182,6 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 		const snap1 = await store.saveSnapshot(makeSnapshotPayload(text1));
 		const pipeline = new Pipeline({ store, now: () => at1 });
 
-		// Path B: New scholarship with blocking issue (`close_before_open`) -> saved as needs_review
 		const badNewIncoming = makeSeededScheme({
 			snapshot: snap1,
 			schemeKey: "nsp:test:bad-new",
@@ -198,7 +190,7 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 			amountQuote: "Award amount Rs 20000 per year.",
 			cycleQuote: "Closes 31-10-2026 AY 2026-27.",
 		});
-		badNewIncoming.cycles[0].opensAt = new Date("2026-11-15T00:00:00.000Z"); // closes BEFORE opens!
+		badNewIncoming.cycles[0].opensAt = new Date("2026-11-15T00:00:00.000Z");
 		const badNewRes = await pipeline.upsert({ id: "nsp_central_sector", name: "NSP", authorityTier: 1, staleAfterHours: 72 }, badNewIncoming, {
 			blocking: true, guideline: null, at: at1, runId: "run-1",
 			allIssues: [{ code: "close_before_open", severity: "blocking", message: "Closing date is before opening date." }],
@@ -207,7 +199,6 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 		assert.equal(badNewRes.blockingPath, "new_scholarship_blocked");
 		assert.ok(badNewRes.proposal?.proposed);
 
-		// Path C: Existing published scheme blocked BEFORE merge -> preserves published scheme AND captures before-vs-after proposal!
 		const goodIncoming = makeSeededScheme({
 			snapshot: snap1,
 			schemeKey: "nsp:test:published-scheme",
@@ -233,7 +224,7 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 			cycleQuote: "Closes 31-10-2026 AY 2026-27.",
 			incomeLimit: 300000,
 		});
-		blockedUpdateIncoming.cycles[0].opensAt = new Date("2026-12-01T00:00:00.000Z"); // invalid dates trigger blocking before merge!
+		blockedUpdateIncoming.cycles[0].opensAt = new Date("2026-12-01T00:00:00.000Z");
 		const blockedUpdateRes = await pipeline.upsert({ id: "nsp_central_sector", name: "NSP", authorityTier: 1, staleAfterHours: 72 }, blockedUpdateIncoming, {
 			blocking: true, guideline: null, at: new Date("2026-10-05T10:00:00.000Z"), runId: "run-3",
 			allIssues: [{ code: "close_before_open", severity: "blocking", message: "Closing date is before opening date." }],
@@ -244,7 +235,6 @@ test("pipeline distinguishes all 5 blocking paths while capturing proposals and 
 		assert.equal(blockedUpdateRes.proposal.proposed.eligibility.familyIncome.max, 300000);
 		assert.ok(blockedUpdateRes.proposal.deltas.some((d) => d.field === "eligibility.familyIncome"));
 
-		// Path D: Clean crawl updates and keeps published cleanly; conflict in mergeRecordFields triggers merge_conflict!
 		const treeScheme = makeSeededScheme({
 			snapshot: snap1,
 			schemeKey: "nsp:test:tree-scheme",
@@ -306,7 +296,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 	initial.provenanceQuotes.push({ ruleId: "policy_tree", sourceUrl: snap1.url, quote: text1, clause: "full policy", page: 1, snapshotId: snap1.id, verifiedAt: snap1.fetchedAt });
 	await pipeline.upsert({ id: "nsp_central_sector", name: "NSP", authorityTier: 1, staleAfterHours: 72 }, initial, { blocking: false, guideline: null, at, runId: "r-init", allIssues: [] });
 
-	// Simulate flat extraction update (2 lakh -> 3 lakh) causing merge_conflict
 	const updatedExtraction = makeSeededScheme({
 		snapshot: snap2,
 		schemeKey,
@@ -346,13 +335,11 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 	assert.equal(detail.comparison.proposed.eligibility.familyIncome.max, 300000);
 	assert.ok(detail.approval.requiresCorrection);
 
-	// 1. Direct approve without resolving conflict / corrections is blocked (422)
 	await assert.rejects(
 		service.approveIssue({ issueId, actor: admin, body: { concurrency: detail.concurrency } }),
 		(err) => err.status === 422 && err.code === "CORRECTION_REQUIRED",
 	);
 
-	// 2. Invalid eligibility ruleTree rejected (422), DB unchanged
 	await assert.rejects(
 		service.approveIssue({
 			issueId,
@@ -367,7 +354,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 		(err) => err.status === 422 && err.code === "INVALID_RULE_TREE",
 	);
 
-	// 3. Forged / non-verbatim quote in evidenceBindings fails 422 (missing/insufficient evidence prevents approval!)
 	await assert.rejects(
 		service.approveIssue({
 			issueId,
@@ -384,7 +370,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 		(err) => err.status === 422 && err.code === "INVALID_EVIDENCE_QUOTE",
 	);
 
-	// 4. Stale proposal concurrency hash rejected with 409
 	await assert.rejects(
 		service.approveIssue({
 			issueId,
@@ -397,7 +382,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 		(err) => err.status === 409 && err.code === "STALE_PROPOSAL",
 	);
 
-	// 5. Hold ("Keep Under Review") preserves needs_review and logs audit trail without publishing!
 	const holdReqId = randomUUID();
 	const held = await service.holdIssue({
 		issueId,
@@ -407,7 +391,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 	assert.equal(held.issue.status, "acknowledged");
 	assert.equal((await store.getScholarship(schemeKey)).publication.state, "needs_review");
 
-	// 6. Valid corrected approval adopting updated ruleTree + verified snapshot quotations publishes cleanly!
 	const approveReqId = randomUUID();
 	const approved = await service.approveIssue({
 		issueId,
@@ -445,7 +428,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 	assert.equal(eligVer.verified, true);
 	assert.equal(eligVer.snapshot.rules[0].targetValue, 300000);
 
-	// 7. Duplicate submission with same requestId AND same payload returns idempotent success without creating duplicate versions
 	const approvePayload = {
 		requestId: approveReqId,
 		reason: "Verified updated official 3 lakh ceiling in v2 guideline PDF.",
@@ -470,7 +452,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 	assert.equal(dup.eligibilityVersionId, approved.eligibilityVersionId);
 	assert.equal((await store.listVersions(schemeKey)).length, versionCountBefore);
 
-	// 7b. Same requestId with DIFFERENT payload MUST fail 409 IDEMPOTENCY_KEY_REUSE
 	await assert.rejects(
 		service.approveIssue({
 			issueId,
@@ -480,7 +461,6 @@ test("review workflows enforce validation, evidence proofs, stale-proposal 409, 
 		(err) => err.status === 409 && err.code === "IDEMPOTENCY_KEY_REUSE",
 	);
 
-	// 8. Second distinct approval request after completion fails with 409 ISSUE_ALREADY_DECIDED
 	await assert.rejects(
 		service.approveIssue({ issueId, actor: admin, body: { requestId: randomUUID(), concurrency: detail.concurrency } }),
 		(err) => err.status === 409 && err.code === "ISSUE_ALREADY_DECIDED",
@@ -549,7 +529,6 @@ test("rejecting a merge_conflict restores previously trusted published rules and
 	assert.equal(rejected.scholarship.eligibility.familyIncome.max, 200000);
 	assert.equal(rejected.scholarship.rules[0].targetValue, 200000);
 
-	// Re-ingesting the EXACT same rejected proposalHash keeps it rejected rather than re-spamming open queue
 	for (const iss of res.extraIssues) {
 		await store.upsertIssue({
 			...iss,
@@ -579,7 +558,6 @@ test("page extraction blockers & invalid dates cannot be bypassed, while valid e
 	const snap2 = await store.saveSnapshot(makeSnapshotPayload(text2, "https://scholarships.gov.in/direct-v2.pdf"));
 	const pipeline = new Pipeline({ store, now: () => at });
 
-	// 1. Page extraction blocker cannot be approved directly
 	await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey: null,
@@ -600,7 +578,6 @@ test("page extraction blockers & invalid dates cannot be bypassed, while valid e
 		(err) => err.status === 422 && err.code === "EXTRACTION_BLOCKER_REQUIRES_RECRAWL",
 	);
 
-	// 2. Existing scheme with close_before_open in incoming proposal cannot be approved as-is without fixing dates
 	const schemeKey = "nsp:test:direct-scheme";
 	const baseline = makeSeededScheme({
 		snapshot: snap1,
@@ -654,7 +631,6 @@ test("page extraction blockers & invalid dates cannot be bypassed, while valid e
 		(err) => err.status === 422 && err.code === "VALIDATION_FAILED",
 	);
 
-	// 3. Valid evidenced incoming proposal (e.g. non-structural review warning on scheme without ruleTree conflict) approves directly WITHOUT corrections!
 	const validIncoming = makeSeededScheme({
 		snapshot: snap2,
 		schemeKey,
@@ -759,7 +735,6 @@ test("audit-1 & 5: partial write failures roll back scholarship/cycles cleanly, 
 	}
 	const [issue] = await store.listIssues({ schemeKey, status: "open" });
 
-	// Simulate mid-approval crash right inside addVersion AFTER saveCycle & saveScholarship!
 	const origAddVersion = store.addVersion.bind(store);
 	let failNextAddVersion = true;
 	store.addVersion = async (...args) => {
@@ -794,7 +769,6 @@ test("audit-1 & 5: partial write failures roll back scholarship/cycles cleanly, 
 		/Simulated Mongo connection drop/,
 	);
 
-	// Compensating rollback restored scholarship & cycle AND freed reviewClaim cleanly
 	const postCrashScheme = await store.getScholarship(schemeKey);
 	const postCrashCycle = await store.getCycle(schemeKey, "2026-27", "general");
 	const postCrashIssue = await store.getIssueById(issue.id);
@@ -804,7 +778,6 @@ test("audit-1 & 5: partial write failures roll back scholarship/cycles cleanly, 
 	assert.equal(postCrashIssue.status, "open");
 	assert.equal(postCrashIssue.reviewClaim, null);
 
-	// Claim expiry & ownership protection: old owner cannot release new owner's claim after expiry
 	const claim1 = await store.claimIssueReview(issue.id, { claimId: "old-claim", at: new Date("2026-10-06T10:00:00Z"), leaseMs: 1000 });
 	assert.ok(claim1);
 	const claim2 = await store.claimIssueReview(issue.id, { claimId: "new-claim", at: new Date("2026-10-06T10:00:05Z"), leaseMs: 30000 });
@@ -813,7 +786,6 @@ test("audit-1 & 5: partial write failures roll back scholarship/cycles cleanly, 
 	assert.equal((await store.getIssueById(issue.id)).reviewClaim.claimId, "new-claim");
 	await store.releaseIssueReviewClaim(issue.id, "new-claim");
 
-	// Rejecting merge_conflict MUST record ScholarshipVersion + EligibilityRuleVersion AND guard post-conflict edits even without concurrency!
 	const currentConflictScheme = await store.getScholarship(schemeKey);
 	await store.saveScholarship({ ...currentConflictScheme, organization: "Manually Edited Newer Org", dataHash: "newer_edited_hash" });
 	await assert.rejects(
@@ -825,7 +797,6 @@ test("audit-1 & 5: partial write failures roll back scholarship/cycles cleanly, 
 		(err) => err.status === 409 && err.code === "STALE_PROPOSAL",
 	);
 
-	// Restore exact pre-reject conflict doc so valid reject runs cleanly and creates ScholarshipVersion + EligibilityRuleVersion
 	await store.saveScholarship(currentConflictScheme);
 	const versionsBeforeReject = (await store.listVersions(schemeKey)).length;
 	const rejOut = await service.rejectIssue({
@@ -854,7 +825,6 @@ test("audit-3: cross-source, cross-scholarship, tampered contentSha256 & unrelat
 	const snapOtherScheme = await store.saveSnapshot(makeSnapshotPayload(textOtherSchemeSamePortal, "https://scholarships.gov.in/different-scheme.pdf"));
 	const snapUp = await store.saveSnapshot({ ...makeSnapshotPayload(textOtherSource, "https://scholarship.up.gov.in/rules.pdf"), sourceId: "up_state_scholarship" });
 
-	// 1. contentSha256 mismatch caught by verifyEvidence
 	const ev = makeEvidence(snapNsp, "Annual family income must not exceed Rs 200000.", { field: "familyIncome" });
 	assert.equal(verifyEvidence({ ...ev, contentSha256: "f".repeat(64) }, snapNsp).reason, "content_hash_mismatch");
 
@@ -887,7 +857,6 @@ test("audit-3: cross-source, cross-scholarship, tampered contentSha256 & unrelat
 	const service = createReviewService({ store, clearCache: async () => {}, now: () => new Date("2026-10-02T10:00:00.000Z") });
 	const detail = await service.getIssueDetail(issue.id);
 
-	// 2. Snapshot from DIFFERENT sourceId (even ending in .gov.in!) rejected
 	await assert.rejects(
 		service.approveIssue({
 			issueId: issue.id,
@@ -903,7 +872,6 @@ test("audit-3: cross-source, cross-scholarship, tampered contentSha256 & unrelat
 		(err) => err.status === 422 && err.code === "CROSS_SOURCE_SNAPSHOT",
 	);
 
-	// 3. Unrelated snapshot from ANOTHER scholarship on same portal rejected
 	await assert.rejects(
 		service.approveIssue({
 			issueId: issue.id,
@@ -919,7 +887,6 @@ test("audit-3: cross-source, cross-scholarship, tampered contentSha256 & unrelat
 		(err) => err.status === 422 && err.code === "CROSS_SCHOLARSHIP_SNAPSHOT",
 	);
 
-	// 4. Verbatim quote from RIGHT snapshot that does NOT support the proposed numeric value rejected
 	await assert.rejects(
 		service.approveIssue({
 			issueId: issue.id,
@@ -943,7 +910,6 @@ test("audit-6: resolveIssues never auto-resolves primary page issues on fallback
 	const harness = makeHarness({ now: at1, store });
 	await harness.run();
 
-	// Seed an open primary page issue, PDF gazette page issue, and scheme issue on nsp_central_sector
 	await store.upsertIssue({
 		sourceId: NSP.id,
 		schemeKey: null,
@@ -978,7 +944,6 @@ test("audit-6: resolveIssues never auto-resolves primary page issues on fallback
 		runId: "r-pdf-warn",
 	});
 
-	// 1. Fallback run (isFallback: true, same source.id) that publishes schemes MUST NOT auto-resolve primary page issues
 	const listingEntry = NSP.entries.find((e) => e.role === "listing");
 	const fallbackRes = await harness.pipeline.runSourceAttempt({
 		...NSP,
@@ -993,8 +958,6 @@ test("audit-6: resolveIssues never auto-resolves primary page issues on fallback
 		"Fallback run must never mark primary page_structure_changed resolved",
 	);
 
-	// 2. Partial run where csss succeeds (published >= 1) while pragatiDegree upsert throws UPSERT_FAILED
-	// MUST leave pragatiDegree open issue AND page issues unresolved!
 	const origUpsert = harness.pipeline.upsert.bind(harness.pipeline);
 	harness.pipeline.upsert = async (source, incoming, ctx) => {
 		if (incoming.schemeKey === KEYS.pragatiDegree) {
@@ -1017,7 +980,6 @@ test("audit-6: resolveIssues never auto-resolves primary page issues on fallback
 		"Run with errors must not auto-resolve open page issues",
 	);
 
-	// 3. Clean run where guideline PDF returns 304 (notModified + kind=pdf) MUST NOT close open gazette_review_required
 	const origFetchDoc = harness.pipeline.fetchDocument.bind(harness.pipeline);
 	harness.pipeline.fetchDocument = async (source, entry, fetcher, run) => {
 		const res = await origFetchDoc(source, entry, fetcher, run);
@@ -1062,11 +1024,9 @@ test("audit-7: getScholarshipById & getScholarshipHistory reject needs_review, m
 	}));
 	t.mock.method(ScholarshipCycle, "find", () => ({ sort() { return this; }, lean: async () => [] }));
 
-	// Unexpected/missing publication.state must 404 on GET /:id
 	const detailRes = await callMock(getScholarshipById, { id: "507f1f77bcf86cd799439099" });
 	assert.equal(detailRes.status, 404);
 
-	// GET /:id/history by ObjectId OR slug must 404 when not published
 	const histById = await callMock(getScholarshipHistory, { id: "507f1f77bcf86cd799439099" });
 	const histBySlug = await callMock(getScholarshipHistory, { id: "secret-draft-slug" });
 	assert.equal(histById.status, 404);
@@ -1147,7 +1107,6 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 		return { store, s2, issue, proposed };
 	}
 
-	// Case A: Crash right after EligibilityRuleVersion & ScholarshipVersion (before Stage 2 issue approval)
 	for (const hookName of ["afterEligibilityVersion", "afterScholarshipVersion"]) {
 		const store = new MemoryStore();
 		const { issue, proposed } = await seedConflictScenario(store);
@@ -1162,13 +1121,11 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 			crashingService.approveIssue({ issueId: issue.id, actor: adminActor, body: { requestId: reqId, reason: "Approved update" } }),
 			new RegExp(`SIMULATED_CRASH_${hookName}`),
 		);
-		// Public scholarship MUST still show original published baseline (Rs 20000 / 200000), issue MUST still be open
 		const publicBefore = await store.getScholarship("nsp:test:crash-safe");
 		assert.equal(publicBefore.amount.value, 20000);
 		assert.equal(publicBefore.eligibility.familyIncome.max, 200000);
 		assert.equal((await store.getIssueById(issue.id)).status, "open");
 
-		// Retrying with same requestId succeeds cleanly without creating duplicate ScholarshipVersion records!
 		const cleanService = createReviewService({ store });
 		const retryRes = await cleanService.approveIssue({ issueId: issue.id, actor: adminActor, body: { requestId: reqId, reason: "Approved update" } });
 		assert.equal(retryRes.scholarship.title, proposed.title);
@@ -1179,7 +1136,6 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 		assert.equal(svCount, 2, `Must have initial + 1 approval version (no duplicates after ${hookName})`);
 	}
 
-	// Case B: Crash after Stage 2 (issue marked approved + publicationPending=true), BEFORE Stage 3 CAS publication
 	{
 		const store = new MemoryStore();
 		const { issue } = await seedConflictScenario(store);
@@ -1195,14 +1151,12 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 			/SIMULATED_CRASH_STAGE2/,
 		);
 
-		// Before recovery: public record is STILL old baseline (20000 / 200000), issue is staged with publicationPending: true
 		const midScheme = await store.getScholarship("nsp:test:crash-safe");
 		assert.equal(midScheme.amount.value, 20000);
 		const midIssue = await store.getIssueById(issue.id);
 		assert.equal(midIssue.status, "approved");
 		assert.equal(midIssue.review.publicationPending, true);
 
-		// Retrying with same requestId reconciles Stage 3 idempotently and publishes!
 		const cleanService = createReviewService({ store });
 		const recRes = await cleanService.approveIssue({ issueId: issue.id, actor: adminActor, body: { requestId: reqId, reason: "Stage 2 crash check" } });
 		assert.equal(recRes.idempotent, true);
@@ -1215,7 +1169,6 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 		assert.equal([...store.versions.values()].filter((v) => v.schemeKey === "nsp:test:crash-safe").length, 2);
 	}
 
-	// Case C: Crash in Stage 3 AFTER Scholarship CAS publish but BEFORE clearing review.publicationPending
 	{
 		const store = new MemoryStore();
 		const { issue } = await seedConflictScenario(store);
@@ -1230,7 +1183,6 @@ test("integrity-1: staged approval crash recovery across every write boundary wi
 			crashingService.approveIssue({ issueId: issue.id, actor: adminActor, body: { requestId: stage3ReqId, reason: "Stage 3 clear check" } }),
 			/SIMULATED_CRASH_STAGE3_BEFORE_CLEAR/,
 		);
-		// Scholarship IS published, version IS durable, and publicationPending is still true until reconciled
 		assert.equal((await store.getScholarship("nsp:test:crash-safe")).amount.value, 25000);
 		assert.equal((await store.getIssueById(issue.id)).review.publicationPending, true);
 
@@ -1341,7 +1293,6 @@ test("integrity-2: server-enforced CAS prevents concurrent multi-issue overwrite
 		return { store, issueA, issueB };
 	};
 
-	// Scenario 1: Two concurrent approvals of DIFFERENT issues for the SAME scholarship, WITHOUT client concurrency tokens!
 	{
 		const { store, issueA, issueB } = await makeTwoIssuesHarness();
 		let releaseBarrier;
@@ -1358,7 +1309,6 @@ test("integrity-2: server-enforced CAS prevents concurrent multi-issue overwrite
 		});
 
 		const pA = service.approveIssue({ issueId: issueA.id, actor: adminActor, body: { requestId: randomUUID(), reason: "Approve A" } });
-		// Give pA a microtask to acquire scheme lock and hit barrier
 		await new Promise((r) => setTimeout(r, 15));
 		const pB = service.approveIssue({ issueId: issueB.id, actor: adminActor, body: { requestId: randomUUID(), reason: "Approve B" } });
 		releaseBarrier();
@@ -1369,7 +1319,6 @@ test("integrity-2: server-enforced CAS prevents concurrent multi-issue overwrite
 		assert.equal(resB.reason.status, 409);
 		assert.equal(resB.reason.code, "CONCURRENT_SCHOLARSHIP_MODIFICATION");
 
-		// Even AFTER pA completed cleanly, retrying Issue B WITHOUT concurrency token MUST be rejected by server staleness check!
 		await assert.rejects(
 			service.approveIssue({ issueId: issueB.id, actor: adminActor, body: { requestId: randomUUID(), reason: "Approve B after A" } }),
 			(err) => err.status === 409 && err.code === "STALE_PROPOSAL",
@@ -1379,14 +1328,12 @@ test("integrity-2: server-enforced CAS prevents concurrent multi-issue overwrite
 		assert.equal(finalScheme.amount.value, 20000, "Rejected/stale Issue B must not overwrite Issue A approval");
 	}
 
-	// Scenario 2: External concurrent CAS modification right before Stage 3 cleanly reverts Stage 2 decision
 	{
 		const { store, issueA } = await makeTwoIssuesHarness();
 		const service = createReviewService({
 			store,
 			testHooks: {
 				afterStage2IssueApproved: async () => {
-					// Simulate another process advancing reviewVersion behind our back
 					const cur = store.scholarships.get("nsp:test:multi-issue");
 					cur.reviewVersion = (cur.reviewVersion || 0) + 1;
 				},
@@ -1441,7 +1388,6 @@ test("integrity-3: review lease renewal keeps slow approvals alive while expired
 		return { store, snap1, issue };
 	};
 
-	// Subcase A: Approval takes longer than leaseMs (150ms > 80ms) — heartbeat renews lease and succeeds!
 	{
 		const { store, snap1, issue } = await setupSingleIssue();
 		const service = createReviewService({
@@ -1470,7 +1416,6 @@ test("integrity-3: review lease renewal keeps slow approvals alive while expired
 		assert.equal((await store.getScholarship("nsp:test:fence")).publication.state, "published");
 	}
 
-	// Subcase B: Worker 1 pauses WITHOUT heartbeat beyond leaseMs; Worker 2 reclaims and approves; Worker 1 wakes up and is blocked by reviewFence!
 	{
 		const { store, snap1, issue } = await setupSingleIssue();
 		let worker1Paused;
@@ -1481,7 +1426,7 @@ test("integrity-3: review lease renewal keeps slow approvals alive while expired
 		const slowStaleWorker = createReviewService({
 			store,
 			leaseMs: 40,
-			renewIntervalMs: 0, // disable heartbeat on stalled worker to test fence takeover
+			renewIntervalMs: 0,
 			testHooks: {
 				afterLock: async () => {
 					worker1Paused();
@@ -1506,7 +1451,6 @@ test("integrity-3: review lease renewal keeps slow approvals alive while expired
 		});
 
 		await pausedSignal;
-		// Wait past leaseMs=40ms so claim expires, then Worker 2 acquires with higher reviewFence & completes!
 		await new Promise((r) => setTimeout(r, 70));
 		const worker2Res = await fastNewOwner.approveIssue({
 			issueId: issue.id,
@@ -1522,7 +1466,6 @@ test("integrity-3: review lease renewal keeps slow approvals alive while expired
 		});
 		assert.equal(worker2Res.issue.status, "approved");
 
-		// Release Worker 1: MUST fail and NEVER overwrite Worker 2's decision/scholarship!
 		releaseWorker1();
 		await assert.rejects(worker1Promise, (err) => err.status === 409 && err.code === "REVIEW_CLAIM_LOST");
 		const finalIssue = await store.getIssueById(issue.id);
@@ -1566,7 +1509,6 @@ test("integrity-4: semantic evidence safeguards enforce contextual numbers, Indi
 	});
 	const baseline = await store.getScholarship(schemeKey);
 
-	// 1. Contextual numbers, bound direction, inclusive-on-LT, negation/exclusion, and conflicting clause checks
 	for (const badCheck of [
 		{ field: "familyIncome", operator: "LTE", targetValue: 75, quote: "Minimum 75% marks required in qualifying exam." },
 		{ field: "familyIncome", operator: "LTE", targetValue: 20000, quote: "Award amount Rs 20000 per year." },
@@ -1606,7 +1548,6 @@ test("integrity-4: semantic evidence safeguards enforce contextual numbers, Indi
 		});
 		assert.equal(verifiedSnap.valid, true, "Quote exists verbatim in snapshot");
 
-		// Even though the quote exists in the snapshot, approveIssue MUST reject it because semantically it does not support the rule!
 		const ruleId = `${schemeKey}#${badCheck.field}`;
 		await assert.rejects(
 			service.approveIssue({
@@ -1637,7 +1578,6 @@ test("integrity-4: semantic evidence safeguards enforce contextual numbers, Indi
 		);
 	}
 
-	// 2. Indian currency/lakh formats ("Rs. 2,50,000/- or 2.5 lakh") PASS for familyIncome LTE 250000, AND edited title without matching title quote FAILS!
 	await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey,
@@ -1660,7 +1600,6 @@ test("integrity-4: semantic evidence safeguards enforce contextual numbers, Indi
 	const [goodIssue] = await store.listIssues({ schemeKey, code: "sem_good" });
 	const service = createReviewService({ store });
 
-	// Editing title without verified title quotation supporting the edited title must be rejected!
 	await assert.rejects(
 		service.approveIssue({
 			issueId: goodIssue.id,
@@ -1674,7 +1613,6 @@ test("integrity-4: semantic evidence safeguards enforce contextual numbers, Indi
 		(err) => err.status === 422 && (err.code === "EVIDENCE_VALUE_MISMATCH" || err.code === "MISSING_OR_INVALID_EVIDENCE"),
 	);
 
-	// Indian currency/lakh format succeeds when approved against verified snapshot quote!
 	const lakhRes = await service.approveIssue({
 		issueId: goodIssue.id,
 		actor: { _id: "admin-sem", role: "admin", name: "Sem Admin" },

@@ -67,7 +67,7 @@ export async function memoryJourney(f, options = {}) {
     await graph.invoke(i ? null : { session: initialCatalogueSession(f.goal) }, graphConfig);
     state = await graph.getState(graphConfig);
     if (state.values.session.status === 'completed') break;
-    graph = build(); // Reconstruct executor from durable graph state after every action.
+    graph = build();
   }
   return { session: state.values.session, run, provider };
 }

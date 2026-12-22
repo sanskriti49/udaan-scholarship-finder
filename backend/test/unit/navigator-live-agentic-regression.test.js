@@ -72,7 +72,6 @@ test('a separately controlled complete response can cite duration plus progressi
   const documents = candidate.passages.find(p => p.quote.includes(policyFacts.renewal.quote));
   const proof = p => ({ evidenceId: p.id, quote: p.quote, relation: 'supports' });
   const row = (id, explanation, evidence, dependsOn = []) => ({ schemeId: PRAGATI, requirementId: id, status: 'supported', explanation, evidence, dependsOn });
-  // New controlled regression output, never a rewrite of the frozen Gemini response.
   const response = { message: { content: JSON.stringify({ assessments: [
     row('c2', 'Recorded support lasts up to four years for first-year entrants.', [proof(duration)]),
     row('q1', 'Failing to progress forfeits the scholarship.', [proof(progress)]),

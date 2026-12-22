@@ -31,7 +31,6 @@ const PORTALS = [
 	host: new URL(url).hostname.replace(/^www\./, ""),
 }));
 
-// Palette: forest ink, ivory paper, brass.
 const FOREST = "#0f2c22";
 const FOCUS =
 	"focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1d4a39]";
@@ -39,7 +38,6 @@ const FOCUS_DARK =
 	"focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#e4d3a3]";
 
 
-// Only the trusted ending of a web address gets the highlighter.
 function Host({ host }) {
 	const m = host.match(/^(.*?)(gov\.in|nic\.in)$/);
 	if (!m) return <>{host}</>;
@@ -53,7 +51,6 @@ function Host({ host }) {
 	);
 }
 
-// Brass postage stamp with a perforated edge and a paper plane (udaan = take-off).
 function PostStamp() {
 	const W = 92;
 	const H = 112;
@@ -103,7 +100,6 @@ function PostStamp() {
 	);
 }
 
-// Circular postmark with wavy cancellation lines. Shows the current month.
 function Postmark() {
 	const now = new Date();
 	const month = now.toLocaleString("en-IN", { month: "short" }).toUpperCase();
@@ -175,7 +171,6 @@ function FooterLink({ to, children }) {
 	);
 }
 
-// A ruled "address line" on the postcard.
 const ROW = "border-b border-[#f6f2e7]/20";
 
 
@@ -185,7 +180,6 @@ export default function Footer() {
 	return (
 		<footer className="border-t border-[#12332a]/10 bg-[#f7f4ea] font-sans text-[#12332a]">
 			<div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:px-8 lg:px-10 lg:pt-16">
-				{/* The one bold moment: a dark postcard with a stamp and ruled address lines */}
 				<section
 					aria-labelledby="footer-next-chapter"
 					className="relative overflow-hidden rounded-[28px] text-[#f6f2e7]"
@@ -193,7 +187,6 @@ export default function Footer() {
 						background: `radial-gradient(60% 90% at 100% 0%, rgba(201,169,97,0.2), transparent 62%), ${FOREST}`,
 					}}
 				>
-					{/* Letterpress frame */}
 					<div
 						className="pointer-events-none absolute inset-3 rounded-[20px] border border-[#c9a961]/25"
 						aria-hidden="true"
@@ -274,7 +267,6 @@ export default function Footer() {
 					</div>
 				</section>
 
-				{/* Brand + link columns */}
 				<div className="mt-16 grid gap-12 lg:grid-cols-12 lg:gap-8">
 					<div className="lg:col-span-4">
 						<Logo size="md" tagline="A little help for your next big step." />
@@ -370,7 +362,6 @@ export default function Footer() {
 					</nav>
 				</div>
 
-				{/* Official portals */}
 				<section
 					aria-labelledby="footer-portals"
 					className="mt-16 grid gap-6 border-t border-[#12332a]/15 pt-10 lg:grid-cols-[16rem_1fr] lg:gap-12"
@@ -415,7 +406,6 @@ export default function Footer() {
 					</ul>
 				</section>
 
-				{/* Colophon */}
 				<div className="mt-12 flex flex-col gap-3 border-t border-[#12332a]/15 pt-6 text-xs leading-6 text-[#4a5f54] sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
 					<span>
 						&copy; {new Date().getFullYear()} Udaan Scholarship Finder

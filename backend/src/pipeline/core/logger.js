@@ -1,7 +1,3 @@
-/**
- * Minimal structured logger. One JSON object per line so crawl logs can be
- * grepped or shipped anywhere without adding a logging dependency.
- */
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 100 };
 
 function threshold() {

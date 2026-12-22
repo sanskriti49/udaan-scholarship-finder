@@ -1,7 +1,5 @@
 import { reciprocalRankFusion } from './semanticRanking.js';
 
-// Trained on the frozen tuning split. The wider ranking comparison favored
-// vector discovery for the opt-in path while lexical remains its failover.
 export const NAVIGATOR_DISCOVERY_POLICY = Object.freeze({
   feature: 'absolute',
   cutoff: 0.8323697327465882,
@@ -24,8 +22,6 @@ export function orderDiscovery(hits, lexical, { weight = 0, k = 20, lexicalDepth
 
 export function calibratedDiscovery(policy) {
   const select = ({ hits, complete }, lexical, limit) => {
-    // Partial indexing, timeouts and stale records are availability failures.
-    // They cannot establish that there is no plausible match in the catalogue.
     if (!complete) return null;
     const relevance = relevanceStatistic(hits, policy.feature);
     if (!hits.length || (relevance != null && relevance < policy.cutoff)) return [];

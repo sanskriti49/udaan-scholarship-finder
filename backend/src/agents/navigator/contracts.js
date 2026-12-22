@@ -72,8 +72,6 @@ export function parseToolArguments(name, input) {
 	if (name === "finishInvestigation") {
 		const checked = finishInput.safeParse(args);
 		if (checked.success) {
-			// Models sometimes emit one selection per quote. Group the same explicit ID;
-			// never infer IDs, drop citations, strip unknown fields, or exceed final bounds.
 			const grouped = new Map();
 			for (const selection of checked.data.selections) grouped.set(selection.schemeId, [...new Set([...(grouped.get(selection.schemeId) ?? []), ...selection.evidenceIds])]);
 			args = { selections: [...grouped].map(([schemeId, evidenceIds]) => ({ schemeId, evidenceIds })) };

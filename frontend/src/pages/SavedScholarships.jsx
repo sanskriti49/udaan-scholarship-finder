@@ -45,7 +45,6 @@ import AddToCalendarButton from "../components/AddToCalendarButton";
 const focusRing =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200 focus-visible:ring-offset-0";
 
-// Each scheme lands on the first shelf it fits. `plate` colours the label.
 const SHELVES = [
 	{
 		id: "closing",
@@ -91,7 +90,6 @@ const SHELVES = [
 ];
 
 
-// Highlighter pen, the same one used on the Resources page.
 function Highlight({ on = true, color = "#fde047", children }) {
 	return (
 		<span
@@ -187,9 +185,9 @@ function DrawerSection({ title, aside, children }) {
 }
 
 
-const HORIZON = 90; // days shown on the ruler
-const ZONE_DAYS = 14; // matches the "Closing soon" shelf
-const MIN_GAP = 5; // days between flags that share a lane
+const HORIZON = 90;
+const ZONE_DAYS = 14;
+const MIN_GAP = 5;
 const LANE_H = 30;
 const RULER_H = 44;
 const LABEL_H = 26;
@@ -237,7 +235,6 @@ function DeadlineRuler({ items, onOpen }) {
 	}
 	pins.sort((a, b) => a.days - b.days);
 
-	// Stagger flags into lanes so nearby deadlines don't sit on top of each other.
 	const laneEnds = [];
 	for (const p of pins) {
 		let lane = laneEnds.findIndex((end) => p.days - end >= MIN_GAP);
@@ -278,7 +275,6 @@ function DeadlineRuler({ items, onOpen }) {
 			<div className="-mx-1 mt-4 overflow-x-auto px-1">
 				<div className="min-w-[720px]">
 					<div className="relative mr-12" style={{ height }}>
-						{/* the ruler */}
 						<div
 							className="absolute inset-x-0 overflow-hidden rounded-md border-[1.5px] border-emerald-950 bg-yellow-200"
 							style={{ bottom: rulerBottom, height: RULER_H, ...RULER_TICKS }}
@@ -297,7 +293,6 @@ function DeadlineRuler({ items, onOpen }) {
 							</span>
 						</div>
 
-						{/* labels under the ruler */}
 						{MARKS.map((m) => (
 							<span
 								key={m.d}
@@ -314,7 +309,6 @@ function DeadlineRuler({ items, onOpen }) {
 							</span>
 						))}
 
-						{/* flags */}
 						{pins.map((p, i) => {
 							const on = focus?.id === p.id;
 							const urgent = p.days <= 7;
@@ -360,7 +354,6 @@ function DeadlineRuler({ items, onOpen }) {
 				</div>
 			</div>
 
-			{/* readout */}
 			<div
 				aria-live="polite"
 				className="mt-4 flex flex-col gap-3 border-t-[1.5px] border-emerald-950 pt-4 sm:flex-row sm:items-center sm:justify-between"
@@ -477,7 +470,6 @@ export default function SavedScholarships() {
 		return () => { clearTimeout(timer); bookmarksRequestRef.current?.abort(); };
 	}, [fetchBookmarks]);
 
-	// Global bookmark sync listener
 	useEffect(() => {
 		const unsubscribe = onBookmarkChanged(({ scholarshipId, isBookmarked }) => {
 			if (!isBookmarked) {
@@ -485,7 +477,6 @@ export default function SavedScholarships() {
 					prev.filter((s) => (s._id || s.id) !== scholarshipId),
 				);
 			} else {
-				// A bookmark was added elsewhere, so re-fetch the list
 				fetchBookmarks();
 			}
 		});
@@ -498,11 +489,9 @@ export default function SavedScholarships() {
 
 		setRemovingSet((prev) => new Set(prev).add(id));
 
-		// Keep a backup for undo
 		const removedIndex = savedItems.findIndex((s) => (s._id || s.id) === id);
 		const removedItem = savedItems[removedIndex];
 
-		// Optimistic removal
 		setSavedItems((prev) => prev.filter((s) => (s._id || s.id) !== id));
 		emitBookmarkChanged(id, false);
 
@@ -535,7 +524,6 @@ export default function SavedScholarships() {
 				},
 			});
 		} catch {
-			// Roll back on failure
 			if (removedItem) {
 				setSavedItems((prev) => {
 					const copy = [...prev];
@@ -561,7 +549,6 @@ export default function SavedScholarships() {
 
 	const closeDrawer = () => setIsDrawerOpen(false);
 
-	// Categories available in saved items
 	const categories = [
 		"All",
 		...Array.from(new Set(savedItems.map((s) => s.category).filter(Boolean))),
@@ -623,7 +610,6 @@ export default function SavedScholarships() {
 		<div className="min-h-screen bg-[#E9F0EA] font-sans text-emerald-950 selection:bg-yellow-200">
 			<PageStyles />
 
-			{/* Hero */}
 			<section className="mx-auto max-w-7xl px-4 pb-12 pt-12 sm:px-6 md:pt-16 lg:px-8">
 				<div className="grid items-end gap-10 lg:grid-cols-[1.25fr_1fr]">
 					<div>
@@ -668,9 +654,7 @@ export default function SavedScholarships() {
 				)}
 			</section>
 
-			{/* Main content */}
 			<section className="mx-auto max-w-7xl border-t-[1.5px] border-emerald-950 px-4 pb-24 pt-10 sm:px-6 lg:px-8">
-				{/* Signed-out state */}
 				{!user && !loading && (
 					<div className="mx-auto my-6 max-w-xl text-center">
 						<div className="flex items-end justify-center gap-4 px-6">
@@ -729,7 +713,6 @@ export default function SavedScholarships() {
 
 				{user && (
 					<>
-						{/* Toolbar */}
 						<div className="mb-8 flex flex-col items-stretch justify-between gap-4 lg:flex-row lg:items-center">
 							<div className="relative max-w-md flex-1">
 								<Search
@@ -813,7 +796,6 @@ export default function SavedScholarships() {
 							</div>
 						</div>
 
-						{/* Loading */}
 						{loading && (
 							<div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
 								{[1, 2, 3].map((i) => (
@@ -822,7 +804,6 @@ export default function SavedScholarships() {
 							</div>
 						)}
 
-						{/* Error */}
 						{!loading && error && (
 							<div className="mx-auto my-8 max-w-lg space-y-4 rounded-lg border-[1.5px] border-rose-300 bg-white p-7 text-center sm:p-9">
 								<div className="flex justify-center">
@@ -845,7 +826,6 @@ export default function SavedScholarships() {
 							</div>
 						)}
 
-						{/* Empty: nothing saved yet */}
 						{!loading && !error && savedItems.length === 0 && (
 							<div className="mx-auto my-6 max-w-2xl text-center">
 								<div className="flex items-end justify-center gap-4 px-6">
@@ -892,7 +872,6 @@ export default function SavedScholarships() {
 							</div>
 						)}
 
-						{/* Empty: filters matched nothing */}
 						{!loading &&
 							!error &&
 							savedItems.length > 0 &&
@@ -920,7 +899,6 @@ export default function SavedScholarships() {
 								</div>
 							)}
 
-						{/* Shelves or plain list */}
 						{!loading &&
 							!error &&
 							sortedItems.length > 0 &&
@@ -963,7 +941,6 @@ export default function SavedScholarships() {
 				)}
 			</section>
 
-			{/* Details drawer */}
 			{isDrawerOpen &&
 				selectedScholarship &&
 				createPortal(
@@ -1085,7 +1062,6 @@ export default function SavedScholarships() {
 									</div>
 								)}
 
-								{/* What you get */}
 								{selectedScholarship.amount && (
 									<div className="rounded-sm border-[1.5px] border-emerald-950 bg-white p-5 shadow-[3px_3px_0_#022c22]">
 										<p className="text-sm font-semibold text-emerald-950/65">

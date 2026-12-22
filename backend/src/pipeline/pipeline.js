@@ -24,15 +24,6 @@ import { rootLogger } from "./core/logger.js";
 import { ADAPTERS } from "./sources.js";
 import { buildIssueProposal } from "./core/reviewProposals.js";
 
-/**
- * Pipeline:
- *   Source Registry → Discovery → Fetch → Extract → Normalize → Validate →
- *   Deduplicate → Verify → Change Detect → Upsert → Freshness/Expiry
- *
- * Failure policy: any failure before the upsert stage aborts the source run
- * without touching stored scholarships. Stored data is only ever replaced by
- * newer *cited* values; it is never deleted by a crawl.
- */
 
 const MIN_TEXT_CHARS = { html: 400, pdf: 200, json: 2, text: 100 };
 const GUIDELINE_FIELDS = new Set(["amount", "eligibility.familyIncome", "eligibility.minDisabilityPercent"]);
@@ -109,7 +100,6 @@ export class Pipeline {
 				...source.rendering, ...entry.rendering, waitForSelector: entry.waitForSelector || entry.rendering?.waitForSelector || source.rendering?.waitForSelector,
 			});
 			const dynamic = strategy === "dynamic" && fetcher.allowRendering !== false;
-			// An HTTP 304 only covers the HTML shell, not data populated by JavaScript.
 			const conditional = previous && previous.fetchMethod !== "dynamic" && !previous.contentType?.includes("rendered");
 			let result;
 			try {
@@ -118,8 +108,6 @@ export class Pipeline {
 						lastModified: conditional ? previous.lastModified : undefined,
 					});
 			} catch (error) {
-				// Opt in only for a transport failure. HTTP refusals and robots rules
-				// remain failures; Chromium still validates TLS normally.
 				if (strategy !== "auto" || !source.allowNetworkRendering || fetcher.allowRendering === false || !["NETWORK", "TIMEOUT"].includes(error.code)) throw error;
 				page.fallbackReason = "network_transport_failed";
 				page.transportError = { code: error.code };
@@ -157,7 +145,6 @@ export class Pipeline {
 				return { doc, snapshot: { ...previous, fetchedAt: result.fetchedAt } };
 			}
 
-			// A degraded parser must not silently clear a previously known layout/OCR safeguard.
 			if (doc.extractionMethod === "baseline" && previous) {
 				const knownArtifact = await this.store.getLatestDocumentExtraction(entry.url, previous.textHash);
 				if (previous.quality?.requiresManualReview || knownArtifact?.data?.requires_review) doc.quality.requiresManualReview = true;
@@ -181,7 +168,6 @@ export class Pipeline {
 				httpStatus: result.status,
 				contentType: result.contentType,
 				fetchMethod: page.fetchMethod,
-				// Public HTML is required to replay structural HTML adapters on a 304.
 				html: (ADAPTERS[entry.adapter]?.needsHtml || entry.adapter.startsWith("mahadbt")) ? doc.html : undefined,
 				capturedSourceType: result.capturedSourceType || null,
 				kind: doc.kind,
@@ -198,7 +184,6 @@ export class Pipeline {
 				documentDate: doc.documentDate,
 				authorityTier: source.authorityTier,
 			});
-			// Snapshot text identical to what we stored before → reuse (stable evidence offsets).
 			snapshot.fetchedAt = result.fetchedAt;
 			snapshot.authorityTier = source.authorityTier;
 			page.pageChanged = !previous || previous.textHash !== doc.textHash;
@@ -275,8 +260,6 @@ export class Pipeline {
 		const state = (await this.store.getSourceState(source.id)) || { sourceId: source.id, consecutiveFailures: 0 };
 		state.lastAttemptAt = at;
 		const fetcher = this.fetcherFactory(source);
-		// Persist active work before network requests so an interrupted process is
-		// distinguishable from a source that has never been attempted.
 		await this.store.saveRun(run);
 		log.info("source run started", { entries: source.entries.length });
 
@@ -309,7 +292,6 @@ export class Pipeline {
 			return finish("rejected", new FetchError("SOURCE_NOT_READY", source.ingestionNote || "A verified live parser is not configured for this source"));
 		}
 
-		// ---- Discovery + Fetch + Extract (listing & cross-check pages) ----
 		const candidates = [];
 		const assertions = [];
 		const pageIssues = [];
@@ -343,14 +325,12 @@ export class Pipeline {
 			assertions.push(...(out.assertions || []));
 		}
 
-		// ---- Deduplicate ----
 		const { records: unique, issues: dedupeIssues } = dedupeCandidates(candidates);
 		run.counts.discovered = unique.length;
 		if (unique.length < (source.minExpectedSchemes ?? 1)) {
 			return finish("rejected", new FetchError("EMPTY_CATALOGUE", `Expected at least ${source.minExpectedSchemes ?? 1} schemes; found ${unique.length}. Stored records are preserved.`));
 		}
 
-		// ---- Follow-up documents (guidelines) ----
 		const linkedBy = new Map();
 		for (const c of unique) {
 			for (const f of c.followUps || []) {
@@ -364,7 +344,6 @@ export class Pipeline {
 		for (const [url, { adapter: adapterId, keys }] of linkedBy) {
 			const assign = (value) => keys.forEach((k) => guidelineByKey.set(k, value));
 			if (keys.length > 1) {
-				// Shared document: we would not attribute its figures anyway, so skip the fetch.
 				assign({
 					facts: {},
 					issues: [
@@ -391,7 +370,6 @@ export class Pipeline {
 			}
 		}
 
-		// ---- Normalize + Validate + Verify + Change detect + Upsert ----
 		const seen = new Set();
 		const incompleteSchemes = new Set();
 		const keepIssueKeys = new Map();
@@ -444,7 +422,6 @@ export class Pipeline {
 			return finish("rejected", new FetchError("EMPTY_CATALOGUE", "No scholarships could be published. Previous published records are preserved."));
 		}
 
-		// Page-level issues (no schemeKey)
 		for (const issue of pageIssues) {
 			const ev = await this.store.upsertIssue({
 				...noteIssue(null, issue),
@@ -455,15 +432,10 @@ export class Pipeline {
 			});
 			if (ev?.shouldNotify) this._reviewEventsBuffer.push({ ...ev, sourceName: source.name || source.id });
 		}
-		// These were persisted during fetching, including failed optional PDFs.
-		// Keep their keys open without counting the same occurrence twice.
 		for (const issue of run.pages.flatMap(page => page.documentIssues || [])) noteIssue(null, issue);
 
-		// ---- Freshness: records that disappeared from the source ----
 		const stored = await this.store.listScholarships({ primarySourceId: source.id });
 		for (const record of stored) {
-			// A limited alternative catalogue cannot establish that a record has
-			// disappeared from the administering portal.
 			if (source.isFallback || /Government myScheme fallback/.test(record.sourceSite || "")) continue;
 			if (seen.has(record.schemeKey) || record.legacy) continue;
 			record.freshness = record.freshness || {};
@@ -499,12 +471,10 @@ export class Pipeline {
 			}
 		}
 
-		// Auto-resolve issues that no longer occur for records seen cleanly this run.
 		for (const key of seen) {
 			if (incompleteSchemes.has(key)) continue;
 			await this.store.resolveIssues({ sourceId: source.id, schemeKey: key, keepKeys: keepIssueKeys.get(key) || new Set(), at });
 		}
-		// Never auto-resolve primary page/document issues on fallback runs, partial runs with errors, or un-reparsed 304 PDFs.
 		const hasUnreparsedPdf = run.pages.some((p) => p.notModified && p.kind === "pdf");
 		if (!source.isFallback && run.errors.length === 0 && !hasUnreparsedPdf) {
 			await this.store.resolveIssues({ sourceId: source.id, schemeKey: null, keepKeys: keepIssueKeys.get(null) || new Set(), at });
@@ -532,7 +502,6 @@ export class Pipeline {
 		const listingEvidence = incoming.fieldEvidence.find((e) => e.field === "title");
 		const verifiedAt = listingEvidence?.fetchedAt || at;
 
-		// Blocked extraction never overwrites a stored record.
 		if (blocking && existing && !existing.adoptedFromLegacy) {
 			const proposal = buildIssueProposal({
 				existing,
@@ -594,7 +563,6 @@ export class Pipeline {
 			outcome = deltas.length ? "updated" : "unchanged";
 		}
 
-		// ---- Cycles (academic-year versioned) ----
 		let newCycles = 0;
 		const cycleChanges = [];
 		for (const cycle of incoming.cycles) {
@@ -669,7 +637,6 @@ export class Pipeline {
 		record.sortDeadline = sortDeadline(current);
 		record.academicYears = [...new Set(allCycles.map((c) => c.academicYear))].sort();
 
-		// ---- Freshness + status ----
 		record.freshness = {
 			...(record.freshness || {}),
 			lastSeenAt: verifiedAt,
@@ -711,8 +678,6 @@ export class Pipeline {
 				record.latestChangeSummary = summaries.join(" • ");
 			}
 		}
-		// Older crawls mistook MongoDB defaults for changes. Repair derived badges
-		// during the next normal refresh without rewriting immutable history.
 		if (!dataChanged && existing?.hasChanges && !existing.adoptedFromLegacy) {
 			const history = (await this.store.listVersions(record.schemeKey)).filter(version => !version.legacyUnverified && version.changeType !== "FIRST_OBSERVED");
 			if (history.length) {
@@ -752,7 +717,6 @@ export class Pipeline {
 				this.logger.warn("eligibility alert enqueue failed; durable event remains pending", { error: e.message }));
 		}
 
-		// ---- Version history ----
 		const versions = [];
 		if (outcome === "created") {
 			versions.push({ changeType: "FIRST_OBSERVED", summary: "First observed on the official source.", deltas: [] });
@@ -812,7 +776,6 @@ export class Pipeline {
 				try {
 					reports.push(await this.runSource(source));
 				} catch (error) {
-					// A bug in one source must not stop the others.
 					this.logger.error("source run crashed", { sourceId: source.id, error: error.stack });
 					reports.push({ sourceId: source.id, status: "failed", errors: [{ code: "CRASH", message: error.message }] });
 				}
@@ -829,7 +792,6 @@ export class Pipeline {
 		return reports;
 	}
 
-	/** Recompute status/stale flags for every stored record (cheap; run periodically). */
 	async refreshStatuses() {
 		const now = this.now();
 		let changed = 0;

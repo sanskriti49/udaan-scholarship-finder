@@ -1,4 +1,3 @@
-/** A failed request may expire only the session that authorized that request. */
 export function installAuthSession(api, { storage = localStorage, changed = () => window.dispatchEvent(new Event('auth-changed')) } = {}) {
   const request = api.interceptors.request.use(config => {
     const token = storage.getItem('token');

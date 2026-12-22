@@ -1,7 +1,6 @@
 import { schemas } from "./extract.js";
 import { MAX_COMPARISON_DOCUMENTS } from "./documentAudit.js";
 
-// Deliberately excludes bytes, filenames, full fields, OCR text and evidence.
 export function rememberName(documents, { id, type, field }) {
   const name = field?.value?.trim();
   if (!schemas[type] || !id || !name || name.length > 200 || field.ambiguous) return documents;

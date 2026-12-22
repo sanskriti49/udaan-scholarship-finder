@@ -1,7 +1,7 @@
-/* Tailwind CSS v4 */
+
 @import "tailwindcss";
 
-/* Local fonts */
+
 @import "./assets/fonts/app/app-fonts.css";
 @import "./assets/fonts/ClashDisplay_Complete/Fonts/WEB/css/clash-display.css";
 @theme {
@@ -295,9 +295,7 @@ button {
 	transform: scale(0.97);
 }
 
-/* ========================================================
-   Physical Signature Interactions & Rhythm Easing
-   ======================================================== */
+
 
 @keyframes urgent-wobble {
 	0%,
@@ -481,10 +479,7 @@ button {
 	}
 }
 
-/* ========================================================
-   Delight layer: save bursts, deadline meters, card reveals,
-   tactile chips, rails, sheets and step transitions.
-   ======================================================== */
+
 
 .no-scrollbar {
 	scrollbar-width: none;
@@ -573,7 +568,7 @@ button {
 	}
 }
 
-/* Card: summary by default, "why it fits" on hover/focus. Touch devices see "why" directly. */
+
 .sk-reveal {
 	display: grid;
 }
@@ -718,7 +713,7 @@ button {
 	}
 }
 
-/* Chunky slider used by the hero fit-meter and the eligibility steps */
+
 .hs-range {
 	-webkit-appearance: none;
 	appearance: none;
@@ -755,7 +750,7 @@ button {
 	outline-offset: 4px;
 }
 
-/* Saved shelf: swipeable rows on phones, grid from md up */
+
 @media (max-width: 767px) {
 	.sk-shelf {
 		display: flex;

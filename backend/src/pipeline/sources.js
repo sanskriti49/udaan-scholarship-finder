@@ -16,18 +16,6 @@ export const ADAPTERS = {
 	[mahadbtGuidelineAdapter.id]: mahadbtGuidelineAdapter,
 };
 
-/**
- * Authority tiers (lower is more authoritative):
- *   1  Official portal / notification of the administering government body
- *   2  Official site of a statutory body or PSU implementing the scheme
- *   3  Official site of a private trust / CSR programme (about its own scheme)
- * Private aggregators and news sites are never registered. Government myScheme
- *   is an explicitly labelled catalogue fallback when a state portal is unavailable.
- *
- * Adding a source = adding an entry here plus (if the page shape is new) one
- * small adapter. Sources are crawled in `priority` order; when two sources
- * state the same field, the lower tier wins, then the lower priority number.
- */
 const JSON_MAPPING_TEMPLATE = (namespace) => ({
 	itemsPath: "schemes",
 	namespace,
@@ -52,8 +40,6 @@ const JSON_MAPPING_TEMPLATE = (namespace) => ({
 	},
 });
 
-// Verified public government catalogue records. A fallback does not establish
-// current application dates or complete coverage of the administering portal.
 const mySchemeEntries = (...slugs) => slugs.map((slug) => ({
 	url: `https://www.myscheme.gov.in/api/apisetu/schemes?slug=${slug}&lang=en`,
 	adapter: "myScheme", role: "listing", optional: true,
@@ -79,11 +65,8 @@ export const SOURCE_REGISTRY = [
 		minExpectedSchemes: 10,
 		cadenceHours: 24,
 		staleAfterHours: 72,
-		// Report (never auto-delete) schemes that vanish from the listing after this many successful runs.
 		missingRunsBeforeReview: 3,
 		rateLimit: { minIntervalMs: 2500 },
-		// Legacy slugs from the pre-provenance catalogue that are the same scheme as an NSP entry.
-		// Mapping them keeps existing bookmarks attached to the refreshed record.
 		legacyAliases: {
 			"nsp-central-sector-scheme":
 				"nsp:department-of-higher-education:pm-usp-central-sector-scheme-of-scholarship-for-college-and-university-students-csss",

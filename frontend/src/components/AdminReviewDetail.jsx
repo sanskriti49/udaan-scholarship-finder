@@ -31,7 +31,6 @@ import {
 	rejectIngestionIssue,
 } from "../services/adminReviewService.js";
 
-/* ---------- diff helpers ---------- */
 const isObj = (v) =>
 	v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date);
 const isObjectArray = (v) => Array.isArray(v) && v.length > 0 && v.every(isObj);
@@ -209,7 +208,6 @@ function JsonDiff({ baseline, proposed }) {
 	return <div className="rv-jsondiff">{out}</div>;
 }
 
-/* ---------- component ---------- */
 export default function AdminReviewDetail({ detail, onActionCompleted }) {
 	const {
 		issue,

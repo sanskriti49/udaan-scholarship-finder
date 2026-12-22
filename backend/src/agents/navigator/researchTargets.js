@@ -1,5 +1,3 @@
-// Entity identity is separate from eligibility. These generic designators do
-// not distinguish one named award from another; every other name word must fit.
 const designators = new Set('a an and for in of the to based scholarship scholarships scheme schemes programme programmes program programs award awards grant grants fellowship fellowships student students'.split(' '));
 export const canonicalCategories = ['General', 'SC', 'ST', 'OBC', 'EWS'];
 const audiences = new Set(canonicalCategories.filter(category => category !== 'General').map(category => category.toLowerCase()));
@@ -27,9 +25,6 @@ export function matchesTarget(scheme, target) {
 	});
 }
 export const targetIds = (scheme, plan) => (plan?.targets ?? []).filter(target => target.operator === 'include' && matchesTarget(scheme, target)).map(target => target.id);
-/** Prefer complete recorded names over ambiguous variants when that identity is
- * available. This scopes research effort, not eligibility: a less-specific name
- * is still retained for diagnostics, never classified as ineligible. */
 export function preferredTargetCandidates(schemes, plan) {
 	const selected = new Set(), included = plan?.targets?.filter(target => target.operator === 'include') ?? [];
 	if (!included.length) return new Set(schemes.map(scheme => String(scheme._id ?? scheme.id)));
@@ -50,8 +45,6 @@ export function withinTargetScope(scheme, plan) {
 		&& !targets.some(target => target.operator === 'exclude' && matchesTarget(scheme, target));
 }
 
-/** Spend at least one slot on each requested entity before additional versions.
- * Input order already reflects qualification/evidence quality within that scope. */
 export function balanceTargets(cards, targets, limit) {
 	if (!targets?.some(target => target.operator === 'include')) return cards.slice(0, limit);
 	const queues = targets.filter(target => target.operator === 'include').map(target => cards.filter(card => card.targetIds?.includes(target.id)));

@@ -12,7 +12,6 @@ const compress = promisify(gzip),
 	decompress = promisify(gunzip);
 const MAX_DECODED_BYTES = 4 * 1024 * 1024;
 
-/** MongoDB-backed, run-owned checkpointer. Each write is fenced in the SAME run document. */
 export class NavigatorMongoCheckpointer extends BaseCheckpointSaver {
 	constructor({ store, lease, signal }) {
 		super();
@@ -131,8 +130,6 @@ export class NavigatorMongoCheckpointer extends BaseCheckpointSaver {
 			this.encode(metadata),
 		]);
 		const parentId = config.configurable?.checkpoint_id ?? null;
-		// Exit durability may submit interrupt writes alongside the new snapshot.
-		// Serialize saver callbacks in-process and publish the complete record atomically.
 		await this.write(async () => {
 			const run = (this.saved ??= await this.store.readCheckpoint(this.lease));
 			const record = {
@@ -162,8 +159,6 @@ export class NavigatorMongoCheckpointer extends BaseCheckpointSaver {
 	}
 	async putWrites(config, writes, taskId, taskPath = "") {
 		this.validate(config);
-		// The control record stores sanitized failure codes. Error task writes can
-		// carry transport details and are unnecessary to resume the failed stage.
 		writes = writes.filter(([channel]) => channel !== "__error__");
 		if (!writes.length) return;
 		await this.write(async () => {
@@ -190,7 +185,6 @@ export class NavigatorMongoCheckpointer extends BaseCheckpointSaver {
 					let record =
 						run.checkpoints.find((item) => item.id === id) ??
 						run.pendingCheckpointWrites.find((item) => item.id === id);
-					// LangGraph can persist interrupt writes before put() creates their checkpoint.
 					if (!record) {
 						if (run.pendingCheckpointWrites.length >= 3)
 							throw new NavigatorError(

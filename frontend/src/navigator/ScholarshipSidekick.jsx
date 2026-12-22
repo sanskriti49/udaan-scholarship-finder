@@ -1,6 +1,5 @@
 import { ConfusedDetective, DoodleSparkle } from "../components/AnimatedIllustrations";
 
-// Decorative vector collage shares the character style used across Udaan.
 export default function ScholarshipSidekick() {
   return <div className="nvd-sidekick" aria-hidden="true">
     <svg className="nvd-sidekick-route" viewBox="0 0 390 210" fill="none" stroke="#24483d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

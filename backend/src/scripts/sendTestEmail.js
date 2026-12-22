@@ -14,7 +14,6 @@ async function run() {
 	console.log("=== UDAAN EMAIL UI & INBOX DELIVERY TESTER ===============");
 	console.log("==========================================================\n");
 
-	// 1. Get destination email from CLI argument or default
 	const recipientEmail = process.argv[2] || process.env.TEST_EMAIL || process.env.SMTP_USER;
 	const templateType = process.argv[3] || "INSTANT_MATCH";
 
@@ -29,7 +28,6 @@ async function run() {
 	console.log(`[Config] Recipient: ${recipientEmail}`);
 	console.log(`[Config] Template:  ${templateType}\n`);
 
-	// 2. Prepare rich mock data for the template
 	const mockData = {
 		title: "Tata Trust Higher Education Grant 2026",
 		scholarshipTitle: "Tata Trust Higher Education Grant 2026",
@@ -70,7 +68,6 @@ async function run() {
 		},
 	};
 
-	// 3. Render HTML locally so user can also view it offline in browser
 	const rendered = emailService.renderTemplate(templateType, mockData);
 	const previewHtmlPath = path.resolve(__dirname, "../../email_preview.html");
 	fs.writeFileSync(previewHtmlPath, rendered.html, "utf8");
@@ -78,7 +75,6 @@ async function run() {
 	console.log(`  File: ${previewHtmlPath}`);
 	console.log(`  (You can double-click and open this file in Chrome/Edge to see the email design!)\n`);
 
-	// 4. Verify SMTP Connection
 	console.log("Verifying SMTP connection with email server...");
 	const isConnected = await emailService.verifyConnection();
 
@@ -88,7 +84,6 @@ async function run() {
 		return;
 	}
 
-	// 5. Send Real Email to Inbox
 	console.log(`\nDispatching real test email to <${recipientEmail}>...`);
 	const result = await emailService.sendEmail({
 		to: recipientEmail,

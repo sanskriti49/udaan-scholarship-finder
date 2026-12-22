@@ -57,7 +57,7 @@
 	padding: 20px 24px 32px;
 }
 
-/* ---------- Header ---------- */
+
 .ar-header {
 	display: flex;
 	flex-wrap: wrap;
@@ -83,7 +83,7 @@
 	gap: 8px;
 }
 
-/* ---------- Buttons ---------- */
+
 .ar-btn {
 	display: inline-flex;
 	align-items: center;
@@ -151,7 +151,7 @@
 	}
 }
 
-/* ---------- Banners ---------- */
+
 .ar-banner {
 	display: flex;
 	gap: 10px;
@@ -187,7 +187,7 @@
 	color: #1e4467;
 }
 
-/* ---------- Stats strip ---------- */
+
 .ar-stats-strip {
 	display: grid;
 	grid-template-columns: repeat(4, 1fr);
@@ -221,7 +221,7 @@
 	color: var(--danger);
 }
 
-/* ---------- Toolbar ---------- */
+
 .ar-toolbar {
 	display: flex;
 	flex-wrap: wrap;
@@ -309,7 +309,7 @@
 	border-color: var(--ink-3);
 }
 
-/* ---------- Workspace ---------- */
+
 .ar-workspace {
 	display: grid;
 	grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
@@ -447,7 +447,7 @@
 	}
 }
 
-/* ---------- Pills ---------- */
+
 .ar-pill {
 	display: inline-flex;
 	align-items: center;
@@ -498,7 +498,7 @@
 	color: var(--ink-2);
 }
 
-/* ---------- Detail panel ---------- */
+
 .ar-detail-panel {
 	background: var(--surface);
 	border: 1px solid var(--line);
@@ -602,7 +602,7 @@
 	color: var(--danger);
 }
 
-/* ---------- Diff ---------- */
+
 .ar-diff-grid {
 	border: 1px solid var(--line);
 	border-radius: var(--radius);
@@ -678,7 +678,7 @@
 	overflow: hidden;
 }
 
-/* ---------- Evidence ---------- */
+
 .ar-links {
 	display: flex;
 	flex-wrap: wrap;
@@ -760,7 +760,7 @@
 	word-break: break-word;
 }
 
-/* ---------- History / audit ---------- */
+
 .ar-history-grid {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
@@ -812,7 +812,7 @@
 	color: var(--ink-3);
 }
 
-/* ---------- Decision bar ---------- */
+
 .ar-decision {
 	position: sticky;
 	bottom: 0;
@@ -861,7 +861,7 @@
 	font-size: 13px;
 }
 
-/* ---------- Responsive ---------- */
+
 @media (max-width: 1000px) {
 	.ar-shell {
 		padding: 14px 12px 24px;

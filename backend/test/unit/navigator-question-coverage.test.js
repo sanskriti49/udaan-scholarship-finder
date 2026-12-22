@@ -92,9 +92,6 @@ test('a citation from another renewal part cannot close progression; omitted par
   assert.match(conditions.find(c => c.requirementId === 'q0').explanation, /Full answer not established.*progression.*documents/);
   assert.ok(studentFindings(result.entries[0], retrieval.requirements).visible.some(c => c.requirementId === 'q0' && c.status === 'unknown'));
 
-  // Ablate only the ledger additions: the old two-condition contract could
-  // accept this same duration + documents response without accounting for
-  // progression. This is an omission negative control, not fresh model output.
   const duration = packet.context.candidates[0].passages.find(p => p.quote.includes('maximum 4 years'));
   const partial = [rows[0], { ...rows[0], requirementId: 'c1', evidence: [{ evidenceId: duration.id, quote: duration.quote, relation: 'supports' }] }];
   const legacyPacket = structuredClone(packet), legacyPlan = structuredClone(plan);

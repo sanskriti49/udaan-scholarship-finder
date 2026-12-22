@@ -17,10 +17,6 @@ export const limits = {
 const abortError = () => new DOMException("Cancelled", "AbortError");
 const yieldFrame = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// Tesseract 7 creates its native worker synchronously but only exposes it after
-// WASM/language initialization. Capture that handle during this synchronous call
-// so cancel/error can terminate even a stalled initialization. No await occurs
-// while the constructor is wrapped; the global is restored before returning.
 function startOCR(createWorker, languages, options, onSpawn) {
   const NativeWorker = window.Worker;
   window.Worker = class extends NativeWorker {
@@ -53,7 +49,6 @@ export async function validateFile(file) {
 }
 
 async function checkImageDimensions(file, kind) {
-  // Inspect headers before asking the decoder to allocate a potentially huge bitmap.
   const bytes = new Uint8Array(await file.arrayBuffer());
   const view = new DataView(bytes.buffer);
   let width, height;
@@ -93,7 +88,6 @@ async function checkImageDimensions(file, kind) {
 function computeImageScale(width, height) {
   const area = width * height;
   if (area > limits.pixels) return Math.sqrt(limits.pixels / area);
-  // Crisp medium/large images (>= 1200px) stay at 1:1 to avoid interpolation blur and 2-3x extra work.
   if (Math.max(width, height) >= 1200 && Math.min(width, height) >= 700) return 1;
   return Math.min(2, Math.sqrt(limits.pixels / area));
 }
@@ -129,8 +123,6 @@ function percentileFromHist(hist, total, ratio) {
   return 255;
 }
 
-// Fast local illumination normalization + clean grayscale pass.
-// Preserves anti-aliased strokes on clean digital images while removing shadows and colored paper tints on camera scans.
 function enhanceCanvasForOcr(canvas) {
   const width = canvas.width;
   const height = canvas.height;
@@ -198,7 +190,6 @@ function enhanceCanvasForOcr(canvas) {
     }
   }
 
-  // Clean uniform white-paper image: keep sharp anti-aliased strokes untouched, convert to clean grayscale.
   if (minBlockBg >= 232 && p95 >= 245 && p5 <= 75) {
     for (let p = 0, i = 0; p < total; p++, i += 4) {
       const v = gray[p];
@@ -211,7 +202,6 @@ function enhanceCanvasForOcr(canvas) {
     return;
   }
 
-  // Shadowed, tinted, or low-contrast photo: normalize local illumination and stretch ink/paper contrast.
   const norm = new Uint8Array(total);
   const normHist = new Uint32Array(256);
   const invBlock = 1 / blockSize;
@@ -346,7 +336,6 @@ export async function processDocument(
             progress(`${pageLabelPrefix}Reading text: ${pct}%`, Math.max(15, pct));
           }
         },
-        // Tesseract does not reject createWorker for every language/init failure.
         errorHandler: () =>
           rejectInitialization(new Error("OCR initialization failed")),
       },
@@ -356,7 +345,6 @@ export async function processDocument(
     );
     worker = await abortable(Promise.race([workerPromise, initializationError]));
     check();
-    // Automatic layout handles certificate headings, labels and scattered blocks.
     await abortable(
       worker.setParameters({ tessedit_pageseg_mode: "3", preserve_interword_spaces: "1" }),
     );
@@ -385,8 +373,6 @@ export async function processDocument(
 
     let best = await recognizeBytes(pngBytes, { rotateAuto: true });
 
-    // Only retry sparse layout if primary reading looks faint or incomplete,
-    // and never replace a full-page reading with a sparse few-word fragment.
     if (!best.text.trim() || best.score.confidence < 55 || best.score.letters < 35) {
       progress(`${pageLabelPrefix}Trying a second reading for faint or scattered text…`, 60);
       const retry = await recognizeBytes(pngBytes, {
@@ -397,7 +383,6 @@ export async function processDocument(
       if (shouldPreferRetry(best.score, retry.score)) best = retry;
     }
 
-    // Sideways/upside-down recovery ONLY when an upright scan yields almost nothing.
     if (best.score.letters < 15 && best.score.confidence < 35) {
       for (const angle of [90, 270, 180]) {
         check();
@@ -495,7 +480,6 @@ export async function processDocument(
         throw new Error("Document text limit exceeded");
 
       const unit = page.getViewport({ scale: 1 });
-      // Sparse text may be only a scanner watermark; OCR that page instead.
       if (!forceOCR && readableText(text)) {
         let preview = null;
         try {
@@ -552,7 +536,6 @@ export async function processDocument(
     return pages;
   } catch (error) {
     if (signal.aborted) throw abortError();
-    // Do not retain library error objects: they can contain fragments of document data.
     if (error.name === "PasswordException")
       // eslint-disable-next-line preserve-caught-error
       throw new Error(

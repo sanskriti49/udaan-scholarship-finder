@@ -8,7 +8,6 @@ import { Pipeline } from "../../src/pipeline/pipeline.js";
 import { MemoryStore } from "../../src/pipeline/store/memoryStore.js";
 
 const source = { ...SOURCE_REGISTRY.find((s) => s.id === "mahadbt_state_scholarship"), minExpectedSchemes: 2, followUps: { maxPerRun: 0 } };
-// Synthetic fixture reproduces the publicly verified department-tab structure.
 const html = `<html><body><div class="parentVerticalTab">
 <ul class="resp-tabs-list hor_1"><li>Department One</li><li>Department Two</li></ul>
 <div class="resp-tabs-container hor_1">

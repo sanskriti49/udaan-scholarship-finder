@@ -31,7 +31,6 @@ test('client-driven advanceRunSlices continues across ready slices cleanly witho
     { rev: 2, hasPayload: false },
   ]);
 
-  // Queued status stops immediately without extra client advance calls
   let queuedCalls = 0;
   const queued = await advanceRunSlices({
     initial: { runId: 'run-2', status: 'ready', revision: 0 },
@@ -43,7 +42,6 @@ test('client-driven advanceRunSlices continues across ready slices cleanly witho
   assert.equal(queuedCalls, 1);
   assert.equal(queued.run.status, 'queued');
 
-  // Stale revision prevents spinning if a server returns an unchanged revision
   let staleCalls = 0;
   await advanceRunSlices({
     initial: { runId: 'run-3', status: 'ready', revision: 2 },

@@ -21,10 +21,6 @@ export const sha256 = (data) => crypto.createHash("sha256").update(data).digest(
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/**
- * Live transport built on Node's fetch. Redirects are handled by SafeFetcher so
- * every hop is checked against the domain allowlist.
- */
 export function createNodeTransport() {
 	return async function nodeTransport(url, { headers, signal, maxBytes }) {
 		const res = await fetch(url, { method: "GET", headers, signal, redirect: "manual" });
@@ -51,7 +47,6 @@ export function createNodeTransport() {
 	};
 }
 
-/** Parse robots.txt into disallow prefixes that apply to our user agent. */
 export function parseRobots(text, agentToken = "udaanscholarshipbot") {
 	const groups = [];
 	let current = null;
@@ -84,7 +79,6 @@ export function robotsAllows(rules, pathname) {
 	return !best || best.type === "allow";
 }
 
-// Shared across fetcher instances so two sources on one host still share a budget.
 const hostQueues = new Map();
 const robotsCache = new Map();
 
@@ -127,7 +121,6 @@ export class SafeFetcher {
 		return parsed;
 	}
 
-	/** Serialise requests per host and enforce a minimum gap between them. */
 	async throttle(host, task) {
 		const previous = hostQueues.get(host) || Promise.resolve({ lastAt: null });
 		const run = previous.then(async (state) => {
@@ -176,7 +169,6 @@ export class SafeFetcher {
 				);
 				if (res.status === 200) rules = parseRobots(res.body.toString("utf8"));
 			} catch (error) {
-				// An unreachable robots.txt is treated as "no rules"; the real fetch will surface outages.
 				this.logger.debug("robots.txt unavailable", { origin, error: error.message });
 			}
 			entry = { rules, fetchedAt: this.now() };
@@ -195,10 +187,6 @@ export class SafeFetcher {
 		return Math.min(exp + jitter, this.maxRetryAfterMs);
 	}
 
-	/**
-	 * Fetch a URL. Supports conditional requests: pass the previous etag /
-	 * lastModified and a 304 is returned as { notModified: true }.
-	 */
 	async fetch(url, { etag, lastModified, accept } = {}) {
 		const start = this.assertAllowed(url);
 		if (!(await this.robotsAllowed(start))) {
@@ -287,13 +275,7 @@ export class SafeFetcher {
 	}
 }
 
-/**
- * Transport that serves previously captured official pages (see
- * test/fixtures/recorded/*). Unknown URLs fail with NOT_RECORDED, exactly like
- * an unreachable host, so failure handling is exercised too.
- */
 export function createRecordedTransport(records, { overrides = {} } = {}) {
-	// records: [{ url, text, sourceContentType, capturedAt }]
 	const byUrl = new Map(records.map((r) => [r.url, r]));
 	const transport = async function recordedTransport(url) {
 		if (overrides[url]) return overrides[url](url);

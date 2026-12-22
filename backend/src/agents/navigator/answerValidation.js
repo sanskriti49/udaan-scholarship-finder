@@ -13,8 +13,6 @@ export const evidenceAnswerSchema = z.strictObject({ assessments: z.array(assess
 const envelope = z.strictObject({ assessments: z.array(z.unknown()).max(30) });
 const keyOf = row => `${row.schemeId}:${row.requirementId}`;
 
-/** Diagnostics contain enums/indices/public IDs only, never model prose, source
- * text, validation issue values, user inputs, secrets or stack traces. */
 export function validateEvidenceAnswer(plan, packet, response) {
   const diagnostics = [], accepted = new Map(), rejected = new Map();
   const candidates = new Map(packet.context.candidates.map(c => [c.schemeId, c]));
@@ -62,12 +60,8 @@ export function validateEvidenceAnswer(plan, packet, response) {
     }
     if (row.status !== 'unknown' && !evidence.some(p => p.relation === (row.status === 'supported' ? 'supports' : 'contradicts'))) return fail('UNSUPPORTED_CONCLUSION');
     const requirement = packet.context.requirements.find(c => c.id === row.requirementId);
-    // Promotion alone does not establish the years for which funding is allowed.
-    // This is a necessary scope check, not proof that a duration permits this year.
     if (requirement?.field === 'studyYear' && row.status === 'supported'
       && !evidence.some(proof => /\b(?:years?|duration)\b/iu.test(proof.quote))) return fail('YEAR_SCOPE_MISSING');
-    // A renewal-document quote alone cannot close the independent progression
-    // question. Topic presence is necessary scope, never semantic entailment.
     if (requirement?.topic && row.status !== 'unknown'
       && !evidence.some(proof => policyTopics(proof.quote).includes(requirement.topic))) return fail('QUESTION_SCOPE_MISSING');
     if (requirement?.parts?.length && row.status === 'supported') {
@@ -76,13 +70,8 @@ export function validateEvidenceAnswer(plan, packet, response) {
       if (topics.some(topic => !evidence.some(proof => policyTopics(proof.quote).includes(topic)))) return fail('QUESTION_SCOPE_MISSING');
     }
     const recorded = candidate.requirements.find(c => c.id === row.requirementId);
-    // A verbatim award amount or expense cap can still be unrelated to the
-    // applicant income limit. Unknown recorded income needs a scoped clause.
     if (requirement?.field === 'incomeCeiling' && recorded.status === 'unknown' && row.status !== 'unknown'
       && !evidence.some(proof => policyTopics(proof.quote).includes('income'))) return fail('QUESTION_SCOPE_MISSING');
-    // Necessary evidence-coverage check, NOT semantic proof: a named category
-    // cannot be positively generalized from text naming only other categories.
-    // Missing audience language stays unknown, never an ineligibility decision.
     const audience = Array.isArray(requirement?.value) ? requirement.value : [requirement?.value];
     if (row.status === 'supported' && recorded.status === 'unknown' && requirement?.field === 'category' && requirement.operator === 'include'
       && audience.every(value => canonicalCategories.includes(value))) {
@@ -96,8 +85,6 @@ export function validateEvidenceAnswer(plan, packet, response) {
       status: conflict || entry.stale || entry.sourceChecks?.some(c => c.status === 'changed') ? 'unknown' : row.status });
   });
 
-  // Equivalent constraints must not receive incompatible conclusions even when
-  // the model references two different IDs. Roles stay distinct.
   const facts = new Map();
   for (const [key, row] of accepted) {
     const req = packet.context.requirements.find(c => c.id === row.requirementId);
@@ -109,9 +96,6 @@ export function validateEvidenceAnswer(plan, packet, response) {
   const reject = (key, code) => { const row = accepted.get(key); if (!row) return; accepted.delete(key); rejectedCount++; diagnostic(code, row.index, row); };
   for (const keys of facts.values()) if (new Set(keys.map(k => accepted.get(k).status).filter(s => s !== 'unknown')).size > 1) for (const key of keys) reject(key, 'CONTRADICTORY_ASSESSMENTS');
 
-  // Resolve a bounded dependency DAG before exposing any explanations. Unknown
-  // premises cannot support positive/negative conclusions. A cited, explicitly
-  // unknown explanation may retain a cited unknown premise without promoting it.
   const resolving = new Set(), resolved = new Map();
   const recordedSupport = key => { const split = key.indexOf(':'); return !rejected.has(key) && candidates.get(key.slice(0, split))?.requirements.some(c => c.id === key.slice(split + 1) && c.status === 'match'); };
   const usable = key => {

@@ -1,4 +1,3 @@
-// Small replay of existing evaluation infrastructure, never contacts a provider.
 import fs from 'node:fs/promises';
 import { runStudentCase } from './studentRunner.js';
 import { studentQuestions, loadStudentCorpus } from './studentQuestions.js';

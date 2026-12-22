@@ -1,4 +1,3 @@
-// Normalize values for parsing only. Original page text remains the evidence.
 export function normalizeDigits(value) {
   return String(value).normalize("NFC").replace(/[०-९]/g, digit =>
     String(digit.charCodeAt(0) - 0x0966));
@@ -16,7 +15,6 @@ export function readableText(text) {
   const broken = brokenChars.length + cidMatches.length * 3;
   if (letters.length < 40 || broken > Math.max(2, letters.length * 0.02)) return false;
 
-  // Catch legacy/unmapped font streams that turn words into symbol soup or 1-letter fragments.
   const nonSpace = cleaned.replace(/\s+/g, "");
   const symbols = nonSpace.match(/[~^`\\|{}[\]<>@#$%*=+]/g) || [];
   if (nonSpace.length > 0 && symbols.length > Math.max(6, nonSpace.length * 0.18)) return false;
@@ -66,8 +64,6 @@ function joinRowItems(row) {
   return line.replace(/[ \t]+$/g, "");
 }
 
-// Reconstruct PDF text in visual top-to-bottom, left-to-right reading order
-// using item coordinates, avoiding false spaces inside split words or dates.
 export function assemblePdfPageText(items) {
   if (!Array.isArray(items) || !items.length) return "";
 
@@ -83,7 +79,6 @@ export function assemblePdfPageText(items) {
     const scaleX = Math.hypot(a, b);
     const scaleY = Math.hypot(c, d);
     const fontSize = Math.max(6, scaleX || scaleY || Math.abs(item.height) || 10);
-    // Identify ~20-70 deg diagonal watermarks when real axis-aligned content exists.
     const diagonal = scaleX > 0 && Math.abs(b) > Math.abs(a) * 0.35 && Math.abs(a) > Math.abs(b) * 0.35;
     positioned.push({
       str: item.str,
@@ -106,7 +101,6 @@ export function assemblePdfPageText(items) {
   const candidates = axisAlignedChars >= 12 ? positioned.filter(item => !item.diagonal && item.str.length > 0) : positioned.filter(item => item.str.length > 0);
   if (!candidates.length) return "";
 
-  // Sort top-to-bottom (PDF y increases upward), then left-to-right.
   candidates.sort((left, right) => right.y - left.y || left.x - right.x);
 
   const rows = [];
@@ -163,12 +157,9 @@ function cleanOcrLine(raw) {
 function isNoiseLine(text, confidence) {
   if (!text) return true;
   if (/[\p{L}\p{N}]{2,}/u.test(text)) return false;
-  // Single isolated punctuation / stray border glyph with very low confidence.
   return confidence < 28 && !/\p{N}/u.test(text);
 }
 
-// Reconstruct clean OCR text using Tesseract block/line geometry when available.
-// Merges split two-column key/value bands back into horizontal lines while filtering pure speck noise.
 export function reconstructOcrText(data) {
   const blocks = Array.isArray(data?.blocks) ? data.blocks : null;
   if (!blocks || !blocks.length) {
@@ -211,8 +202,6 @@ export function reconstructOcrText(data) {
   const heights = rawLines.map(l => l.height).sort((a, b) => a - b);
   const medianHeight = heights[Math.floor(heights.length / 2)] || 20;
 
-  // Group horizontally aligned fragments (such as left-column labels and right-column values)
-  // that Tesseract placed in separate blocks at the same vertical line.
   const bands = [];
   for (const line of rawLines) {
     let matched = null;

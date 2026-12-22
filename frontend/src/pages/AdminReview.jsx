@@ -88,7 +88,6 @@ const ACRONYMS = new Set([
 ]);
 const SMALL = new Set(["OF", "FOR", "THE", "AND", "IN", "TO", "ON", "A", "AN"]);
 
-// Many source titles arrive in ALL CAPS. Show them in Title Case (display only).
 function prettyTitle(title) {
 	if (!title) return "";
 	const letters = title.replace(/[^A-Za-z]/g, "");

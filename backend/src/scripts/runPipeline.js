@@ -1,13 +1,3 @@
-/**
- * Scholarship pipeline CLI.
- *
- *   node src/scripts/runPipeline.js                  live crawl of all enabled sources → MongoDB
- *   node src/scripts/runPipeline.js --source=<id>    one source
- *   node src/scripts/runPipeline.js --replay         use recorded official captures instead of the network
- *   node src/scripts/runPipeline.js --dry-run        in-memory store, prints what would be stored (no DB needed)
- *
- * Exit code is non-zero if any source failed or was rejected.
- */
 import "dotenv/config";
 import mongoose from "mongoose";
 import { createPipeline, runPipeline } from "../pipeline/service.js";

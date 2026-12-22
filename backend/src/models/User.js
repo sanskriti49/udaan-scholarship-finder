@@ -37,8 +37,6 @@ const userSchema = new mongoose.Schema(
 	{ timestamps: true },
 );
 
-// Enforce database-level uniqueness for non-null Google IDs to prevent
-// check-then-save race conditions and multiple accounts sharing one Google identity.
 userSchema.index(
 	{ googleId: 1 },
 	{

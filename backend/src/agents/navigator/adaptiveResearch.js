@@ -75,8 +75,6 @@ export function observeResearch(session, name, args, output) {
   return state;
 }
 
-/** The menu is a capability boundary, not model-authored executable arguments.
- * Evidence opportunities determine candidates; they never establish eligibility. */
 export function researchActions(session, run, { maxCandidates = 5 } = {}) {
   const state = session.research, actions = [], used = new Set(state.attempts.map(a => a.key));
   const viewed = new Set(state.attempts.filter(a => a.tool === 'findGuidelinePassages').map(a => a.schemeId));
@@ -91,8 +89,6 @@ export function researchActions(session, run, { maxCandidates = 5 } = {}) {
     const targets = evidenceTargets(null, card.relationship === 'alternative' ? relatedRetrieval(session.retrieval) : session.retrieval, card.retrieval.conditions), covered = new Set(passages.flatMap(p => passageTargets(p, targets)));
     const gaps = targets.filter(t => !covered.has(t.id));
     const reads = state.attempts.filter(a => a.tool === 'findGuidelinePassages' && a.schemeId === card.schemeId && a.generation === (card.generation ?? ''));
-    // Word/topic coverage is only a location hint. An explicit open question
-    // deserves semantic review after reading, even if generic text shares its words.
     const questionProbe = state.decisions === 0 && viewed.has(card.schemeId) && targets.some(target => target.question && !target.topicOnly);
     if (card.research?.evidenceAvailable && reads.length < 2 && (!reads.length || gaps.length || questionProbe) && !reads.some(a => a.resultCount === 0)) {
       const focus = (gaps.length ? gaps : targets).map(t => t.id);
@@ -121,8 +117,6 @@ export function researchActions(session, run, { maxCandidates = 5 } = {}) {
     && !actions.some(action => ['findGuidelinePassages', 'retrieveOfficialGuideline'].includes(action.tool))) {
     add('searchScholarships', { scope: 'alternatives', query: fallbackQuery }, 'find_related_programmes');
   }
-  // A question is offered only for actual missing matching inputs, never to
-  // compensate for a missing document or repeat facts already in the brief.
   const missing = [...new Set(session.context.evaluations.flatMap(([, e]) => e.summary.missingFields))].filter(f => !known.has(f)).slice(0, 1);
   if (needsEligibilityClarification(session.retrieval) && missing.length && !state.clarified && !canPrepareFindings(session)) add('requestClarification', { fields: missing }, 'missing_student_information');
   return actions.slice(0, 20);
@@ -139,15 +133,11 @@ export function decisionMessages(session, actions, run) {
     previousActions: session.research.attempts.map(({ tool, schemeId, status, resultCount }) => ({ tool, schemeId, status, resultCount })),
     remainingTools: run.limits.maxToolCalls - run.usage.toolCalls, actions: actions.map(({ id, tool, args: { excludeEvidenceIds: ignored, ...args }, reason }) => ({ id, tool, args, reason })) };
   let messages = [{ role: 'system', content: DECISION_PROMPT }, { role: 'user', content: JSON.stringify(context) }];
-  // Preserve the actual research already performed before spending context on
-  // unread-candidate previews. Never shorten a quotation to fit the packet.
   while (JSON.stringify(messages).length > 14000 && context.candidates.some(c => c.policyPreview)) { delete context.candidates.findLast(c => c.policyPreview).policyPreview; messages[1].content = JSON.stringify(context); }
   while (JSON.stringify(messages).length > 14000 && context.evidence.length) { context.evidence.shift(); messages[1].content = JSON.stringify(context); }
   return JSON.stringify(messages).length <= 16000 ? messages : [];
 }
 
-/** An optional profile question must not withhold independently useful source
- * findings. This admits answering, never certifies eligibility or fills a fact. */
 export function canPrepareFindings(session) {
   const selected = researchSelections(session);
   return selected.some(selection => {

@@ -89,7 +89,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 	await t.test("handles concurrent googleLogin account creation race for same googleId", async () => {
 		const targetSub = "concurrent-sub-unique-101";
 
-		// Configure mock Google client returning tokens for two different emails claiming the same sub
 		const mockClient = {
 			verifyIdToken: async ({ idToken }) => {
 				const parts = idToken.split(".");
@@ -112,7 +111,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 		const reqA = { body: { credential: createMockJwtToken("concurrent.a@udaan.edu", targetSub) } };
 		const reqB = { body: { credential: createMockJwtToken("concurrent.b@udaan.edu", targetSub) } };
 
-		// Dispatch both requests concurrently to force a check-then-save race
 		await Promise.all([googleLogin(reqA, resA), googleLogin(reqB, resB)]);
 
 		const codes = [resA.code, resB.code].sort();
@@ -121,7 +119,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 		const conflictRes = resA.code === 409 ? resA : resB;
 		assert.equal(conflictRes.body.error?.code, "GOOGLE_ACCOUNT_MISMATCH");
 
-		// Verify database state: exactly one user in MongoDB has this googleId
 		const matchingUsers = await User.find({ googleId: targetSub });
 		assert.equal(matchingUsers.length, 1, "Database must strictly contain exactly one user with targetSub");
 	});
@@ -177,7 +174,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 			},
 		};
 
-		// Dispatch both link requests concurrently
 		await Promise.all([linkGoogleAccount(req1, res1), linkGoogleAccount(req2, res2)]);
 
 		const codes = [res1.code, res2.code].sort();
@@ -186,7 +182,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 		const conflictRes = res1.code === 409 ? res1 : res2;
 		assert.equal(conflictRes.body.error?.code, "GOOGLE_ACCOUNT_MISMATCH");
 
-		// Verify database state: only one user was linked to this googleId
 		const linkedUsers = await User.find({ googleId: targetSub });
 		assert.equal(linkedUsers.length, 1);
 	});
@@ -195,7 +190,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 		const testDb = mongoose.connection.useDb("migration_test_" + Date.now());
 		const usersCol = testDb.collection("users");
 
-		// Seed two users with identical non-null googleId
 		await usersCol.insertMany([
 			{ name: "User A", email: "a@dup.com", googleId: "duplicate-google-id-xyz" },
 			{ name: "User B", email: "b@dup.com", googleId: "duplicate-google-id-xyz" },
@@ -206,7 +200,6 @@ test("Google Auth Concurrency and Durability Suite against Real MongoDB", async 
 			err => err.message.includes("Aborting index creation: duplicate non-null googleId values detected"),
 		);
 
-		// Clean up duplicate and verify migration succeeds
 		await usersCol.deleteOne({ email: "b@dup.com" });
 		const result = await m007.up({ db: testDb, log: () => {} });
 		assert.equal(result.created, true);

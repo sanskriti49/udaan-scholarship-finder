@@ -12,8 +12,6 @@ import { NSP } from "../helpers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// SYNTHETIC markup modelled on the structure observed on the NSP listing.
-// It exercises the live-HTML code path; it is not a copy of the real page.
 const SYNTHETIC_NSP_HTML = `<!doctype html><html><body>
 <script>var x = "Scheme Open from : 01-01-1999";</script>
 <header><a href="/home"><img src="/logo.svg"></a><h6><b>Academic Year 2026-27</b></h6></header>
@@ -112,7 +110,6 @@ test("whitespace-tolerant quote location stores the exact matched text", () => {
 test("buildRequiredDocuments generates suggestions without invented mandatory requirements", async () => {
 	const { buildRequiredDocuments } = await import("../../src/pipeline/core/requiredDocuments.js");
 
-	// Baseline scheme
 	const baseline = buildRequiredDocuments({}, { fields: { title: "National Merit Scholarship" } });
 	const baselineCodes = baseline.map((d) => d.code);
 	assert.ok(baselineCodes.includes("AADHAAR"));
@@ -124,7 +121,6 @@ test("buildRequiredDocuments generates suggestions without invented mandatory re
 	assert.ok(!baselineCodes.includes("CASTE_CERT"));
 	assert.ok(baseline.every((d) => d.mandatory === false && d.verificationStatus === "suggested"));
 
-	// Means-tested, SC/ST, girl student scheme in UP
 	const specialized = buildRequiredDocuments(
 		{
 			familyIncome: { max: 250000 },
@@ -158,7 +154,6 @@ test("ruleEvaluator matches student held documents using code aliases", async ()
 		].map((doc) => ({ ...doc, mandatory: true, verificationStatus: "source_cited", evidence: { field: `requiredDocuments.${doc.code}`, quote: `${doc.name} is required`, snapshotId: "a".repeat(24), url: "https://example.gov.in/guidelines" } })),
 	};
 
-	// Student holds COLLEGE_ID (alias for ADMISSION_PROOF) and AADHAAR
 	const studentProfile = {
 		familyIncome: 200000,
 		gender: "Any",

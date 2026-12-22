@@ -58,7 +58,6 @@ def extract_pdf(data: bytes, settings: Settings, languages: str | None = None):
         for page in document:
             if page.rotation:
                 page.remove_rotation()
-        # Both engines see the same display orientation. The original bytes/hash remain untouched.
         with pdfplumber.open(io.BytesIO(document.tobytes())) as spatial:
             pages, tables, warnings, text_parts = [], [], [], []
             offset, partial = 0, False

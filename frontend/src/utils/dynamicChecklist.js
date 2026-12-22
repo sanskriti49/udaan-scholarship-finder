@@ -1,4 +1,3 @@
-// Preparation guidance never establishes a scheme's certificate validity rules.
 export function buildDynamicChecklist(scholarship) {
 	if (!scholarship) return [];
 	const docs = scholarship.requiredDocuments || [];

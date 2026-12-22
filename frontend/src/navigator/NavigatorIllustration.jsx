@@ -2,7 +2,6 @@ import { useState } from "react";
 
 const NOTES = ["Start with a good question.", "Find the line that matters.", "Leave with a next step."];
 
-// Native vector artwork follows Udaan's existing paper/comic illustration system.
 export default function NavigatorIllustration() {
 	const [note, setNote] = useState(0);
 	return <div className="nv-art">

@@ -1,4 +1,3 @@
-// Transient bridge. No history state, storage or API request carries scanner data.
 let draft = null;
 let expiry;
 export function stageEligibilityDraft(prefill, sourceDocLabel) {

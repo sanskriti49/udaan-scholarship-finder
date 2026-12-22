@@ -104,12 +104,11 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			};
 		};
 
-		// Seed clean published scheme, then log an existing_rejected_before_merge blocking proposal
 		await pipeline.upsert({ id: "nsp_central_sector", name: "NSP", authorityTier: 1, staleAfterHours: 72 }, makeSchemeDoc(snap1, 200000, "1"), {
 			blocking: false, guideline: null, at: new Date("2026-10-01T10:00:00Z"), runId: "r-clean", allIssues: [],
 		});
 		const blocked = makeSchemeDoc(snap2, 300000, "1");
-		blocked.cycles[0].opensAt = new Date("2026-12-01T00:00:00Z"); // bad opening date > close date!
+		blocked.cycles[0].opensAt = new Date("2026-12-01T00:00:00Z");
 		const blockedRes = await pipeline.upsert({ id: "nsp_central_sector", name: "NSP", authorityTier: 1, staleAfterHours: 72 }, blocked, {
 			blocking: true, guideline: null, at: new Date("2026-10-05T10:00:00Z"), runId: "r-bad",
 			allIssues: [{ code: "close_before_open", severity: "blocking", message: "Closing date precedes opening date." }],
@@ -134,10 +133,8 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 		const base = `http://127.0.0.1:${server.address().port}/api/scholarships`;
 
 		try {
-			// Student denied (403)
 			assert.equal((await fetch(`${base}/crawler/issues`, { headers: { Authorization: `Bearer ${studentToken}` } })).status, 403);
 
-			// Admin fetches queue & detail
 			const listRes = await (await fetch(`${base}/crawler/issues?status=open`, { headers: { Authorization: `Bearer ${adminToken}` } })).json();
 			assert.equal(listRes.count, 1);
 			assert.equal(listRes.data[0].publicationState, "published");
@@ -147,7 +144,6 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			assert.equal(detailRes.data.comparison.baseline.eligibility.familyIncome.max, 200000);
 			assert.equal(detailRes.data.comparison.proposed.eligibility.familyIncome.max, 300000);
 
-			// Admin fixes dates, verifies quote, approves atomically -> concurrent second call with different requestId gets 409!
 			const reqId = randomUUID();
 			const approvePayload = {
 				requestId: reqId,
@@ -172,7 +168,7 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			assert.equal(updatedScheme.eligibility.familyIncome.max, 300000);
 			assert.equal(updatedScheme.rules[0].targetValue, 300000);
 			const versions = await ScholarshipVersion.find({ schemeKey }).lean();
-			assert.equal(versions.length, 2); // FIRST_OBSERVED + review approval
+			assert.equal(versions.length, 2);
 			const eligVersions = await EligibilityRuleVersion.find({ schemeKey }).lean();
 			assert.equal(eligVersions.length, 2);
 			const issueDoc = await IngestionIssue.findById(issueId).lean();
@@ -180,7 +176,6 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			assert.equal(issueDoc.auditTrail.length, 1);
 			assert.equal(issueDoc.auditTrail[0].actorEmail, "reviewer@udaan.test");
 
-			// SourceSnapshot schema-level immutability & delete guard
 			await assert.rejects(
 				SourceSnapshot.deleteOne({ _id: snap1.id }),
 				/immutable and cannot be deleted/i,
@@ -194,7 +189,6 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			assert.equal(afterImmutableTry.text, beforeImmutableTry.text);
 			assert.equal(afterImmutableTry.textHash, beforeImmutableTry.textHash);
 
-			// Seed an unpublished needs_review scholarship + version + unrelated scheme to test public HTTP isolation on real Mongo
 			const draftScheme = await Scholarship.create({
 				schemeKey: "nsp:mongo:hidden-draft",
 				slug: "mongo-hidden-draft",
@@ -220,13 +214,11 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 				observedAt: new Date("2026-10-05T10:00:00Z"),
 			});
 
-			// Public GET detail & history must 404 for unpublished/needs_review
 			assert.equal((await fetch(`${base}/mongo-hidden-draft`)).status, 404);
 			assert.equal((await fetch(`${base}/${draftScheme._id}`)).status, 404);
 			assert.equal((await fetch(`${base}/mongo-hidden-draft/history`)).status, 404);
 			assert.equal((await fetch(`${base}/${draftScheme._id}/history`)).status, 404);
 
-			// Public replay on published scheme must NOT accept another scheme's versionKey!
 			const crossReplay = await fetch(`${base}/${updatedScheme._id}/replay`, {
 				method: "POST",
 				headers: { "content-type": "application/json" },
@@ -237,7 +229,6 @@ test("real MongoDB HTTP workflow: admin lists, verifies evidence, approves corre
 			});
 			assert.equal(crossReplay.status, 404);
 
-			// Real MongoDB merge_conflict rejection restores trusted published baseline AND logs ScholarshipVersion + auditTrail
 			await Scholarship.updateOne(
 				{ schemeKey },
 				{ $set: { "publication.state": "needs_review", amount: { value: 99999, currency: "INR", period: "yearly" } } },
@@ -313,7 +304,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 		const adminToken = jwt.sign({ id: String(adminUser._id) }, process.env.JWT_SECRET);
 		const store = new MongoStore();
 
-		// 1. SourceSnapshot html immutability & write-blocking across Mongoose APIs
 		const snapText = "Immutable Scheme\nAnnual family income ceiling Rs 200000.\nAward Rs 20000 per year.\nCloses 31-10-2026 AY 2026-27.";
 		const textHash = crypto.createHash("sha256").update(snapText).digest("hex");
 		const htmlA = "<html><body><div>Immutable v1</div></body></html>";
@@ -345,7 +335,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 		assert.equal(snapReused.reused, true);
 		assert.equal(snapReused.id, snapA.id);
 
-		// Different HTML with same textHash creates a NEW snapshot and keeps snapA.html untouched!
 		const snapB = await store.saveSnapshot({
 			sourceId: "nsp_central_sector",
 			url: "https://scholarships.gov.in/immutable.html",
@@ -363,7 +352,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 		assert.equal((await SourceSnapshot.findById(snapA.id).lean()).html, htmlA);
 		assert.equal((await SourceSnapshot.findById(snapB.id).lean()).html, htmlB);
 
-		// Blocked mutation/deletion paths on SourceSnapshot
 		await assert.rejects(SourceSnapshot.updateOne({ _id: snapA.id }, { $set: { html: "<html>tampered</html>" } }), /immutable/i);
 		await assert.rejects(SourceSnapshot.updateOne({ _id: snapA.id }, { $set: { text: "tampered" } }), /immutable/i);
 		await assert.rejects(SourceSnapshot.updateMany({}, { $set: { lastSeenAt: new Date() } }), /immutable/i);
@@ -380,11 +368,9 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 		await assert.rejects(snapDoc.save(), /immutable/i);
 		snapDoc.unmarkModified("html");
 		await assert.rejects(snapDoc.deleteOne(), /immutable/i);
-		// Allowlisted refresh of lastSeenAt succeeds
 		await SourceSnapshot.updateOne({ _id: snapA.id }, { $set: { lastSeenAt: new Date("2026-10-04T00:00:00.000Z") } });
 		assert.equal((await SourceSnapshot.findById(snapA.id).lean()).html, htmlA);
 
-		// 2. Two concurrent issues for the same scholarship: HTTP race WITHOUT concurrency tokens & approve-vs-reject race
 		const schemeKey = "nsp:mongo:cas-race";
 		const at1 = new Date("2026-10-01T10:00:00.000Z");
 		const v2IncText = "Immutable Scheme\nAnnual family income ceiling Rs 300000.\nAward Rs 20000 per year.\nCloses 31-10-2026 AY 2026-27.";
@@ -490,7 +476,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 		const base = `http://127.0.0.1:${server.address().port}/api/scholarships`;
 
 		try {
-			// Simultaneous HTTP approvals of issue1 and issue2 WITHOUT concurrency tokens
 			const [r1, r2] = await Promise.all([
 				fetch(`${base}/crawler/issues/${issue1.id}/approve`, {
 					method: "POST",
@@ -506,7 +491,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 			const statuses = [r1.status, r2.status].sort((a, b) => a - b);
 			assert.deepEqual(statuses, [200, 409], "Exactly one concurrent approval wins and the other gets 409");
 
-			// Losing issue cannot be approved later without stale rejection protection
 			const loserId = r1.status === 409 ? issue1.id : issue2.id;
 			const staleAfter = await fetch(`${base}/crawler/issues/${loserId}/approve`, {
 				method: "POST",
@@ -515,7 +499,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 			});
 			assert.equal(staleAfter.status, 409);
 
-			// 3. Stage 2 crash simulation directly on MongoDB -> public endpoint keeps published state -> reconcile completes!
 			const currentAfterWin = await store.getScholarship(schemeKey);
 			await store.upsertIssue({
 				sourceId: "nsp_central_sector",
@@ -555,7 +538,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 				crashSvc.approveIssue({ issueId: issue3.id, actor: adminUser, body: { requestId: crashReqId, reason: "Trigger stage 2 crash" } }),
 				/MONGO_STAGE2_ABORT/,
 			);
-			// Public endpoint MUST still expose pre-crash value until Stage 3 CAS commits!
 			await flushHttpCache();
 			const duringCrashPub = await (await fetch(`${base}/${currentAfterWin.id}`)).json();
 			assert.equal(duringCrashPub.data.amount.value, beforeAmount);
@@ -563,7 +545,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 			assert.equal(stagedIssueDoc.status, "approved");
 			assert.equal(stagedIssueDoc.review.publicationPending, true);
 
-			// Recover via idempotent requestId replay or reconcile
 			const recoverSvc = createReviewService({ store, clearCache: flushHttpCache });
 			const recRes = await recoverSvc.approveIssue({ issueId: issue3.id, actor: adminUser, body: { requestId: crashReqId, reason: "Trigger stage 2 crash" } });
 			assert.equal(recRes.idempotent, true);
@@ -572,7 +553,6 @@ test("real MongoDB durability: SourceSnapshot html/content immutability, multi-i
 			assert.equal(postCrashPub.data.amount.value, 45000);
 			assert.equal((await IngestionIssue.findById(issue3.id).lean()).review.publicationPending, false);
 
-			// 4. Approve vs Reject race on the SAME scholarship (one issue approving vs another merge_conflict issue rejecting)
 			const afterCrashBaseline = await store.getScholarship(schemeKey);
 			await store.upsertIssue({
 				sourceId: "nsp_central_sector",
@@ -813,7 +793,6 @@ test("real MongoDB public isolation across all 3 approval stages on an already-p
 			assert.equal(res.issue.status, "approved");
 			assert.equal(res.issue.review.publicationPending, false);
 
-			// After Stage 3 commits: new amount, cycle, history (2), and replay (eligible for 250k) are now public!
 			await flushHttpCache();
 			const postDetail = await (await fetch(`${base}/${baseline.id}`)).json();
 			assert.equal(postDetail.data.amount.value, 35000);
@@ -974,21 +953,18 @@ test("real MongoDB child-process SIGKILL crash recovery at Stage 1, Stage 2, and
 		return { schemeKey, issue };
 	};
 
-	// 1. SIGKILL after Stage 1 (afterScholarshipVersion, before Stage 2)
 	{
 		const { schemeKey, issue } = await seedCase("stage1");
 		const reqId = randomUUID();
 		const exitInfo = await runSigkillWorker({ issueId: issue.id, requestId: reqId, hookName: "afterScholarshipVersion" });
 		assert.equal(exitInfo.signal, "SIGKILL", `Worker must terminate via SIGKILL (stderr: ${exitInfo.stderr})`);
 
-		// Scholarship & cycle untouched; staged versions exist ONLY as publicationState: "staged"
 		assert.equal((await Scholarship.findOne({ schemeKey }).lean()).amount.value, 20000);
 		assert.ok(new Date((await ScholarshipCycle.findOne({ schemeKey }).lean()).closesAt).toISOString().startsWith("2026-10-31"));
 		assert.equal((await IngestionIssue.findById(issue.id).lean()).status, "open");
 		assert.equal(await ScholarshipVersion.countDocuments({ schemeKey, publicationState: "staged" }), 1);
 		assert.equal(await EligibilityRuleVersion.countDocuments({ schemeKey, publicationState: "staged" }), 1);
 
-		// Wait past short 100ms lease so fresh process can reclaim and complete cleanly without duplicate versions
 		await new Promise((r) => setTimeout(r, 140));
 		const freshSvc = createReviewService({ store });
 		const rec = await freshSvc.approveIssue({ issueId: issue.id, actor: adminUser, body: { requestId: reqId, reason: "SIGKILL recovery test" } });
@@ -1000,7 +976,6 @@ test("real MongoDB child-process SIGKILL crash recovery at Stage 1, Stage 2, and
 		assert.equal(await EligibilityRuleVersion.countDocuments({ schemeKey, publicationState: "staged" }), 0);
 	}
 
-	// 2. SIGKILL after Stage 2 (afterStage2IssueApproved, before Stage 3)
 	{
 		const { schemeKey, issue } = await seedCase("stage2");
 		const reqId = randomUUID();
@@ -1030,7 +1005,6 @@ test("real MongoDB child-process SIGKILL crash recovery at Stage 1, Stage 2, and
 		assert.equal(await ScholarshipVersion.countDocuments({ schemeKey, publicationState: "staged" }), 0);
 	}
 
-	// 3. SIGKILL mid-Stage 3 (after Scholarship CAS published, before cycles/versions promoted & publicationPending cleared)
 	{
 		const { schemeKey, issue } = await seedCase("stage3");
 		const reqId = randomUUID();
@@ -1056,7 +1030,6 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 	await mongoose.connection.db.dropDatabase();
 	const db = mongoose.connection.db;
 
-	// 1. Insert raw pre-upgrade legacy documents WITHOUT reviewVersion, reviewFence, reviewLock, htmlHash, versionKey, or publicationState
 	const legacySchemeId = new mongoose.Types.ObjectId();
 	const legacySchemeKey = "nsp:mongo:legacy-compat";
 	const legacyText = "Legacy Compat Scheme\nAnnual family income ceiling Rs 200000.\nAward Rs 15000 per year.\nCloses 31-10-2026 AY 2026-27.";
@@ -1108,7 +1081,6 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 		verified: true,
 		dataHash: "legacy_data_hash_1",
 	});
-	// Multiple legacy ScholarshipVersions WITHOUT versionKey or publicationState
 	await db.collection("scholarshipversions").insertMany([
 		{ scholarship: legacySchemeId, schemeKey: legacySchemeKey, changeType: "FIRST_OBSERVED", summary: "Legacy v1", observedAt: new Date("2026-09-01T10:00:00.000Z") },
 		{ scholarship: legacySchemeId, schemeKey: legacySchemeKey, changeType: "AWARD_UPDATE", summary: "Legacy v2", observedAt: new Date("2026-09-02T10:00:00.000Z") },
@@ -1128,7 +1100,6 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 		lastSeenAt: new Date("2026-09-10T10:00:00.000Z"),
 	});
 
-	// Creating all new indexes against pre-upgrade documents must succeed cleanly!
 	await Promise.all([
 		SourceSnapshot.createIndexes(),
 		Scholarship.createIndexes(),
@@ -1138,7 +1109,6 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 		IngestionIssue.createIndexes(),
 	]);
 
-	// Re-ingesting same text on legacy SourceSnapshot without htmlHash reuses existing snapshot cleanly
 	const store = new MongoStore();
 	const reusedLegacySnap = await store.saveSnapshot({
 		sourceId: "nsp_central_sector",
@@ -1154,12 +1124,10 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 	assert.equal(reusedLegacySnap.reused, true);
 	assert.equal(reusedLegacySnap.id, String(snapInsert.insertedId));
 
-	// Legacy issue (missing reviewFence) + legacy scholarship (missing reviewVersion) can be claimed and updated cleanly
 	const claimedLegacy = await store.claimIssueReview(String(legacyIssueRes.insertedId), { claimId: "c-leg-1", at: new Date(), leaseMs: 10_000 });
 	assert.equal(claimedLegacy.reviewFence, 1);
 	await store.releaseIssueReviewClaim(String(legacyIssueRes.insertedId), "c-leg-1");
 
-	// 2. Active admin review lock blocks Pipeline.upsert, Pipeline.refreshStatuses, and direct MongoStore.saveScholarship!
 	const lockHeld = await store.claimScholarshipLock(legacySchemeKey, { claimId: "admin-lock-1", issueId: String(legacyIssueRes.insertedId), fence: 1, at: new Date(), leaseMs: 30_000 });
 	assert.ok(lockHeld?.reviewLock?.claimId === "admin-lock-1");
 
@@ -1197,7 +1165,6 @@ test("real MongoDB writer concurrency locks & pre-upgrade legacy document + inde
 	assert.equal(pipeLockedRes.outcome, "skipped_locked");
 	assert.equal((await Scholarship.findById(legacySchemeId).lean()).amount.value, 15000);
 
-	// Background refreshStatuses must also skip locked scholarship cleanly without crashing or overwriting
 	await pipeline.refreshStatuses();
 	assert.equal((await Scholarship.findById(legacySchemeId).lean()).amount.value, 15000);
 

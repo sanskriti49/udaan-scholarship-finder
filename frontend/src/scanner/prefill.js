@@ -1,5 +1,4 @@
 import { parseMoney } from './extract.js';
-// Only explicit, unambiguous details can be offered to the eligibility form.
 export function eligiblePrefill(type, fields) {
   const value = key => !fields[key]?.ambiguous ? String(fields[key]?.value || '').trim() : '';
   if (type === 'income') {

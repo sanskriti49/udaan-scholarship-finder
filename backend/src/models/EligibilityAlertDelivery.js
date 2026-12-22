@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 
-// Permanent receipt survives inbox dismissal and job retention cleanup.
 const schema = new mongoose.Schema({
 	user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 	scholarship: { type: mongoose.Schema.Types.ObjectId, ref: "Scholarship", required: true },

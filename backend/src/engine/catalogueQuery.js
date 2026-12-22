@@ -1,5 +1,3 @@
-// Only canonicalize values whose database spelling is known. Free text, IDs and
-// unknown parameters retain their case and whitespace in the cache identity.
 const enumValues = {
 	level: ["All", "Class 10", "Class 12", "UG", "PG", "PhD", "Diploma"],
 	category: ["All", "Government", "STEM", "Women", "SC / ST / OBC", "Need based", "Welfare based", "Minority", "Merit based"],
@@ -26,14 +24,11 @@ export function canonicalizeCatalogueQuery(query = {}) {
 		const normalize = v => typeof v === "string" ? (whitelist.get(v.trim().toLowerCase()) ?? v) : v;
 		if (!multiSelect.has(key)) return [key, normalize(value)];
 		const values = (Array.isArray(value) ? value : [value]).flatMap(v => typeof v === "string" ? v.split(",") : [v]);
-		// These filters are unordered OR sets in the catalogue controller.
 		if (values.every(v => typeof v === "string")) return [key, [...new Set(values.map(normalize))].sort().join(",")];
 		return [key, value];
 	}));
 }
 
-// Type tags prevent repeated parameters, comma values and nested objects from
-// accidentally sharing an identity when their controller behavior differs.
 export function serializeQueryValue(value) {
 	if (typeof value === "string") return value.startsWith("~") ? `~${value}` : value;
 	const stable = v => Array.isArray(v) ? ["array", v.map(stable)] : v && typeof v === "object"

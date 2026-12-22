@@ -15,8 +15,6 @@ export const admissionIntent = {
 	],
 };
 
-/** Synthetic limits deliberately are NOT the actual schemes' policy. This
- * exercises the supplied brief and configurable rules without hardcoding advice. */
 export function admissionFixture() {
 	const f = researchFixture({ linkedPdf: true });
 	const clause = 'SYNTHETIC TEST ONLY: Students admitted to an undergraduate engineering course may apply. Admission to an approved institution must also be confirmed.';

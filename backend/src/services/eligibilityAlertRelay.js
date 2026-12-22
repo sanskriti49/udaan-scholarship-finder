@@ -8,7 +8,6 @@ export async function relayEligibilityAlerts({ Version = EligibilityRuleVersion,
 	}] }).sort({ observedAt: 1 }).lean().cursor();
 	let queued = 0;
 	for await (const version of versions) {
-		// A version written before a failed scholarship save is not a published event.
 		const record = await Scheme.findOne({ _id: version.scholarship }).lean();
 		if (!record) continue;
 		if (String(record.eligibilityVersion) !== String(version._id)) {

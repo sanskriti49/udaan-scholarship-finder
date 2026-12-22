@@ -1,4 +1,3 @@
-// Read-only export of Navigator's public catalogue and referenced official snapshots.
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { gzipSync } from 'node:zlib';

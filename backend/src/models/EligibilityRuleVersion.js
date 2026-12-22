@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 
-// The rule snapshot is immutable. Only the delivery state is updated after insertion.
 const schema = new mongoose.Schema({
 	scholarship: { type: mongoose.Schema.Types.ObjectId, ref: "Scholarship", required: true, immutable: true },
 	schemeKey: { type: String, required: true, immutable: true },

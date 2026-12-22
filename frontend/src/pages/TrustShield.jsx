@@ -13,7 +13,6 @@ import HeroScamDemo from "../components/HeroScamDemo";
 const focusRing =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200 focus-visible:ring-offset-0";
 
-// Left column width shared by the scanner and rules sections so they line up.
 const SIDE_COL = "lg:grid-cols-[18rem_1fr]";
 
 const PRESETS = [
@@ -133,7 +132,6 @@ export default function TrustShield() {
 			});
 	}, []);
 
-	// One path for every scan: form submit, presets and the hero demo.
 	const runScan = async ({ url = "", text = "" }) => {
 		if (analyzing) return;
 		setAnalyzing(true);
@@ -192,7 +190,6 @@ export default function TrustShield() {
 			<PageStyles />
 			<MotionStyles />
 
-			{/* Hero */}
 			<section className="mx-auto max-w-7xl px-5 pt-12 pb-16 sm:px-8 md:pt-20">
 				<div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
 					<div>
@@ -222,7 +219,6 @@ export default function TrustShield() {
 			</section>
 
 			<div className="mx-auto max-w-7xl space-y-24 px-5 sm:px-8">
-				{/* Scanner */}
 				<section
 					ref={scannerRef}
 					className={`grid scroll-mt-8 gap-10 lg:gap-14 ${SIDE_COL}`}
@@ -340,7 +336,6 @@ export default function TrustShield() {
 							<VerifyingCard active={analyzing} steps={SCAN_STEPS} />
 						</div>
 
-						{/* Result */}
 						{result && verdict && (
 							<section
 								key={scanId}
@@ -464,7 +459,6 @@ export default function TrustShield() {
 					</div>
 				</section>
 
-				{/* Official portals */}
 				<section>
 					<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
 						<div>
@@ -532,7 +526,6 @@ export default function TrustShield() {
 					</div>
 				</section>
 
-				{/* Rules */}
 				<section
 					className={`grid gap-8 border-t-[1.5px] border-emerald-950 pt-10 lg:gap-14 ${SIDE_COL}`}
 				>

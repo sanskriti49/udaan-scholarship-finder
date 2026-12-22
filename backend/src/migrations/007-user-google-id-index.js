@@ -1,15 +1,8 @@
 export const id = "007-user-google-id-index";
 
-/**
- * Ensures strict uniqueness for non-null Google IDs across all users.
- * Checks for existing duplicate non-null googleId values before index creation
- * and aborts with a descriptive conflict report if any collision exists.
- * Does not silently delete or merge user accounts.
- */
 export async function up({ db, models, log = console.log }) {
 	const users = db.collection("users");
 
-	// 1. Check for any existing non-null googleId collisions
 	const duplicates = await users
 		.aggregate([
 			{ $match: { googleId: { $type: "string" } } },
@@ -37,7 +30,6 @@ export async function up({ db, models, log = console.log }) {
 		);
 	}
 
-	// 2. Build the partial unique index
 	await users.createIndex(
 		{ googleId: 1 },
 		{

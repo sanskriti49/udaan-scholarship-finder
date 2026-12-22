@@ -33,7 +33,6 @@ async function runTests() {
 	await connectDB();
 
 	try {
-		// TEST 1: Redis Configuration & BullMQ Connection Separation
 		console.log("--- TEST 1: Redis & BullMQ Configuration Integrity ---");
 		const rawConfig = getRedisConfig();
 		console.log("Redis raw configuration parsed:", typeof rawConfig === "string" ? "URL String" : rawConfig.host);
@@ -48,7 +47,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 1 PASSED (BullMQ connection safely separated)");
 
-		// TEST 2: Deterministic Cache Key Generation
 		console.log("\n--- TEST 2: Deterministic Cache Key Generation ---");
 		const reqA = {
 			baseUrl: "/api/scholarships",
@@ -72,7 +70,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 2 PASSED (Deterministic sorting verified)");
 
-		// TEST 3: Fail-Open Cache Middleware Execution
 		console.log("\n--- TEST 3: Fail-Open Cache Middleware Behavior ---");
 		const mockReq = {
 			method: "GET",
@@ -115,9 +112,8 @@ async function runTests() {
 		}
 		console.log("✓ TEST 3 PASSED (Cache middleware behavior verified)");
 
-		// TEST 4: Queue Configuration & Job Scheduling Logic
 		console.log("\n--- TEST 4: BullMQ Reminder Queue & Job Deduplication ---");
-		const futureDeadline = new Date(Date.now() + 10 * 86400000); // 10 days in future
+		const futureDeadline = new Date(Date.now() + 10 * 86400000);
 		const testJobParams = {
 			userId: new mongoose.Types.ObjectId().toString(),
 			email: "student.queue.test@udaan.edu",
@@ -141,7 +137,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 4 PASSED (Queue scheduling and deduplication logic verified)");
 
-		// TEST 5: Worker Concurrency & Configuration
 		console.log("\n--- TEST 5: Worker Configuration ---");
 		const worker = createReminderWorker();
 		console.log("Worker initialized with concurrency:", worker.opts.concurrency);
@@ -150,7 +145,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 5 PASSED (Worker concurrency is 5)");
 
-		// TEST 6: Expired Deadline Guard
 		console.log("\n--- TEST 6: Expired Deadline Guard ---");
 		const pastDeadline = new Date(Date.now() - 2 * 86400000);
 		const expiredJob = await scheduleDeadlineReminder({

@@ -1,19 +1,5 @@
 import { DAY_MS, HOUR_MS, formatIstDate } from "./time.js";
 
-/**
- * Status is computed from official cycle dates and the time they were last
- * verified. It never assumes a date that was not published.
- *
- *   upcoming      opensAt in the future
- *   open          opensAt passed, closesAt in the future
- *   closing_soon  open and closesAt within `closingSoonDays`
- *   closed        closesAt passed
- *   unknown       dates missing, or official sources disagree about the window
- *
- * `stale` is reported separately: a record not re-verified within its source's
- * staleAfterHours keeps its last known status but is flagged, so the UI can say
- * "last confirmed on …" instead of silently presenting old data as current.
- */
 export function computeStatus(record, now = new Date(), { closingSoonDays = 7 } = {}) {
 	const nowMs = now.getTime();
 	const cycle = record?.currentCycle || null;
@@ -63,7 +49,6 @@ export function computeStatus(record, now = new Date(), { closingSoonDays = 7 } 
 	return result("open", `Applications${ay}${renewal} are open until ${formatIstDate(new Date(closesAt))}.`);
 }
 
-/** Sort key that puts unknown deadlines last without inventing a date. */
 export function sortDeadline(cycle) {
 	return cycle?.closesAt ? new Date(cycle.closesAt) : null;
 }

@@ -1,10 +1,5 @@
 import mongoose from "mongoose";
 
-/**
- * One application window of a scheme for one academic year and application
- * type. A new academic year creates a new document; older cycles are never
- * overwritten, so history ("what were the AY 2025-26 dates?") is preserved.
- */
 const scholarshipCycleSchema = new mongoose.Schema(
 	{
 		schemeKey: { type: String, required: true },

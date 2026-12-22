@@ -3,10 +3,6 @@ import Notification from "../models/Notification.js";
 import { notificationService } from "../services/notificationService.js";
 import { notificationScheduler } from "../jobs/notificationScheduler.js";
 
-/**
- * GET /api/notifications
- * Paginated list of notifications for the authenticated user
- */
 export const getNotifications = async (req, res) => {
 	try {
 		const page = parseInt(req.query.page, 10) || 1;
@@ -57,10 +53,6 @@ export const getNotifications = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/notifications/unread-count
- * Fast endpoint for navbar badge
- */
 export const getUnreadCount = async (req, res) => {
 	try {
 		const unreadCount = await Notification.countDocuments({
@@ -83,10 +75,6 @@ export const getUnreadCount = async (req, res) => {
 	}
 };
 
-/**
- * PATCH /api/notifications/:id/read
- * Mark a single notification as read
- */
 export const markAsRead = async (req, res) => {
 	try {
 		const { id } = req.params;
@@ -124,10 +112,6 @@ export const markAsRead = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/notifications/mark-all-read
- * Mark all notifications as read for current user
- */
 export const markAllAsRead = async (req, res) => {
 	try {
 		await Notification.updateMany(
@@ -148,10 +132,6 @@ export const markAllAsRead = async (req, res) => {
 	}
 };
 
-/**
- * DELETE /api/notifications/:id
- * Delete/dismiss a notification
- */
 export const deleteNotification = async (req, res) => {
 	try {
 		const { id } = req.params;
@@ -163,8 +143,6 @@ export const deleteNotification = async (req, res) => {
 			});
 		}
 
-		// Retain eligibility records as hidden receipts while an email retry may
-		// still need them. Dismissing a pending alert must never resurrect it.
 		let deleted = await Notification.findOneAndUpdate({
 			_id: id, user: req.user._id, type: "ELIGIBILITY_CHANGED",
 		}, { $set: { isDismissed: true, isRead: true, readAt: new Date() } }, { new: true });
@@ -194,10 +172,6 @@ export const deleteNotification = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/notifications/preferences
- * Retrieve user's notification preferences
- */
 export const getPreferences = async (req, res) => {
 	try {
 		const preferences = await notificationService.getPreferences(req.user._id);
@@ -214,10 +188,6 @@ export const getPreferences = async (req, res) => {
 	}
 };
 
-/**
- * PUT /api/notifications/preferences
- * Update user's notification preferences
- */
 export const updatePreferences = async (req, res) => {
 	try {
 		const updated = await notificationService.updatePreferences(
@@ -238,10 +208,6 @@ export const updatePreferences = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/notifications/test
- * Trigger an instant test notification
- */
 export const sendTestNotification = async (req, res) => {
 	try {
 		const notification = await notificationService.sendTestNotification(
@@ -261,10 +227,6 @@ export const sendTestNotification = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/notifications/trigger-job
- * Manual trigger for scheduled jobs (Admin / Dev)
- */
 export const triggerSchedulerJob = async (req, res) => {
 	try {
 		const { jobName } = req.body;

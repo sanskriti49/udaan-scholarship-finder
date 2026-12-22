@@ -1,21 +1,6 @@
 import crypto from "crypto";
 import { ACTIONABLE_SEVERITIES, computeIssueNotificationFingerprint } from "../core/reviewNotifications.js";
 
-/**
- * Store contract used by the pipeline (implemented by MemoryStore and MongoStore):
- *
- *   getSourceState(sourceId) / saveSourceState(state)
- *   getLatestSnapshot(url) / getSnapshot(id) / saveSnapshot(snapshot) / touchSnapshot(id, at)
- *   saveDocumentExtraction(artifact) / getLatestDocumentExtraction(url, canonicalTextHash)
- *   getScholarship(schemeKey) / findByLegacySlug(slug) / listScholarships({ primarySourceId })
- *   saveScholarship(record)
- *   getCycle(schemeKey, academicYear, applicationType) / listCycles(schemeKey) / saveCycle(cycle)
- *   addVersion(version) / listVersions(schemeKey)
- *   upsertIssue(issue) / resolveIssues({ sourceId, schemeKey, keepKeys }) / listIssues(filter)
- *   saveRun(run) / listRuns(sourceId)
- *
- * All methods return plain objects. Nothing in the contract deletes records.
- */
 const clone = (v) => (v === undefined ? undefined : structuredClone(v));
 const newId = () => crypto.randomBytes(12).toString("hex");
 

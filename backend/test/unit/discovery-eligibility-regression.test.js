@@ -216,8 +216,8 @@ test('12. Research summary counts supported findings consistently even when fund
     ],
   };
   const s = researchSummary(plan);
-  assert.equal(s.counts.promising, 0); // conservative recommendation group unchanged
-  assert.equal(s.supportedFindingsCount, 2); // matches the 2 green "Fits" pills!
+  assert.equal(s.counts.promising, 0);
+  assert.equal(s.supportedFindingsCount, 2);
   assert.equal(s.schemesWithSupportCount, 2);
   assert.equal(s.retainedCount, 2);
 });

@@ -9,8 +9,6 @@ export const YASHASVI_ID = '6acb5f02c4c1eab76fe8a5f9';
 export function savedReplayFixture() {
   const data = JSON.parse(fs.readFileSync(new URL('fixtures/navigator-saved-replay.json', import.meta.url)));
   const source = quote => ({ messageIndex: 0, quote });
-  // Reviewed semantic fixture. This is NOT a claim that a live model now
-  // extracts these roles correctly. The historical output is retained separately.
   const intent = { objective: 'Find funding for the intended engineering pathway', searchQuery: 'engineering scholarships', questions: [], ambiguities: [], constraints: [
     { field: 'category', role: 'applicant_current', operator: 'include', value: 'OBC', source: source('OBC') },
     { field: 'gender', role: 'applicant_current', operator: 'include', value: 'Female', source: source('girl') },
@@ -24,8 +22,6 @@ export function savedReplayFixture() {
   return { ...data, now: data.capturedAt, intent, repository };
 }
 
-// Independently reviewed expected source block, not a keyword-based answer
-// generator. Unknown income/admission/domicile receive no positive assertion.
 export function reviewedReplayAnswer(messages) {
   const packet = JSON.parse(messages.at(-1).content), up = packet.candidates.find(c => c.schemeId === UP_ID), pragati = packet.candidates.find(c => c.schemeId === PRAGATI_ID);
   if (!up) throw new Error('The relevant UP source was omitted from the evidence packet');

@@ -1,5 +1,3 @@
-// Opt-in diagnostic. Synthetic requests only; production quota reservations are retained.
-// Run from backend: node src/scripts/evaluateNavigatorIntent.js --live-free
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import dns from 'node:dns';
@@ -35,7 +33,7 @@ if (!process.argv.includes('--live-free')) {
       await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 10000, autoIndex: false });
     }
     store = createMongoRunStore({ db: mongoose.connection.db });
-    await store.initialize(); // Idempotent existing index setup; no catalogue mutations.
+    await store.initialize();
     for (const item of cases) {
       let transport = null;
       const provider = createGroqProvider({ ...config, fetchImpl: async (...args) => {
@@ -57,7 +55,6 @@ if (!process.argv.includes('--live-free')) {
         const response = await provider.complete({ mode: 'research_intent', messages: [{ role: 'system', content: INTENT_PROMPT }, ...messages],
           reserveCall: () => store.reserveModel(lease, config) });
         await store.recordUsage(lease, response.usage);
-        // Synthetic inputs only. Record validation categories, never hidden reasoning or raw provider bodies.
         try {
           const raw = JSON.parse(response.message.tool_calls?.[0]?.function.arguments ?? 'null');
           const validated = researchIntentSchema.safeParse(raw);
@@ -76,7 +73,6 @@ if (!process.argv.includes('--live-free')) {
       results.push(result); console.log(JSON.stringify(result));
       await store.forget(ownerId, run._id); run = null;
       if (result.error === 'PROVIDER_QUOTA' || result.error === 'QUOTA_EXHAUSTED' || result.error === 'PROVIDER_AUTH') break;
-      // No retries. Space requests to avoid spending the TPM allowance in a burst.
       if (results.length < cases.length) await new Promise(resolve => setTimeout(resolve, 60000));
     }
   } catch (error) {

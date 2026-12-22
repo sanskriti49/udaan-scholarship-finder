@@ -1,4 +1,3 @@
-// Shared by the homepage and Help & Support. Describe shipped behavior, not plans.
 export const faqs = [
   {
     id: 'public-access', category: 'Getting started',

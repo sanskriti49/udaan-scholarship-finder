@@ -20,7 +20,6 @@ import * as m007 from "./007-user-google-id-index.js";
 export const MIGRATIONS = [m001, m002, m003, m004, m005, m006, m007];
 export const PIPELINE_MODELS = [Scholarship, ScholarshipCycle, ScholarshipVersion, EligibilityRuleVersion, EligibilityAlertDelivery, SourceSnapshot, SourceState, CrawlRun, IngestionIssue];
 
-/** Applies pending migrations in order and records them in `migrations`. */
 export async function runMigrations({ log = console.log } = {}) {
 	const db = mongoose.connection.db;
 	const applied = db.collection("migrations");

@@ -99,7 +99,6 @@ test("computeStructuredDiff detects nested additions, removals, modifications, a
 		emptyArr: [],
 	};
 	const proposed = {
-		// Reordered keys + semantically identical empties must NOT show up as changes
 		emptyArr: null,
 		emptyObj: undefined,
 		optionalNotes: "",
@@ -135,7 +134,6 @@ test("computeStructuredDiff detects nested additions, removals, modifications, a
 });
 
 test("buildDetailedComparison handles metadata-only, identical, missing records, and authoritative backend deltas", () => {
-	// Metadata-only change with matching dataHash
 	const metaOnly = buildDetailedComparison({
 		deltas: [],
 		baseline: { title: "Scheme A", dataHash: "same-hash", stale: false, updatedAt: "2026-10-01T00:00:00.000Z" },
@@ -147,7 +145,6 @@ test("buildDetailedComparison handles metadata-only, identical, missing records,
 	assert.equal(metaOnly.policyRows.length, 0);
 	assert.equal(metaOnly.metadataRows.length, 2);
 
-	// Identical records
 	const same = buildDetailedComparison({
 		baseline: { title: "Scheme A", amount: { value: 10000 } },
 		proposed: { amount: { value: 10000 }, title: "Scheme A" },
@@ -155,12 +152,10 @@ test("buildDetailedComparison handles metadata-only, identical, missing records,
 	assert.equal(same.identical, true);
 	assert.equal(same.metadataOnly, false);
 
-	// Source-level issue without comparison records
 	const none = buildDetailedComparison({});
 	assert.equal(none.source, "none");
 	assert.equal(none.hasRecords, false);
 
-	// Backend deltas remain authoritative when present
 	const backend = buildDetailedComparison({
 		deltas: [{ field: "amount", oldValue: { value: 10000 }, newValue: { value: 15000 } }],
 		baseline: { title: "Old Title", amount: { value: 10000 } },

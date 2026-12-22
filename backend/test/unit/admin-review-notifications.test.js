@@ -98,7 +98,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	const store = new MemoryStore();
 	const at1 = new Date("2026-10-01T10:00:00.000Z");
 
-	// 1. New actionable blocking issue -> created
 	const ev1 = await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey: "nsp:test:1",
@@ -115,7 +114,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	assert.equal(ev1.shouldNotify, true);
 	assert.equal(ev1.eventType, "created");
 
-	// 2. Repeated unchanged issue with new timestamp & reordered JSON keys -> suppressed
 	const ev2 = await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey: "nsp:test:1",
@@ -132,7 +130,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	assert.equal(ev2.shouldNotify, false);
 	assert.equal(ev2.eventType, null);
 
-	// 3. Materially changed proposal -> proposal_changed
 	const ev3 = await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey: "nsp:test:1",
@@ -149,7 +146,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	assert.equal(ev3.shouldNotify, true);
 	assert.equal(ev3.eventType, "proposal_changed");
 
-	// 4. Resolved then detected again -> reopened
 	await store.resolveIssues({ sourceId: "nsp_central_sector", schemeKey: "nsp:test:1", keepKeys: new Set(), at: new Date("2026-10-04T00:00:00.000Z") });
 	const ev4 = await store.upsertIssue({
 		sourceId: "nsp_central_sector",
@@ -167,7 +163,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	assert.equal(ev4.shouldNotify, true);
 	assert.equal(ev4.eventType, "reopened");
 
-	// 5. Info-only issue never triggers admin alert
 	const evInfo = await store.upsertIssue({
 		sourceId: "nsp_central_sector",
 		schemeKey: "nsp:test:1",
@@ -180,7 +175,6 @@ test("issue event detection: new notifies, unchanged repeat suppressed, reopened
 	assert.equal(evInfo.shouldNotify, false);
 	assert.equal(evInfo.eventType, null);
 
-	// 6. Fingerprint ignores timestamps & operational metadata
 	const fpA = computeIssueNotificationFingerprint({ sourceId: "s", code: "c", severity: "warning", seenAt: "2026-01-01", proposal: { proposalHash: "x", updatedAt: "2026-01-01" } });
 	const fpB = computeIssueNotificationFingerprint({ sourceId: "s", code: "c", severity: "warning", seenAt: "2026-12-12", proposal: { proposalHash: "x", updatedAt: "2026-12-12" } });
 	assert.equal(fpA, fpB);
@@ -204,7 +198,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	const recipients = await resolveAdminRecipients({ UserModel, env: { ADMIN_REVIEW_EMAIL: "admin@udaan.test, ops@udaan.test" } });
 	assert.deepEqual(recipients.sort(), ["admin2@udaan.test", "admin@udaan.test", "ops@udaan.test"]);
 
-	// Aggregate multiple issues across sources into one batch digest
 	await recordAdminReviewEvents({
 		batchId: "batch-multi-1",
 		DigestModel,
@@ -235,7 +228,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 				message: "Deadline moved earlier",
 				fingerprint: "fp2",
 			},
-			// Duplicate event in same batch must dedupe cleanly
 			{
 				shouldNotify: true,
 				issueId: "id-1",
@@ -259,7 +251,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	assert.equal(rendered.html.includes("https://udaan.example.com/admin/review/id-1"), true);
 	assert.equal(rendered.html.includes("https://udaan.example.com/admin/review"), true);
 
-	// Missing SMTP fails open without throwing
 	const noSmtpRes = await dispatchAdminDigest({
 		batchId: "batch-multi-1",
 		DigestModel,
@@ -269,7 +260,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	});
 	assert.equal(noSmtpRes.status, "skipped_no_smtp");
 
-	// Reset to pending to test transient SMTP failure -> retryable -> sent
 	DigestModel.docs.get("batch-multi-1").status = "pending";
 	DigestModel.docs.get("batch-multi-1").attempts = 0;
 
@@ -284,7 +274,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	assert.equal(failRes.status, "failed");
 	assert.ok(failRes.nextRetryAt);
 
-	// Concurrent workers attempting to dispatch the same ready digest: exactly ONE sends!
 	let sentCount = 0;
 	const sentPayloads = [];
 	const [w1, w2] = await Promise.all([
@@ -316,7 +305,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	assert.deepEqual([w1.status, w2.status].sort(), ["sent", "skipped"]);
 	assert.ok(sentPayloads[0].to.includes("admin@udaan.test"));
 
-	// Interrupted sending batch with expired lease recovers via dispatchPendingAdminDigests
 	DigestModel.docs.set("batch-interrupted", {
 		batchId: "batch-interrupted",
 		status: "sending",
@@ -338,7 +326,6 @@ test("digest aggregation, HTML escaping, admin-only deduplicated recipients, SMT
 	assert.equal(recResults[0].batchId, "batch-interrupted");
 	assert.equal(recResults[0].status, "sent");
 
-	// Suppressed (replay/startup) events are never recorded
 	const suppressedRes = await recordAdminReviewEvents({
 		batchId: "batch-suppressed",
 		suppressed: true,
@@ -375,7 +362,6 @@ test("PipelineScheduler groups multiple due sources into one batchId and dispatc
 	assert.equal(dispatched.length, 1);
 	assert.equal(dispatched[0].batchId, runCalls[0].batchId);
 
-	// Startup run suppresses digest dispatch
 	runCalls.length = 0;
 	dispatched.length = 0;
 	await scheduler.triggerNow("startup", { dueOnly: true, notify: false });

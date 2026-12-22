@@ -11,7 +11,6 @@ test("notificationService: sendTestNotification method is defined and dispatches
 test("notificationService: preference gating suppresses notifications when alert categories are disabled", async () => {
 	const service = new NotificationService();
 
-	// Test 1: Deadline changed alert when deadlineAlerts is false
 	service.getPreferences = async () => ({
 		deadlineAlerts: false,
 		deadline7Days: true,
@@ -27,7 +26,6 @@ test("notificationService: preference gating suppresses notifications when alert
 	});
 	assert.equal(resDeadline, null, "DEADLINE_CHANGED must return null when deadlineAlerts is false");
 
-	// Test 2: 7-day countdown alert when deadline7Days is false
 	service.getPreferences = async () => ({
 		deadlineAlerts: true,
 		deadline7Days: false,
@@ -43,7 +41,6 @@ test("notificationService: preference gating suppresses notifications when alert
 	});
 	assert.equal(res7Days, null, "DEADLINE_7_DAYS must return null when deadline7Days is false");
 
-	// Test 3: 48-hour countdown alert when deadline48Hours is false
 	service.getPreferences = async () => ({
 		deadlineAlerts: true,
 		deadline7Days: true,
@@ -59,7 +56,6 @@ test("notificationService: preference gating suppresses notifications when alert
 	});
 	assert.equal(res48Hours, null, "DEADLINE_48_HOURS must return null when deadline48Hours is false");
 
-	// Test 4: Instant match alert when instantMatch is false
 	service.getPreferences = async () => ({
 		deadlineAlerts: true,
 		deadline7Days: true,
@@ -75,7 +71,6 @@ test("notificationService: preference gating suppresses notifications when alert
 	});
 	assert.equal(resMatch, null, "INSTANT_MATCH must return null when instantMatch is false");
 
-	// Test 5: State grant alert when newGrantsInState is false
 	service.getPreferences = async () => ({
 		deadlineAlerts: true,
 		deadline7Days: true,
@@ -139,7 +134,6 @@ test("ruleEvaluator: minMatchScore filters eligibility match alerts accurately",
 	assert.equal(evaluation.isEligible, true);
 	assert.equal(evaluation.matchConfidence >= 70, true);
 
-	// Test threshold gating:
 	const userMinScoreHigh = 95;
 	const userMinScoreStandard = 70;
 
@@ -147,7 +141,6 @@ test("ruleEvaluator: minMatchScore filters eligibility match alerts accurately",
 	const passesHigh = evaluation.readinessScore >= userMinScoreHigh;
 
 	assert.equal(passesStandard, true, "Standard 70% threshold must pass for high-match profile");
-	// A strict 95% threshold should correctly gate when not 100% matched
 	assert.equal(typeof passesHigh, "boolean");
 });
 
@@ -165,7 +158,6 @@ test("ruleEvaluator: corrupt target values stay unknown without coercing to zero
 		documentsHeld: ["AADHAAR"],
 	};
 
-	// Scholarship with corrupted/null rule targetValue
 	const scholarshipWithNullTarget = {
 		title: "Corrupted Grant",
 		rules: [
@@ -180,7 +172,6 @@ test("ruleEvaluator: corrupt target values stay unknown without coercing to zero
 	};
 
 	const result = evaluateEligibility(profile, scholarshipWithNullTarget);
-	// Corrupt policy data is unverified, rather than a student's failed criterion.
 	assert.equal(result.isEligible, false);
 	assert.equal(result.failedRules.length, 0);
 	assert.equal(result.unknownRules[0].ruleId, "rule_corrupt_income");
@@ -240,14 +231,12 @@ test("ruleEvaluator: state aliases and domicile matching work accurately", () =>
 });
 
 test("trustVerificationService: analyzeLinkOrText defends against ReDoS and handles domain verification", async () => {
-	// Domain check
 	const govResult = await trustVerificationService.analyzeLinkOrText({
 		url: "https://scholarships.gov.in/schemes",
 	});
 	assert.equal(govResult.verdict, "VERIFIED_OFFICIAL");
 	assert.equal(govResult.score >= 90, true);
 
-	// Phishing indicators check
 	const scamResult = await trustVerificationService.analyzeLinkOrText({
 		text: "Urgent: Pay registration fee of ₹500 via upi to claim instant scholarship 100% selection guaranteed on whatsapp",
 	});
@@ -335,7 +324,6 @@ test("scheduleDeadlineChangeAlert: exports function and handles fail-open gracef
 		oldClosesAt: "2026-10-15T00:00:00.000Z",
 		newClosesAt: "2026-10-31T00:00:00.000Z",
 	});
-	// In test environment without live Redis, should safely fail-open returning null or job
 	assert.ok(result === null || typeof result === "object");
 });
 

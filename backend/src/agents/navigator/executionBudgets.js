@@ -3,7 +3,6 @@ import { setTimeout as sleep } from 'node:timers/promises';
 
 export const MAX_ADVANCE_MS = 70000;
 
-/** A worker can complete several checkpointed stages under one bounded lease. */
 export function researchExecutionBudgets({ timeoutMs }) {
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded provider response window.');
   const maxAdvanceMs = Math.min(MAX_ADVANCE_MS, Math.max(40000, timeoutMs + 18000));
@@ -79,7 +78,6 @@ export async function completeWithRetry({ provider, store, lease, allowances, st
       if (attempt >= 2 || !transientProviderError(error) || signal.aborted || !(deadline - Date.now() >= delay + timeoutMs + 1000)) throw error;
       previousFailure = error;
       try {
-        // Do not replace a useful transport error with a predictable retry-budget failure.
         const run = await store.readControl(lease);
         if (run.usage.modelCalls >= run.limits.maxModelCalls - keepOnRetry || allowances.userDailyLimit <= keepOnRetry) throw error;
         await onRetry(error, delay);

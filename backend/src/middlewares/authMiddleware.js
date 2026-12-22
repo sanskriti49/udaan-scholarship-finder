@@ -48,16 +48,12 @@ export const authorizeRoles = (...roles) => {
   };
 };
 
-/**
- * Optional authentication: if Bearer token is passed, resolves user, but does not block guests
- */
 export const optionalAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith("Bearer ")) return next();
   let id;
   try { id = identity(authHeader.split(" ")[1]); }
   catch (err) { return credentialError(err) ? next() : unavailable(res); }
-  // A storage failure must not silently turn an authenticated write into a guest workflow.
   try { req.user = await User.findById(id).select("-password"); }
   catch { return unavailable(res); }
   next();

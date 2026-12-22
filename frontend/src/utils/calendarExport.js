@@ -4,23 +4,14 @@ import { documentItems } from "./evidencePresentation.js";
 
 const officialUrl = scholarship => cleanOfficialUrl(scholarship.applicationLink) || cleanOfficialUrl(scholarship.sourceUrl);
 
-/**
- * Formats a Date object to RFC 5545 UTC timestamp format (YYYYMMDDTHHMMSSZ).
- */
 function toIcsTimestamp(date) {
 	const d = new Date(date);
 	const pad = (n) => String(n).padStart(2, "0");
 	return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}Z`;
 }
 
-/**
- * Computes start and end dates for a scholarship deadline event.
- * Unknown deadlines stay unknown; never manufacture an application date.
- */
 export function getScholarshipEventDates(deadline) {
 	if (!(deadline instanceof Date) && (typeof deadline !== 'string' || !deadline.trim())) return null;
-	// Date parsing rolls impossible ISO dates into the next month. Such a value
-	// is not a recorded deadline and must not become a convincing calendar event.
 	const iso = typeof deadline === 'string' && deadline.trim().match(/^(\d{4})-(\d{2})-(\d{2})(?:T|$)/u);
 	if (iso) {
 		const [, year, month, day] = iso.map(Number);
@@ -29,7 +20,6 @@ export function getScholarshipEventDates(deadline) {
 	const eventDate = new Date(deadline);
 	if (Number.isNaN(eventDate.getTime())) return null;
 
-	// A local-day reminder, not a claim about the provider's precise closing time.
 	const start = new Date(eventDate);
 	start.setHours(9, 0, 0, 0);
 
@@ -39,9 +29,6 @@ export function getScholarshipEventDates(deadline) {
 	return { start, end };
 }
 
-/**
- * Builds a comprehensive description text for calendar entries.
- */
 export function buildEventDescription(scholarship) {
 	const grant = formatGrant(scholarship.amount);
 	const link = officialUrl(scholarship);
@@ -64,10 +51,6 @@ export function buildEventDescription(scholarship) {
 	].join("\n");
 }
 
-/**
- * Generates a direct Google Calendar Web Intent URL.
- * Opens pre-filled calendar creation in browser / Google Calendar app.
- */
 export function buildGoogleCalendarUrl(scholarship) {
 	const dates = getScholarshipEventDates(scholarship.deadline);
 	if (!dates) return null;
@@ -88,11 +71,6 @@ export function buildGoogleCalendarUrl(scholarship) {
 	return `https://calendar.google.com/calendar/render?${params.toString()}`;
 }
 
-/**
- * Generates RFC 5545 compliant iCalendar (.ics) file content.
- * Compatible with Apple Calendar, Microsoft Outlook, Android, and desktop calendar clients.
- * Embeds dual alarms: 7 days and 2 days prior to deadline.
- */
 export function buildIcsContent(scholarship) {
 	const dates = getScholarshipEventDates(scholarship.deadline);
 	if (!dates) return null;
@@ -125,13 +103,11 @@ export function buildIcsContent(scholarship) {
 		...(url ? [`URL:${url}`] : []),
 		`LOCATION:${location}`,
 		"STATUS:CONFIRMED",
-		// Alarm 1: 7 days before
 		"BEGIN:VALARM",
 		"TRIGGER:-P7D",
 		"ACTION:DISPLAY",
 		`DESCRIPTION:Reminder: 7 days left to apply for ${title}`,
 		"END:VALARM",
-		// Alarm 2: 2 days before (urgent lock-screen alert)
 		"BEGIN:VALARM",
 		"TRIGGER:-P2D",
 		"ACTION:DISPLAY",
@@ -142,9 +118,6 @@ export function buildIcsContent(scholarship) {
 	].join("\r\n");
 }
 
-/**
- * Triggers a download of the .ics calendar file in the student's browser.
- */
 export function downloadIcsFile(scholarship) {
 	const icsContent = buildIcsContent(scholarship);
 	if (!icsContent) return false;

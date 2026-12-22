@@ -14,8 +14,6 @@ const scholarship = {
 for (const path of ['/scholarships', '/bookmarks']) test(`initial ${path} load recovers from database startup without refreshing`, async ({ page }) => {
   const attempted = new Map(), succeeded = new Set(), writes = [];
   let readyAt;
-  // This contract covers startup GET recovery. Signed-in catalogue discovery
-  // uses an explicit POST and deliberately does not get automatic write retries.
   if (path === '/bookmarks') await page.addInitScript(() => {
     localStorage.setItem('token', 'synthetic-startup-token');
     localStorage.setItem('user', JSON.stringify({ _id: 'startup-user', name: 'Test student' }));
@@ -189,7 +187,7 @@ test('bookmark Undo ensures saved state even when another action already restore
   await page.goto('/saved');
   await page.getByRole('button', { name: `Remove ${scholarship.title} from saved`, exact: true }).click();
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
-  saved = true; // Another tab/action restored the same bookmark before Undo.
+  saved = true;
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByText('Bookmark restored!', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: `Remove ${scholarship.title} from saved`, exact: true })).toHaveCount(1);

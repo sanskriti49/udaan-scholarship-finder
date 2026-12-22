@@ -20,7 +20,6 @@ export function answerablePassage(passage) {
 		|| (passage.sourceFields?.includes('description') && /\b(?:must|shall|eligible|subject\s+to|required|only)\b/iu.test(passage.evidence?.quote ?? '')));
 }
 
-// Normalize only for ranking. Quotation text and its hash/offset proof stay untouched.
 export function normalizeRetrievalText(value) {
 	return String(value).normalize("NFKC").toLowerCase()
 		.replace(/(\d[\d,]*(?:\.\d+)?)\s*(crores?|cr|lakhs?|lacs?)\b/gu, (match, amount, unit) => {
@@ -50,11 +49,7 @@ function scoreText(words, terms) {
 	return terms.reduce((score, term) => score + (words.has(term) ? 1 : 0), 0);
 }
 
-/** Chunk exact UTF-16 slices, retaining line breaks, overlap, page boundaries and surrogate pairs. */
 function windows(snapshot, start, end, joinDuration = false) {
-	// A short duration section may be split by a PDF page break mid-sentence.
-	// Cite one contiguous ORIGINAL slice, including its original page separator.
-	// Ordinary passages still keep page windows; this cannot exceed the existing cap.
 	if (joinDuration && snapshot.kind === 'pdf' && end - start <= MAX_PASSAGE
 		&& policyTopics(snapshot.text.slice(start, end)).includes('duration')
 		&& (snapshot.pages || []).some(p => p.start > start && p.start < end)) return [[start, end]];
@@ -86,11 +81,9 @@ function verifiedReference(raw, snapshot) {
 }
 
 export function schemeEvidenceReferences(scheme) {
-	// Legacy quotations without hash/offset binding are deliberately excluded.
 	return [...(scheme.fieldEvidence || []), ...(scheme.currentCycle?.evidence || []), ...(scheme.requiredDocuments || []).map(doc => doc.evidence)].filter(Boolean);
 }
 
-/** A retrieval opportunity is not proof that a condition is satisfied. */
 export function passageTargets(passage, targets) {
   const topics = passage.policyTopics ?? policyTopics(passage.evidence.quote);
   const words = new Set(normalizeRetrievalText(passage.evidence.quote).match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -98,7 +91,6 @@ export function passageTargets(passage, targets) {
     || (!target.topicOnly && target.terms.some(term => words.has(term)))).map(target => target.id);
 }
 
-/** Shared listing snapshots expose ONLY the exact excerpts bound to this scheme. */
 export function preparePassages(scheme, snapshots, query, { includeContext = false, queries = null, targets = null, excludeEvidenceIds = [], collectUnmatched = false } = {}) {
 	const schemeId = String(scheme._id ?? scheme.id);
 	const requests = (queries?.length ? queries : [query]).map(text => ({ terms: queryTerms(text), topics: policyTopics(text) }))
@@ -114,15 +106,9 @@ export function preparePassages(scheme, snapshots, query, { includeContext = fal
 		const snapshot = { ...original, pages, id: String(original._id ?? original.id) };
 		const valid = references.filter(ref => String(ref.snapshotId) === snapshot.id).map(ref => verifiedReference(ref, snapshot)).filter(Boolean);
 		if (!valid.length) continue;
-		// The source adapter can recover existing uncited policy fields without
-		// changing immutable snapshots or widening a shared listing's scope.
 		const structured = mySchemePolicyEvidence(snapshot, scheme.officialTitle || scheme.title);
 		const scoped = [...valid, ...structured];
-		// Explicit scheme-bound guideline links can be HTML or PDF. Shared listing
-		// pages still expose only their previously bound excerpts.
 		const linkedGuideline = ['pdf', 'html'].includes(snapshot.kind) && safeSourceUrl(scheme.officialLinks?.guidelinesUrl) === safeSourceUrl(snapshot.url);
-		// A listing relabelled as a detail URL is still shared (some adapters use
-		// both names). Only a distinct explicit detail document can widen scope.
 		const linkedDetail = ['pdf', 'html'].includes(snapshot.kind) && safeSourceUrl(scheme.officialLinks?.detailUrl) === safeSourceUrl(snapshot.url)
 			&& Boolean(safeSourceUrl(scheme.officialLinks?.listingUrl)) && safeSourceUrl(scheme.officialLinks.detailUrl) !== safeSourceUrl(scheme.officialLinks.listingUrl);
 		const wholeDocument = (linkedGuideline || linkedDetail) && snapshot.text.length <= MAX_SNAPSHOT_TEXT;
@@ -154,13 +140,9 @@ export function preparePassages(scheme, snapshots, query, { includeContext = fal
 				...(jsonPolicy ? { sourceEncoding: 'json' } : {}),
 				relevance: score ? "query_match" : "scheme_context",
 				interpretationVerified: false, extractionNeedsReview: Boolean(snapshot.quality?.requiresManualReview || snapshot.quality?.requiresReview || snapshot.quality?.requires_review),
-				// These labels do not assign a current academic year to a historical document.
 				documentDate: typeof snapshot.documentDate?.label === "string" ? snapshot.documentDate.label : null,
 				score, scores, topicScores });
 		}
-		// Preserve the exact policy spans the ingestion pipeline already bound to
-		// this scheme. Windowing the surrounding PDF can otherwise bury the actual
-		// clause beneath generic document instructions or clip its qualifiers.
 		let sentenceSpans, blockEdges;
 		for (const ref of valid) {
 			if (!includeContext || !targets?.length) break;
@@ -168,12 +150,7 @@ export function preparePassages(scheme, snapshots, query, { includeContext = fal
 			const section = sections.find(section => ref.charStart >= section.start && ref.charStart < section.end);
 			if (section?.portalHelp || section?.role === 'allocation') continue;
 			let anchoredEvidence = ref;
-			// Ingested field quotes may end at the extractor's character cap. On a
-			// scheme-owned document, recover the containing paragraph/list item from
-			// the immutable source. Shared listings must never expose neighboring schemes.
 			if (wholeDocument && !structured.length) {
-				// PDF line wraps are not paragraph boundaries. Blank lines and new
-				// numbered/lettered items delimit blocks without interpreting policy.
 				blockEdges ??= [...new Set([0, ...[...snapshot.text.matchAll(/^[\t ]*(?:\r?$|(?:[a-z]|\d+(?:\.\d+)*)[.)][\t ]+)/gimu)].map(match => match.index), snapshot.text.length])].sort((a, b) => a - b);
 				const start = blockEdges.findLast(edge => edge <= ref.charStart), end = blockEdges.find(edge => edge >= ref.charEnd);
 				sentenceSpans ??= [...sentences.segment(snapshot.text)].map(part => ({ start: part.index, end: part.index + part.segment.length }));
@@ -216,8 +193,6 @@ export function findPassages(scheme, snapshots, query, options) {
 	return publicPassages(selectRanked(ranked, questions));
 }
 
-/** Reserve at most one passage for semantic exploration. Existing restriction,
- * anchored-field and explicit-question coverage survives fusion. */
 export async function findPassagesHybrid(scheme, snapshots, query, options = {}, rankPassages, mode = 'hybrid') {
 	if (!rankPassages) return findPassages(scheme, snapshots, query, options);
 	const { ranked, questions } = preparePassages(scheme, snapshots, query, { ...options, collectUnmatched: true });

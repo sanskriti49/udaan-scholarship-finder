@@ -21,8 +21,6 @@ import { withinTargetScope, targetIds, balanceTargets, targetResults, preferredT
 const idOf = scheme => String(scheme._id ?? scheme.id);
 const published = scheme => scheme?.publication?.state === "published" && scheme.legacy !== true;
 const isoDate = value => value && Number.isFinite(new Date(value).getTime()) ? new Date(value).toISOString() : null;
-// Invalidate summaries from before discovery's shared evaluator refinements.
-// Exact quotations and source checks remain reusable across this upgrade.
 const MATCH_POLICY_VERSION = 4;
 const revisionOf = scheme => createHash("sha256").update(JSON.stringify({ dataHash: scheme.dataHash, level: scheme.level, state: scheme.state, title: scheme.title, officialTitle: scheme.officialTitle, organization: scheme.organization, applicationLink: scheme.applicationLink, ruleTree: scheme.ruleTree, rules: scheme.rules, eligibility: scheme.eligibility,
 	currentCycle: scheme.currentCycle, requiredDocuments: scheme.requiredDocuments, fieldEvidence: scheme.fieldEvidence, dataQuality: scheme.dataQuality, officialLinks: scheme.officialLinks })).digest("hex");
@@ -41,12 +39,10 @@ function schemeCard(scheme, now) {
 		lastVerifiedAt };
 }
 
-/** Per-investigation context. The repository contract contains read methods only. */
 export function createResearchTools({ repository, profile = {}, checkpoint = null, sourceChecker, reserveSourceCheck, signal, includeContext = false, retrieval = null, now = () => new Date() } = {}) {
 	if (!["searchPublished", "getPublished", "getSnapshots"].every(name => typeof repository?.[name] === "function")) throw new NavigatorError("INVALID_CONFIGURATION", "Navigator needs a read-only research repository.");
 	const parsedProfile = evaluationProfileSchema.safeParse(profile);
 	if (!parsedProfile.success) throw new NavigatorError("INVALID_PROFILE", "Review the profile inputs before matching.");
-	// Copy selected inputs and never attach them to model-facing results or events.
 	const privateProfile = matchingProfile(normalizeProfile(structuredClone(parsedProfile.data)), retrieval);
 	const evaluations = new Map(), passages = new Map(), sourceChecks = new Map(), acquiredSources = new Map(), alternativeSchemeIds = new Set();
 	const trimmed = { passages: 0, evaluations: 0, schemes: new Set(), omittedTargetsByScheme: new Map() };
@@ -82,8 +78,6 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 		}
 		for (const [id, entry] of structuredClone(parsed.data.evaluations)) {
 			if (id !== entry.summary.schemeId) throw new NavigatorError("CHECKPOINT_INVALID", "Matching context has an inconsistent scheme identity.");
-			// Recompute legacy summaries under the current applicability policy;
-			// retain all exact source proofs and never mutate saved private inputs.
 			if (entry.summary.policyVersion === MATCH_POLICY_VERSION) evaluations.set(id, entry);
 		}
 		for (const [id, entry] of structuredClone(parsed.data.passages)) {
@@ -239,7 +233,6 @@ export function createResearchTools({ repository, profile = {}, checkpoint = nul
 		}
 		if (name === "finishInvestigation") {
 			const schemes = args.selections.length ? await loadSchemes(args.selections.map(selection => selection.schemeId)) : [];
-			// Matching is deterministic: do not spend another model call asking it to run a prerequisite.
 			const unmatched = schemes.map(idOf).filter(id => !evaluations.has(id));
 			if (unmatched.length) await execute("evaluateMatches", { schemeIds: unmatched });
 			const selectedPassages = args.selections.flatMap(selection => selection.evidenceIds.map(id => passages.get(id))).filter(Boolean);

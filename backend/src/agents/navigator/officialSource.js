@@ -7,7 +7,6 @@ import { createOfficialAcquisition } from './officialAcquisition.js';
 const cancelled = () => new NavigatorError("CANCELLED", "This source check was cancelled.");
 const quietLogger = { debug() {}, warn() {} };
 
-/** Reuse ingestion's robots, host throttle and redirect checks, without storing or parsing new content. */
 export function createOfficialSourceChecker({ sources = SOURCE_REGISTRY, transport = createNodeTransport(), timeoutMs = 10000, now = () => new Date(), sleep } = {}) {
 	if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 10000) throw new NavigatorError("INVALID_CONFIGURATION", "Source checks need a bounded deadline.");
 	return {
@@ -20,15 +19,13 @@ export function createOfficialSourceChecker({ sources = SOURCE_REGISTRY, transpo
 			try { url = new URL(snapshot.url); } catch { return result("unavailable", "unregistered_source"); }
 			const allowed = parsed => parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port && parsed.href.length <= 2048 && hostMatches(parsed.hostname, source?.allowedDomains);
 			if (!source || !allowed(url)) return result("unavailable", "unregistered_source");
-			// Rendered/replayed captures are not comparable to a fresh static HTTP response.
 			if (!/^[a-f\d]{64}$/.test(snapshot.sha256 ?? "") || snapshot.fetchMethod === "dynamic" || snapshot.capturedSourceType) return result("unavailable", "unsupported_snapshot");
 			if (typeof reserve !== "function") throw new NavigatorError("INVALID_CONFIGURATION", "Reserve the persistent source-check allowance before fetching.");
-			await reserve(); // A crash or cancelled attempt stays charged; never retry automatically.
+			await reserve();
 			if (signal?.aborted) throw cancelled();
 			const deadline = new AbortController(), combined = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
 			let requests = 0, abort;
 			const timer = setTimeout(() => deadline.abort(), timeoutMs);
-			// This guard also runs after a queued host throttle wakes, preventing late requests.
 			const boundedTransport = async (target, options) => {
 				if (combined.aborted) throw cancelled();
 				if (++requests > 4) throw Object.assign(new Error("Source request limit"), { code: "SOURCE_REQUEST_LIMIT" });
@@ -50,7 +47,6 @@ export function createOfficialSourceChecker({ sources = SOURCE_REGISTRY, transpo
 				if (combined.aborted) abort();
 			});
 			try {
-				// Unconditional GET: a weak validator or an unsolicited 304 cannot establish equality.
 				const response = await Promise.race([fetcher.fetch(url.href), stopped]);
 				if (combined.aborted) throw cancelled();
 				if (response.status !== 200 || response.notModified) return result("unavailable", "fetch_failed");

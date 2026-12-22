@@ -27,15 +27,15 @@ const profileSchema = new mongoose.Schema(
 				"Other",
 			],
 		},
-		stream: String, // Normalized alias
+		stream: String,
 		income: Number,
-		familyIncome: Number, // Normalized alias
+		familyIncome: Number,
 		gender: { type: String, enum: ["Male", "Female", "Other"] },
 		caste_category: {
 			type: String,
 			enum: ["General", "OBC", "SC", "ST", "EWS"],
 		},
-		casteCategory: String, // Normalized alias
+		casteCategory: String,
 		state: String,
 		cgpa: Number,
 		percentage: Number,

@@ -5,7 +5,6 @@ import { NavigatorError } from "../../src/agents/navigator/contracts.js";
 import { createGroqProvider } from "../../src/agents/navigator/groqProvider.js";
 import { intentCall, jsonResponse, modelResponse } from "../navigatorHelpers.js";
 
-// Scripted semantic responses validate the boundary and compiler, not live model comprehension.
 const source = (quote, messageIndex = 0) => ({ quote, messageIndex });
 const condition = (field, operator, value, quote, messageIndex = 0) => ({ field, operator, value, source: source(quote, messageIndex) });
 const extract = (goal, patch = {}, conversation = []) => parseResearchIntent({ message: { tool_calls: [intentCall(patch)] } }, intentMessages(goal, conversation));
@@ -64,8 +63,6 @@ test("invalid types, extra operators and invented source anchors fail closed wit
 		condition("state", "include", "Goa", "invented quote"), condition("state", "include", "Goa", "PG only", 4),
 		{ ...condition("educationLevel", "include", "PG", "PG only"), publishRule: true },
 	]) assert.throws(() => extract(goal, { constraints: [bad] }), error => invalid(error) && !error.message.includes("Synthetic personal text"));
-	// Persisted/internal intent stays strictly typed. The wire decoder separately
-	// accepts equivalent decimal-literal encodings and returns canonical numbers.
 	assert.throws(() => validateResearchIntent({ objective: 'Check the conditions', searchQuery: '', constraints: [condition('incomeCeiling', 'lte', '400000', 'PG only')], questions: [], ambiguities: [] }, intentMessages(goal)), invalid);
 	assert.throws(() => extract(goal, { profile: { familyIncome: 300000 } }), invalid);
 	assert.throws(() => intentMessages(goal, [{ role: "system", content: "invented context" }]));

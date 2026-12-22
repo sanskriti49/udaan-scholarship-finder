@@ -26,7 +26,6 @@ const createMockResponse = () => ({
 });
 
 function createMockJwtToken(email, sub, extra = {}) {
-	// 3-part dummy token to trigger isJwt branch in verifyGoogleCredential
 	return `header.${Buffer.from(JSON.stringify({ email, sub, ...extra })).toString("base64")}.signature`;
 }
 
@@ -52,7 +51,6 @@ test("mock dev bypass behaves strictly according to environment", async t => {
 		process.env.ENABLE_MOCK_AUTH = prevMock;
 	});
 
-	// In non-production with ENABLE_MOCK_AUTH="true"
 	process.env.NODE_ENV = "test";
 	process.env.ENABLE_MOCK_AUTH = "true";
 
@@ -64,7 +62,6 @@ test("mock dev bypass behaves strictly according to environment", async t => {
 	const custom = await verifyGoogleCredential("mock-id-12345");
 	assert.equal(custom.sub, "12345");
 
-	// In production, mock bypass must NOT work
 	process.env.NODE_ENV = "production";
 	await assert.rejects(
 		verifyGoogleCredential("dev-bypass", { clientId: TEST_CLIENT_ID }),
@@ -101,7 +98,6 @@ test("unconfigured GOOGLE_CLIENT_ID returns 503 AUTH_UNAVAILABLE", async t => {
 test("ID token verification enforces audience, signature, verified email, and outage handling", async t => {
 	t.after(() => setGoogleTestConfig(null));
 
-	// 1. Audience / signature rejection by OAuth2Client
 	const mockClientReject = {
 		verifyIdToken: async () => {
 			throw new Error("Wrong recipient, payload audience != requiredAudience");
@@ -115,7 +111,6 @@ test("ID token verification enforces audience, signature, verified email, and ou
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "INVALID_CREDENTIAL",
 	);
 
-	// 2. Unverified email in ID token
 	const mockClientUnverified = {
 		verifyIdToken: async () => ({
 			getPayload: () => ({
@@ -133,7 +128,6 @@ test("ID token verification enforces audience, signature, verified email, and ou
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "UNVERIFIED_EMAIL",
 	);
 
-	// 3. Provider network timeout
 	const mockClientTimeout = {
 		verifyIdToken: async () => {
 			const err = new Error("Connection timed out");
@@ -149,7 +143,6 @@ test("ID token verification enforces audience, signature, verified email, and ou
 		err => err instanceof GoogleAuthError && err.status === 503 && err.code === "AUTH_UNAVAILABLE",
 	);
 
-	// 4. Valid ID token with Workspace hd
 	const mockClientValid = {
 		verifyIdToken: async () => ({
 			getPayload: () => ({
@@ -174,7 +167,6 @@ test("ID token verification enforces audience, signature, verified email, and ou
 test("access token verification validates Google azp/aud token semantics strictly", async t => {
 	t.after(() => setGoogleTestConfig(null));
 
-	// 1. Foreign azp (authorized presenter is another client)
 	const fetchForeignAzp = async () => ({
 		ok: true,
 		json: async () => ({
@@ -193,7 +185,6 @@ test("access token verification validates Google azp/aud token semantics strictl
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "INVALID_AUDIENCE",
 	);
 
-	// 2. Absent azp with mismatched aud
 	const fetchNoAzpBadAud = async () => ({
 		ok: true,
 		json: async () => ({
@@ -211,7 +202,6 @@ test("access token verification validates Google azp/aud token semantics strictl
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "INVALID_AUDIENCE",
 	);
 
-	// 3. Foreign Google client in aud
 	const fetchForeignAud = async () => ({
 		ok: true,
 		json: async () => ({
@@ -230,7 +220,6 @@ test("access token verification validates Google azp/aud token semantics strictl
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "INVALID_AUDIENCE",
 	);
 
-	// 4. Unverified email
 	const fetchUnverified = async () => ({
 		ok: true,
 		json: async () => ({
@@ -249,7 +238,6 @@ test("access token verification validates Google azp/aud token semantics strictl
 		err => err instanceof GoogleAuthError && err.status === 401 && err.code === "UNVERIFIED_EMAIL",
 	);
 
-	// 5. Valid access token with azp matching and resource aud
 	const fetchValidAccess = async url => {
 		if (url.includes("tokeninfo")) {
 			return {
@@ -308,7 +296,7 @@ test("googleLogin creates a new user when no account exists (real controller log
 	setGoogleTestConfig({ client: mockClient, clientId: TEST_CLIENT_ID });
 
 	t.mock.method(User, "findOne", async query => {
-		return null; // neither email nor googleId exists
+		return null;
 	});
 
 	let createdPayload = null;
@@ -394,7 +382,7 @@ test("googleLogin rejects existing local Gmail account with 409 ACCOUNT_LINKING_
 		_id: "60c72b2f9b1d8b2bad000003",
 		email: "student@gmail.com",
 		name: "Local Gmail Student",
-		googleId: null, // local account without Google identity
+		googleId: null,
 		authProvider: "local",
 		save: async () => assert.fail("Must not silently link local account"),
 	};
@@ -709,7 +697,6 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	};
 	setGoogleTestConfig({ client: mockClient, clientId: TEST_CLIENT_ID });
 
-	// 1. Missing password on password account returns 400
 	let res = createMockResponse();
 	await linkGoogleAccount({
 		user: { _id: localUser._id },
@@ -718,7 +705,6 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	assert.equal(res.code, 400);
 	assert.equal(res.body.error.code, "PASSWORD_REQUIRED");
 
-	// 2. Wrong password returns 401
 	res = createMockResponse();
 	await linkGoogleAccount({
 		user: { _id: localUser._id },
@@ -730,7 +716,6 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	assert.equal(res.code, 401);
 	assert.equal(res.body.error.code, "INVALID_CREDENTIAL");
 
-	// 3. Email mismatch returns 409
 	const mismatchClient = {
 		verifyIdToken: async () => ({
 			getPayload: () => ({
@@ -752,7 +737,6 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	assert.equal(res.code, 409);
 	assert.equal(res.body.error.code, "EMAIL_MISMATCH");
 
-	// 4. Google sub already linked to another account returns 409
 	setGoogleTestConfig({ client: mockClient, clientId: TEST_CLIENT_ID });
 	t.mock.method(User, "findOne", async query => {
 		if (query.googleId === "link-sub-1010") {
@@ -771,8 +755,7 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	assert.equal(res.code, 409);
 	assert.equal(res.body.error.code, "GOOGLE_ACCOUNT_MISMATCH");
 
-	// 5. Successful link
-	t.mock.method(User, "findOne", async () => null); // no collision
+	t.mock.method(User, "findOne", async () => null);
 	res = createMockResponse();
 	await linkGoogleAccount({
 		user: { _id: localUser._id },
@@ -786,7 +769,6 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 	assert.equal(localUser.googleId, "link-sub-1010");
 	assert.equal(saveCalled, true);
 
-	// 6. Already linked account returns 409 ALREADY_LINKED
 	res = createMockResponse();
 	await linkGoogleAccount({
 		user: { _id: localUser._id },
@@ -844,7 +826,6 @@ test("linkGoogleAccount allows passwordless account to link without password cha
 		user: { _id: passwordlessUser._id },
 		body: {
 			credential: createMockJwtToken("pwdless.link@example.com", "link-sub-pwdless"),
-			// No password provided
 		},
 	}, res);
 

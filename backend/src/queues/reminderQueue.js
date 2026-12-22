@@ -1,24 +1,16 @@
 import { Queue } from "bullmq";
 import { bullMqConnection, isRedisAvailable } from "../config/redis.js";
 
-/**
- * BullMQ Reminder Queue for Udaan
- *
- * Handles asynchronous, non-blocking delayed jobs for scholarship deadline countdowns.
- * Configured with memory-safe job retention to prevent Redis memory bloat.
- */
 
 export const REMINDER_QUEUE_NAME = "scholarshipReminders";
 
 export const reminderQueue = new Queue(REMINDER_QUEUE_NAME, {
 	connection: bullMqConnection,
 	defaultJobOptions: {
-		// Memory protection: Keep last 100 completed jobs or up to 1 hour
 		removeOnComplete: {
 			count: 100,
 			age: 3600,
 		},
-		// Retain failed jobs for 7 days to facilitate debugging and telemetry
 		removeOnFail: {
 			age: 7 * 86400,
 		},
@@ -74,12 +66,10 @@ export async function scheduleDeadlineReminder({
 
 	let delayMs = targetTime.getTime() - now.getTime();
 	if (delayMs < 0) {
-		// Window already entered but deadline is still in the future: dispatch promptly
 		delayMs = 0;
 	}
 
 	const deadlineIso = cutoff.toISOString().slice(0, 10);
-	// Queue-level deduplication: BullMQ rejects duplicate jobIds
 	const jobId = `reminder_${userId}_${scholarshipId}_${reminderWindow}_${deadlineIso}`;
 
 	const jobPayload = {
@@ -106,7 +96,6 @@ export async function scheduleDeadlineReminder({
 		);
 		return job;
 	} catch (err) {
-		// Fail-open: catch connection or queue errors without breaking callers
 		console.warn(`[ReminderQueue] Failed enqueuing job (${err.message}). Continuing in fail-open mode.`);
 		return null;
 	}

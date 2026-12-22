@@ -7,7 +7,6 @@ export const messageSchema = z.discriminatedUnion('role', [
   z.strictObject({ role: z.literal('tool'), tool_call_id: z.string(), content: z.string() }),
 ]);
 
-/** Bound success and error bodies alike. Never log or persist provider bodies. */
 export async function readBoundedJson(response) {
   const reader = response.body?.getReader();
   if (!reader) throw new NavigatorError('PROVIDER_RESPONSE_INVALID', 'The model returned no response body.');

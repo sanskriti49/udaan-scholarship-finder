@@ -9,8 +9,6 @@ import { verifyEvidence } from "../../src/pipeline/core/evidence.js";
 import { computeStatus } from "../../src/pipeline/core/status.js";
 import { isWithinAcademicYearWindow } from "../../src/pipeline/core/time.js";
 
-// Public HTML/JSON excerpts fetched on 2026-10-11; these are actual page
-// structures, not invented normalized portal feeds. See fixture README.
 const fixtures = [
 	["up_state_scholarship", "up.html", 4],
 	["karnataka_ssp_scholarship", "karnataka.html", 54],

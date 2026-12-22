@@ -198,7 +198,6 @@ export function buildIssueProposal({
 		try {
 			effectiveProposed.dataHash = recordDataHash(effectiveProposed);
 		} catch {
-			// Invalid rule trees may be caught during blocking validation; hash fallback below stays deterministic.
 		}
 	}
 

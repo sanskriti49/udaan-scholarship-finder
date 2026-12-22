@@ -1,21 +1,3 @@
-/**
- * Migration 001 — provenance-first scholarship pipeline.
- *
- * What it does (idempotent, never deletes a document):
- *  1. Marks every scholarship created by the old hardcoded "crawlers" as legacy:
- *     - moves its unverified values (amount, deadline, rules, citations, …) into
- *       `legacySnapshot` for audit;
- *     - clears those fields so nothing invented is served;
- *     - sets publication.state = "retired" (hidden from the public API; bookmarks
- *       still resolve).
- *     Records whose slug is in a source's `legacyAliases` are later adopted by the
- *     pipeline, which re-populates them from official evidence and republishes them
- *     under the same _id.
- *  2. Flags version-history entries written by the old bootstrap as
- *     `legacyUnverified` (they described changes that never happened).
- *  3. Syncs indexes for the new and changed collections (drops the old
- *     single-field indexes that no longer exist in the schema).
- */
 export const id = "001-provenance-pipeline";
 
 const LEGACY_FIELDS = [
@@ -72,7 +54,6 @@ export async function up({ db, models, log = console.log }) {
 			fieldEvidence: [],
 			tags: [],
 		};
-		// Everything else that was invented is removed; $set and $unset must not overlap.
 		const unset = Object.fromEntries(LEGACY_FIELDS.filter((f) => !(f in reset)).map((f) => [f, ""]));
 		await scholarships.updateOne({ _id: doc._id }, { $set: reset, $unset: unset });
 		retired += 1;

@@ -1,5 +1,3 @@
-/** A retrieval index, never an eligibility interpreter. Topics identify where to
- * look; only the cited text and checked rules can establish an applicant's fit. */
 const TOPICS = {
   eligibility: /\b(?:eligib\w*|qualification\w*|exclusions?|conditions?|requirements?)\b/iu,
   category: /\b(?:categor\w*|caste\w*|tribe\w*|community|communities|obc|sc|st|vjnt|sbc|ews)\b/iu,
@@ -23,9 +21,6 @@ export function policyTopics(text) {
   return Object.entries(TOPICS).filter(([, pattern]) => pattern.test(text)).map(([topic]) => topic);
 }
 
-// Ordered document roles express research value, rather than adding arbitrary
-// keyword scores. An allocation table describes award distribution, not who is
-// eligible or where an applicant must be domiciled.
 const POLICY_ROLES = ['context', 'allocation', 'benefits', 'application', 'documents', 'conditions', 'renewal', 'eligibility', 'exclusion'];
 export function policyRole(title = '', sourceFields = []) {
   if (sourceFields.some(field => /^eligibility\.exclusions/u.test(field)) || /\b(?:exclusions?|ineligib\w*|not\s+eligible)\b/iu.test(title)) return 'exclusion';
@@ -47,16 +42,12 @@ function heading(line) {
   const numbered = line.match(/^\s*\d+(?:\.\d+)+\s+([\p{Lu}\d ()/&’'-]{3,100})\s*:?\s*$/u);
   if (numbered) return { depth: 6, title: numbered[1].trim() };
   if (/^\s*(?:Annex(?:ure)?|Appendix)\s+[\p{L}\d]+\s*:?\s*$/iu.test(line)) return { depth: 6, title: line.trim() };
-  // The PDF extractor may lose heading markup. Only standalone short labels,
-  // not arbitrary sentences containing a policy word, establish a section.
   const label = line.trim().replace(/:\s*$/u, '');
   return label.length > 0 && label.length <= 90 && !/^[\s\d*•-]/u.test(label) && !/^(?:select|enter|click|upload|submit|choose|fill|follow|verify|check|view)\b/iu.test(label) && !/[.!?;]/u.test(label)
     && /^[\p{Lu}]/u.test(label) && SECTION_LABEL.test(label) && label.split(/\s+/u).length <= 9
     ? { depth: 7, title: label } : null;
 }
 
-/** Exact ranges and heading inheritance preserve restrictions under subheadings.
- * An unrelated sibling heading ends the previous policy scope. */
 export function policySections(text, start = 0, end = text.length) {
   const markers = [];
   const lines = text.slice(start, end).matchAll(/[^\r\n\u0085\u2028\u2029]*(?:\r\n|[\r\n\u0085\u2028\u2029]|$)/gu);
@@ -70,8 +61,6 @@ export function policySections(text, start = 0, end = text.length) {
   if (markers[0].start > start) result.push({ start, end: markers[0].start, title: null, topics: [], role: 'context', portalHelp: false });
   for (let i = 0; i < markers.length; i++) {
     const marker = markers[i];
-    // Portals commonly append their entire help manual after a scheme. Its
-    // nested headers must not reopen the scheme's eligibility scope.
     if (/\b(?:user\s+manuals?|technical\s+help|help\s+desk|copyright)\b/iu.test(marker.title)) portalAppendix = true;
     while (stack.length && stack.at(-1).depth >= marker.depth) stack.pop();
     const own = marker.title.split(/\s+/u).length <= 12 && SECTION_LABEL.test(marker.title) ? policyTopics(marker.title) : [], inherited = stack.at(-1);
@@ -91,8 +80,6 @@ export function topicsForPassage(section, quote) {
   const topics = policyTopics(quote);
   const substantiveBenefit = topics.includes('benefits') && /\b(?:has|have|provid\w*|available|paid|awarded|receiv\w*)\b/iu.test(quote)
     && !/^(?:\s*[-*•]?\s*)?(?:select|enter|click|upload|submit|choose|fill|follow|verify|check|view)\b/iu.test(quote);
-  // A heading such as Eligibility establishes the policy scope; the body adds
-  // indexing topics. Unlabelled text must contain a substantive policy clause.
   if (section.topics.length || substantiveBenefit || (section.role === 'benefits' && topics.includes('duration')) || /\b(?:must|shall|eligible|eligibility|required|only|subject\s+to|not\s+exceed)\b/iu.test(quote))
     return [...new Set([...section.topics, ...topics])];
   return [];

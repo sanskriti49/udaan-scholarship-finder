@@ -4,8 +4,6 @@ import { createResearchTools } from "../agents/navigator/researchTools.js";
 import { investigate } from "../agents/navigator/investigation.js";
 import { makeEvidence } from "../pipeline/core/evidence.js";
 
-// Explicit synthetic data: this script never imports dotenv, connects to MongoDB,
-// starts the application, or instantiates a live model provider.
 const schemeId = "111111111111111111111111", snapshotId = "aaaaaaaaaaaaaaaaaaaaaaaa";
 const now = new Date("2026-10-22T08:00:00.000Z");
 const text = "SYNTHETIC DEMO ONLY: Annual family income must not exceed Rs 300000. Maharashtra domicile is required.\n\nSYNTHETIC DEMO ONLY: Maintenance allowance for boarders depends on the provider's stated hostel conditions.";

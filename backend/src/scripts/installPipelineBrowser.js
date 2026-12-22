@@ -2,8 +2,6 @@ import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import path from "node:path";
 
-// Render's build filesystem is persisted into the runtime; keep the matching
-// browser with the installed package instead of an ephemeral home cache.
 if (process.env.RENDER === "true") {
 	process.env.PLAYWRIGHT_BROWSERS_PATH ||= "0";
 	const require = createRequire(import.meta.url);

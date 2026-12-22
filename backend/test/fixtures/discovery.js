@@ -1,4 +1,3 @@
-// Synthetic policies and fixed time: no claims about real scholarships.
 export const now = new Date("2026-10-30T06:00:00Z");
 export const student = { state: "UP", educationLevel: "UG", stream: "Engineering", familyIncome: 200000, casteCategory: "OBC", percentage: 80 };
 export const condition = (field, targetValue, operator = "EQ", id = field) => ({ type: "CONDITION", id, field, operator, targetValue });

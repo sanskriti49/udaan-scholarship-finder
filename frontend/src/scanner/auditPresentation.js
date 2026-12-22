@@ -1,7 +1,5 @@
 import { parseDate } from "./extract.js";
 
-// Display differences only. This never changes the identity evaluator's result
-// or rewrites a name; every original separator and character is preserved.
 export function markedNameParts(name, reference, highlight = true) {
   const key = word => word.normalize("NFKC").toLowerCase();
   const shared = new Set((String(reference || "").match(/[\p{L}\p{M}]+/gu) || []).map(key));

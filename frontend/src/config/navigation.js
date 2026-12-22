@@ -1,4 +1,3 @@
-// Public tools work without an account. Personal collections and preferences need one.
 export const PUBLIC_TOOLS = [
   { label: 'Document scanner', path: '/scanner', description: 'Review a document inside your browser.' },
   { label: 'Document checklist', path: '/documents', description: 'Keep track of the papers you have ready.' },

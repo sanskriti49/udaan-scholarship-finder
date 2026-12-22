@@ -37,22 +37,14 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
   if (signal?.aborted) cancel(); else signal?.addEventListener('abort', cancel, { once: true });
 });
 
-/** One finite recovery window shared by callers. Three quick attempts, then
- * slower backoff. Requests never initialize/retry it or replay application work.
- * The driver reconnects established connections after successful startup. */
 export function createDatabaseConnection({ connect = (uri, options) => mongoose.connect(uri, options), dnsApi = dns,
   sleep = wait, logger = console, env = process.env, maxAttempts = 8, selectionTimeoutMs = 5000, attemptTimeoutMs = 8000,
   close = connection => connection?.disconnect?.(), now = Date.now } = {}) {
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 12 || !Number.isInteger(selectionTimeoutMs) || selectionTimeoutMs < 1 || selectionTimeoutMs > 10000 || !Number.isInteger(attemptTimeoutMs) || attemptTimeoutMs < 1 || attemptTimeoutMs > 15000) throw new Error('Invalid database startup bounds');
   let state = 'idle', attempt = 0, initialization, inFlight = null, cleanupFailed = false, lastFailure = null, nextRetryAt = null;
   const boundedConnect = async (uri, signal) => {
-    // SRV resolution precedes the driver's server-selection timer. A stalled
-    // lookup must not leave startup waiting forever. Never overlap a timed-out
-    // connection with another attempt; close any eventual late connection.
     let timer, cancel, expired = false;
     const pending = Promise.resolve().then(() => connect(uri, { serverSelectionTimeoutMS: selectionTimeoutMs, connectTimeoutMS: selectionTimeoutMs }));
-    // A DNS lookup can outlive the driver's timer. Its eventual result must be
-    // disposed before another connect may touch the shared Mongoose instance.
     const drain = pending.then(async value => { if (expired) await close(value); }, () => {}).catch(() => { cleanupFailed = true; });
     inFlight = drain;
     void drain.then(() => { if (inFlight === drain) inFlight = null; });
@@ -75,13 +67,9 @@ export function createDatabaseConnection({ connect = (uri, options) => mongoose.
         try {
           const limit = env.MONGO_STARTUP_ATTEMPTS === undefined ? maxAttempts : Number(env.MONGO_STARTUP_ATTEMPTS);
           if (!Number.isInteger(limit) || limit < 1 || limit > 12 || typeof uri !== 'string' || !/^mongodb(?:\+srv)?:\/\//.test(uri)) throw unavailable();
-          // Non-SRV replica-set URIs can contain several host:port pairs and
-          // are intentionally left to the driver's connection-string parser.
           if (uri.startsWith('mongodb+srv:')) { try { parsed = new URL(uri); } catch { throw unavailable(); } }
           const configuredDns = env.MONGO_DNS_SERVERS?.split(',').map(s => s.trim()).filter(Boolean);
           if (configuredDns?.some(server => !isIP(server))) throw unavailable();
-          // Local public-Atlas recovery retains the existing DNS workaround.
-          // Production/private/custom hosts keep their configured resolver.
           const publicAtlas = parsed?.protocol === 'mongodb+srv:' && parsed.hostname.endsWith('.mongodb.net');
           const fallback = configuredDns ?? (env.NODE_ENV !== 'production' && publicAtlas ? ['1.1.1.1', '8.8.8.8'] : []);
           for (let slot = 1; slot <= limit; slot++) {
@@ -111,7 +99,7 @@ export function createDatabaseConnection({ connect = (uri, options) => mongoose.
             }
           }
         } catch (error) {
-          if (changedDns) { try { dnsApi.setServers(originalDns); } catch { /* Never replace the safe startup error with resolver details. */ } }
+          if (changedDns) { try { dnsApi.setServers(originalDns); } catch {  } }
           lastFailure = signal?.aborted ? 'cancelled' : failureKind(error);
           nextRetryAt = null;
           state = 'failed'; logger.error(`[Database] Startup unavailable (${lastFailure}; ${attempt} connection attempts). HTTP health remains available. Check connectivity/configuration; recovery budget is exhausted or the failure requires attention.`);
@@ -126,7 +114,6 @@ export function createDatabaseConnection({ connect = (uri, options) => mongoose.
 export const databaseConnection = createDatabaseConnection();
 export default (options) => databaseConnection.connect(process.env.MONGO_URI, options);
 
-/** Never queue/retry application writes while the database is unavailable. */
 export function databaseGate({ ready, status = databaseConnection.status } = {}) {
   const connected = ready ?? (() => mongoose.connection.readyState === 1 && status().state === 'ready');
   return (req, res, next) => {

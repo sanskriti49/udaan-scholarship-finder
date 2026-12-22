@@ -1,7 +1,6 @@
 import mongoose from "mongoose";
 import Scholarship from "../models/Scholarship.js";
 
-// Official domain suffixes and whitelists
 const OFFICIAL_GOV_DOMAINS = [
   "gov.in",
   "nic.in",
@@ -142,13 +141,10 @@ const OFFICIAL_REGISTRY = [
 ];
 
 export class TrustVerificationService {
-  /**
-   * Analyze an input URL or forwarded text for safety and scam indicators
-   */
   async analyzeLinkOrText({ url = "", text = "" }) {
     const rawInput = (url || text || "").trim();
     const findings = [];
-    let score = 70; // baseline neutral score
+    let score = 70;
     let verdict = "UNVERIFIED_THIRD_PARTY";
     let matchedOfficial = null;
     let crossReferencedScheme = null;
@@ -163,10 +159,8 @@ export class TrustVerificationService {
         parsedUrl = new URL(testUrl);
       }
     } catch {
-      // Not a valid URL, treat as text
     }
 
-    // 1. Domain Heuristics Check
     if (parsedUrl) {
       const hostname = parsedUrl.hostname.toLowerCase();
       const isHttps = parsedUrl.protocol === "https:";
@@ -181,20 +175,16 @@ export class TrustVerificationService {
         });
       }
 
-      // Check Government Domain
       const isGov = OFFICIAL_GOV_DOMAINS.some(
         (gov) => hostname === gov || hostname.endsWith("." + gov)
       );
 
-      // Check Verified CSR Domain
       const isCsr = VERIFIED_CSR_DOMAINS.some(
         (csr) => hostname === csr || hostname.endsWith("." + csr)
       );
 
-      // Check Suspicious TLDs
       const isSuspiciousTld = SUSPICIOUS_TLDS.some((tld) => hostname.endsWith(tld));
 
-      // Check Free Hosting Sites
       const isFreeHost = FREE_HOSTING_PATTERNS.some((fh) => hostname.includes(fh));
 
       if (isGov) {
@@ -244,10 +234,8 @@ export class TrustVerificationService {
       }
     }
 
-    // 2. Pattern Matching Heuristics (Fee Demands, Scams, WhatsApp forwards)
     const combinedContent = (rawInput + " " + (parsedUrl ? parsedUrl.pathname + parsedUrl.search : "")).toLowerCase();
 
-    // Red Flag 1: Application Fee Requests
     const feePatterns = [
       /registration fee/i,
       /application fee/i,
@@ -271,7 +259,6 @@ export class TrustVerificationService {
       });
     }
 
-    // Red Flag 2: UPI Handles Detected
     const upiRegex = /[a-zA-Z0-9._-]+@(upi|okaxis|okhdfcbank|oksbi|paytm|ybl|axl|ibl)/i;
     if (upiRegex.test(combinedContent)) {
       score -= 45;
@@ -283,7 +270,6 @@ export class TrustVerificationService {
       });
     }
 
-    // Red Flag 3: Fake Direct Payout Promises
     const fakePromises = [
       "100% selection guaranteed",
       "direct bank transfer without exam",
@@ -303,7 +289,6 @@ export class TrustVerificationService {
       });
     }
 
-    // Red Flag 4: Unofficial Email Addresses
     const unofficialEmail = combinedContent.match(/[a-zA-Z0-9._%+-]+@(gmail|yahoo|hotmail|outlook).com/i);
     if (unofficialEmail && combinedContent.includes("ministry")) {
       score -= 25;
@@ -315,7 +300,6 @@ export class TrustVerificationService {
       });
     }
 
-    // 3. Database Cross-Reference (MongoDB Scheme Check)
     try {
       const cleaned = rawInput
         .replace(/https?:\/\/[^\s]+/gi, "")
@@ -324,7 +308,6 @@ export class TrustVerificationService {
       const tokens = cleaned.split(/\s+/).filter((t) => t.length >= 4);
 
       if (tokens.length > 0) {
-        // Pick the most distinctive token (longest keyword) to avoid matching trivial words
         const primaryToken = tokens.sort((a, b) => b.length - a.length)[0];
         const safeToken = primaryToken.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
         const tokenRegex = new RegExp(`\\b${safeToken}`, "i");
@@ -359,10 +342,8 @@ export class TrustVerificationService {
         }
       }
     } catch {
-      // Mongo query failure or offline fallback
     }
 
-    // Normalize final score and verdict
     score = Math.max(5, Math.min(100, score));
 
     if (score >= 90) {
@@ -388,9 +369,6 @@ export class TrustVerificationService {
     };
   }
 
-  /**
-   * Return verified official directory
-   */
   getOfficialDirectory() {
     return OFFICIAL_REGISTRY;
   }

@@ -1,4 +1,3 @@
-// Local, synthetic audit only. Application .env/cloud credentials are never used.
 const {createRequire}=require('node:module');
 const path=require('node:path');
 const backendRequire=createRequire(path.resolve(__dirname,'../../backend/package.json'));

@@ -186,7 +186,6 @@ function CheckTile({ checked, onToggle, children }) {
 	);
 }
 
-/* Slider + exact-number input for the same value. */
 function DualNumber({
 	id,
 	label,
@@ -683,7 +682,6 @@ export default function EligibilityPage() {
 							</div>
 						)}
 
-						{/* Progress */}
 						<ol className="grid grid-cols-4 gap-2" aria-label="Progress">
 							{STEPS.map((st, i) => {
 								const state = i < step ? "done" : i === step ? "now" : "todo";
@@ -878,7 +876,6 @@ export default function EligibilityPage() {
 						</div>
 					</div>
 
-					{/* Live profile ticket */}
 					<aside className="relative hidden border-l-[1.5px] border-dashed border-emerald-950 bg-emerald-50 p-8 lg:block">
 						<span
 							aria-hidden

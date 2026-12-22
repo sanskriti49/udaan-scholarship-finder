@@ -2,7 +2,6 @@ import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
 
-// This runner owns its container. It never reads .env or an application DB URI.
 const name = `udaan-navigator-test-${randomUUID()}`;
 const redis = `${name}-redis`;
 const docker = (...args) => execFileSync("docker", args, { encoding: "utf8", timeout: 60000, stdio: ["ignore", "pipe", "pipe"] }).trim();

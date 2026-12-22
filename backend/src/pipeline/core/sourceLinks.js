@@ -14,7 +14,6 @@ export function isSpecificSource(raw) {
 	} catch { return false; }
 }
 
-// Browser navigation only: evidence.url remains the exact fetched snapshot URL.
 export function passageUrl(raw, title) {
 	const clean = cleanPortalUrl(raw);
 	if (!clean || !title?.trim()) return clean;
@@ -26,11 +25,9 @@ export function passageUrl(raw, title) {
 
 export function preferredSourceUrl(links) {
 	const options = [links.detailUrl, links.guidelinesUrl, links.listingUrl, links.faqUrl, links.applyUrl].map(cleanPortalUrl).filter(Boolean);
-	// Prefer a real detail page or document over a fragment fallback on a listing.
 	return options.find(url => isSpecificSource(url) && !url.includes(":~:text=")) || options.find(isSpecificSource) || options[0] || "";
 }
 
-/** Bounded, title-scoped discovery. Never borrow another card's documents. */
 export function enrichSourceLinks(records, doc, source) {
 	const $ = doc.html ? cheerio.load(doc.html) : null;
 	const titleNodes = new Map();
@@ -50,8 +47,6 @@ export function enrichSourceLinks(records, doc, source) {
 		let detail = checked(links.detailUrl);
 		const matches = [...new Set([...(titleNodes.get(titleKey(title)) || []), ...(titleNodes.get(titleKey(candidate.fields.title)) || [])])];
 		const roots = matches.filter(node => !matches.some(other => other !== node && $(node).parents().toArray().includes(other)));
-		// Identical titles in separate cards may belong to different departments.
-		// Leave that association to the source adapter instead of choosing the first.
 		const nodes = roots.length === 1 ? roots : [];
 		for (const node of nodes) {
 			const heading = $(node);
@@ -59,7 +54,6 @@ export function enrichSourceLinks(records, doc, source) {
 			const directUrl = checked(direct.attr("href"));
 			if (directUrl && isSpecificSource(directUrl) && !pdf(directUrl)) detail ||= directUrl;
 			let scope = heading;
-			// At most four ancestors, excluding navigation and shared multi-scheme containers.
 			for (let depth = 0; depth < 4; depth++) {
 				const parent = scope.parent();
 				if (!parent.length || parent.is("body,html,nav,header,footer")) break;
@@ -77,10 +71,8 @@ export function enrichSourceLinks(records, doc, source) {
 				if (!links.faqUrl && /\bfaq\b|frequently asked/.test(label)) links.faqUrl = target;
 			}
 		}
-		// Catalogue records already supply an exact, public /schemes/<slug> URL.
 		if (!detail && /\/schemes\/[^/?#]+/i.test(links.listingUrl || "")) detail = checked(links.listingUrl);
 		links.detailUrl = detail || passageUrl(checked(links.listingUrl) || doc.finalUrl || doc.url, title);
-		// Only follow a discovered guideline PDF; existing budgets/domain checks still apply.
 		if (pdf(links.guidelinesUrl) && !(candidate.followUps || []).some(f => f.url === links.guidelinesUrl)) {
 			(candidate.followUps ||= []).push({ url: links.guidelinesUrl, adapter: "guidelinePdf", role: "guidelines" });
 		}

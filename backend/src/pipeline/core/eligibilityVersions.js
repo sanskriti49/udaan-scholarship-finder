@@ -24,8 +24,6 @@ export function ruleContentHash(snapshot) {
 
 export async function checkedRuleEvidence(snapshot, store) {
 	const evidence = [];
-	// Leaf excerpts alone cannot establish how alternatives/negations are joined.
-	// Tree versions also need an excerpt covering the overall policy expression.
 	if (snapshot.ruleTree != null) {
 		const quote = snapshot.provenanceQuotes.find(q => q.ruleId === "policy_tree");
 		if (!quote?.quote?.trim() || !quote.snapshotId || !/^https?:\/\//i.test(quote.sourceUrl || "")) return null;
@@ -60,8 +58,6 @@ async function insertVersion(record, previous, store, at, allowAlerts, publicati
 		alert: { status: allowAlerts && evidence && previous?.verified ? "pending" : "none" } });
 }
 
-// Insert the durable event before publishing the record pointer. A failed save can
-// be retried with the same versionKey; the relay only handles committed pointers.
 export async function prepareEligibilityVersion(record, existing, store, at, allowAlerts, publicationState = "published") {
 	let previous = existing?.eligibilityVersion ? await store.getEligibilityVersion(String(existing.eligibilityVersion)) : null;
 	if (!previous && existing && !existing.legacy && !existing.adoptedFromLegacy) {

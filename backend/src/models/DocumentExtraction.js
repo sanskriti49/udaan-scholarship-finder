@@ -1,6 +1,5 @@
 import mongoose from "mongoose";
 
-/** Immutable extraction artifact; independent of text-only snapshot deduplication. */
 const schema = new mongoose.Schema({
 	key: { type: String, required: true, unique: true },
 	sourceId: String,

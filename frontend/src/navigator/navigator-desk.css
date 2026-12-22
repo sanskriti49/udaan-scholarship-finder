@@ -1,4 +1,4 @@
-/* A colourful student notebook, shared by all three Navigator pages. */
+
 .nv-root.nv-explorer {
   --nv-ink: #203e35;
   --nv-muted: #5f7068;
@@ -136,7 +136,7 @@
 .nv-root .nv-connection-card { margin: 20px 0 0; padding: 16px 19px; border: 1px solid #d1b668; border-radius: 11px; box-shadow: 3px 3px 0 #e7d6a2; background: #fff2ca; }
 .nv-root .nv-connection-card strong { font-size: 14px; }
 .nv-root .nv-connection-card p { margin-top: 4px; font-size: 12px; line-height: 1.6; }
-/* Carry the notebook's colour and stronger hierarchy into active research. */
+
 .nv-root.nv-explorer .nvi-mission { position: relative; top: auto; margin-top: 30px; padding: 20px; border: 1.5px solid #a5b596; border-radius: 13px; background: #edf1e1; box-shadow: 3px 4px 0 #d4ddc4; backdrop-filter: none; }
 .nvi-mission .nvd-kicker { font-size: 9px; margin-bottom: 8px; }
 .nvi-clarify-help { margin: 0 0 16px; color: #5c6b54; font-size: 13px; line-height: 1.6; }

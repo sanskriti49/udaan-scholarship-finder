@@ -9,8 +9,6 @@ import { forceUnlockBodyScroll } from "../hooks/useBodyScrollLock";
 function Mainlayout() {
   const location = useLocation();
   const { loading } = useAuth();
-  // Keep the Navigator's active request and draft alive between its three pages.
-  // Leaving this area still unmounts it and clears its in-memory inputs.
   const pageKey = /^\/navigator(?:\/|$)/.test(location.pathname) ? "/navigator" : location.pathname;
 
   useEffect(() => {

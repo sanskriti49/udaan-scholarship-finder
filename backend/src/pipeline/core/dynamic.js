@@ -1,10 +1,6 @@
 import { FetchError, SafeFetcher, sha256 } from "./http.js";
 import { hostMatches } from "./urls.js";
 
-/**
- * Render public, allowlisted pages. The pipeline decides when rendering is needed.
- * Browser traffic follows the source's robots policy and host request budget.
- */
 export async function fetchRendered(url, {
 	allowedDomains, resourceDomains = [], timeoutMs = 30000, waitForSelector,
 	fetcher = new SafeFetcher({ allowedDomains }), browserType,
@@ -31,9 +27,6 @@ export async function fetchRendered(url, {
 			const page = await context.newPage();
 			let requestCount = 0;
 			let documentRequests = 0;
-			// Chromium's Fetch domain pauses every redirect hop before the network
-			// request. Native browser TLS also handles government certificate chains
-			// without disabling certificate verification or weakening Node TLS.
 			const session = await context.newCDPSession(page);
 			const { frameTree } = await session.send("Page.getFrameTree");
 			const mainFrameId = frameTree.frame.id;
@@ -62,7 +55,6 @@ export async function fetchRendered(url, {
 					await session.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
 				}
 			});
-			// Long-lived analytics connections must not block extraction.
 			const response = await page.goto(url, { timeout: timeoutMs, waitUntil: "domcontentloaded" });
 			if (blockedNavigation) throw blockedNavigation;
 			if (!response || response.status() < 200 || response.status() >= 300) {

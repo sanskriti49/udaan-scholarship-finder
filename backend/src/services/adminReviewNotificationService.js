@@ -112,7 +112,6 @@ export async function dispatchAdminDigest({
 	const claimId = `digest:${crypto.randomUUID()}`;
 	const claimExpiresAt = new Date(at.getTime() + leaseMs);
 
-	// Atomic claim/lease so concurrent workers cannot dispatch the same digest simultaneously.
 	const claimed = await DigestModel.findOneAndUpdate(
 		{
 			batchId,

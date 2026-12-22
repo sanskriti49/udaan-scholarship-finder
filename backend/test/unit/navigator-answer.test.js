@@ -43,7 +43,6 @@ test('Class 12 completion and intended diploma are different roles; a cited answ
 test('SC/ST-exclusive recorded rule excludes an OBC applicant before inference regardless of title relevance', async () => {
   const prepared = await prepare({ text: 'Only applicants belonging to SC or ST may apply.', constraints: [condition('category', 'OBC')],
     rules: [{ id: 'category', field: 'casteCategory', operator: 'IN', targetValue: ['SC', 'ST'] }], profile: { casteCategory: 'OBC' } }).catch(error => error);
-  // Finalization deliberately rejects recorded request mismatches; discovery already removes them.
   assert.equal(prepared.code, 'SOURCE_CHANGED');
   const fixture = researchFixture(); fixture.scheme.rules = [{ id: 'category', field: 'casteCategory', operator: 'IN', targetValue: ['SC', 'ST'] }]; fixture.state.schemes = [fixture.scheme];
   const { retrieval } = compileResearchIntent({ objective: 'Support', searchQuery: '', constraints: [condition('category', 'OBC')], questions: [], ambiguities: [] });
@@ -196,8 +195,6 @@ test('review-required extraction is not used for confident source reasoning; bou
   const entry = p.plan.entries[0]; entry.citations = Array.from({ length: 5 }, (_, i) => ({ ...entry.citations[0], id: `ev_${String(i).repeat(40)}`, evidence: { ...entry.citations[0].evidence, quote: 'Complete sentence. '.repeat(70) } }));
   p.plan.entries = Array.from({ length: 5 }, (_, i) => ({ ...entry, schemeId: String(i + 1).repeat(24) }));
   const packet = answerContext(p.session, p.plan);
-  // Compact, fair admission retains a complete clause for every candidate,
-  // rather than dropping later candidates with whole evidence bundles.
   assert.equal(packet.context.candidates.length, 5); assert.ok(JSON.stringify(packet.messages).length <= 16000);
   assert.ok(packet.context.candidates.every(candidate => candidate.passages.length > 0 && candidate.passages.length < 5));
   assert.ok(packet.context.candidates.every(candidate => candidate.passages.every(passage => passage.quote === 'Complete sentence. '.repeat(70))));

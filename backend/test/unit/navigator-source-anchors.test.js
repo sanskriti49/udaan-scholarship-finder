@@ -4,8 +4,6 @@ import { INTENT_PROMPT, parseResearchIntent, compileResearchIntent, intentMessag
 import { researchFixture } from '../navigatorHelpers.js';
 import { memoryJourney } from '../adaptiveFixture.js';
 
-// Fictional awards and scripted extractions test provenance, not model fluency
-// or any real award's policy. Question labels may paraphrase; anchors may not.
 const question = (text, quote, messageIndex = 0) => ({ text, source: { quote, messageIndex } });
 const decode = (goal, questions, constraints = [], conversation = []) => {
   const raw = { objective: 'Investigate the requested award conditions', searchQuery: '', constraints, questions, ambiguities: [] };
@@ -123,7 +121,6 @@ for (const item of [cases[0], cases[1]]) test(`unrelated compound request enters
       return { message: { content: JSON.stringify({ actionId: packet.actions[0]?.id ?? 'stop', query: '', focus: [] }) } };
     }
     assert.equal(mode, 'evidence_answer');
-    // The generic synthetic catalogue contains no travel/arts policy proof.
     return { message: { content: JSON.stringify({ assessments: [] }) } };
   } };
   const { session, run } = await memoryJourney({ goal: item.goal, repository: fixture.repository }, { provider, tools: 8 });

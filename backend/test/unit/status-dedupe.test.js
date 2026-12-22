@@ -15,7 +15,6 @@ test("status transitions follow official dates in IST", () => {
 	assert.equal(computeStatus(record(window), at("2026-05-31T18:00:00Z")).status, "upcoming");
 	assert.equal(computeStatus(record(window), at("2026-09-17T08:00:00Z")).status, "open");
 	assert.equal(computeStatus(record(window), at("2026-10-28T08:00:00Z")).status, "closing_soon");
-	// 31 Oct 23:30 IST is still open; 1 Nov 00:00:01 IST is closed.
 	assert.equal(computeStatus(record(window), at("2026-10-31T18:00:00Z")).status, "closing_soon");
 	assert.equal(computeStatus(record(window), at("2026-10-31T18:30:01Z")).status, "closed");
 });

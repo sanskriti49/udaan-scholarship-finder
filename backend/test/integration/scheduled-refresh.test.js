@@ -33,7 +33,6 @@ test('scheduled source refresh persists cadence, preserves good evidence on fail
 	assert.equal(computeStatus(await harness.store.getScholarship(KEYS.csss), now).stale, true,
 		'replaying an old capture is not fresh official verification');
 	now = new Date(+now + 86400000); harness.setNow(now);
-	// A newer synthetic official capture, not a fresh timestamp on the old replay.
 	harness.setOverrides({ [LISTING_URL]: textResponse(listingText, 'text/html', now.toISOString()) });
 	await create().triggerNow('interval', { dueOnly: true }); assert.equal(attempts, 4);
 	const recovered = await harness.store.getScholarship(KEYS.csss);

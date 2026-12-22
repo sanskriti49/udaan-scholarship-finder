@@ -166,7 +166,6 @@ async function runStage({ label, vus, durationMs, requestFn, thinkMinMs = 800, t
 	let seq = 0;
 
 	const workers = Array.from({ length: vus }, async (_, vuIdx) => {
-		// Stagger initial start slightly to avoid artificial thundering herd on connect
 		await sleep(vuIdx * 30);
 		while (Date.now() < endTime) {
 			const iter = seq++;
@@ -214,7 +213,6 @@ async function main() {
 		},
 	};
 
-	// Verify health before anything
 	const pre = await timedFetch(`${BASE_URL}/api/health`, { headers: { Accept: "application/json" } });
 	if (!pre.ok) {
 		throw new Error(`Backend health check failed before test: HTTP ${pre.status} ${pre.error || pre.body}`);
@@ -224,7 +222,6 @@ async function main() {
 		`[Preflight] status=${report.healthBefore.status} | db=${report.healthBefore.services.database.status} | redis=${report.healthBefore.services.redis.status} | crawler=${report.healthBefore.services.crawlerScheduler.active} | notifScheduler=${report.healthBefore.services.notificationScheduler.active}`,
 	);
 
-	// Test A: Health & baseline (20 sequential requests, 1 VU, 200ms pause)
 	if (SCENARIOS.includes("A")) {
 		console.log(`\n--- Test A: Health Baseline (1 VU, 20 requests) ---`);
 		const stats = newStats("testA_health", 1);
@@ -242,7 +239,6 @@ async function main() {
 		);
 	}
 
-	// Test B: Public scholarship browsing
 	if (SCENARIOS.includes("B")) {
 		console.log(`\n--- Test B1: Redis Cache MISS vs HIT probe ---`);
 		const cacheProbe = {
@@ -297,7 +293,6 @@ async function main() {
 		}
 	}
 
-	// Test C: Authenticated read-only browsing
 	if (SCENARIOS.includes("C")) {
 		if (!AUTH_TOKEN) {
 			report.results.testC_skippedReason = "No AUTH_TOKEN provided (no test account credentials available without modifying DB).";
@@ -337,7 +332,6 @@ async function main() {
 		}
 	}
 
-	// Test D: Safe Login Concurrency (hard cap: 5 total attempts!)
 	if (SCENARIOS.includes("D")) {
 		if (!TEST_EMAIL || !TEST_PASSWORD) {
 			report.results.testD_skippedReason = "No TEST_EMAIL / TEST_PASSWORD provided for an existing test account (avoiding account creation/DB mutation).";

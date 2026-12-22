@@ -8,7 +8,6 @@ const starters = [
   { title: "Build an application plan", Icon: Route, tag: "Next steps", route: "M91 363 C123 426 267 461 329 381" },
 ];
 
-// Choosing inspiration only edits the question; starting research is explicit.
 export default function QuestionLaunchpad({ goal, onChoose }) {
   const selectedIndex = PROMPTS.findIndex(prompt => prompt.goal === goal);
   return <section className="nv-launchpad nvd-launchpad nvd-field-map" aria-label="Choose a starting point">

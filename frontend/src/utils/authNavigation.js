@@ -1,4 +1,3 @@
-// URLSearchParams already decodes once. Never decode a return URL again.
 export function safeReturnPath(value, fallback = '/') {
   if (!value || !value.startsWith('/') || value.startsWith('//') || value.includes('\\') || [...value].some(character => character.charCodeAt(0) < 32)) return fallback;
   try {

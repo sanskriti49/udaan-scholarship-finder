@@ -19,7 +19,6 @@ async function runTests() {
 	await connectDB();
 
 	try {
-		// Setup: Find or create a test user and profile
 		let testUser = await User.findOne({ email: "test.student@udaan.edu" });
 		if (!testUser) {
 			testUser = await User.create({
@@ -61,11 +60,9 @@ async function runTests() {
 
 		console.log(`[Setup] Using test user: ${testUser.name} (${testUser.email})`);
 
-		// Clean previous test notifications for clean run
 		await Notification.deleteMany({ user: testUser._id });
 		await NotificationPreference.deleteMany({ user: testUser._id });
 
-		// TEST 1: Preferences creation & retrieval
 		console.log("\n--- TEST 1: Default Preferences Creation ---");
 		const prefs = await notificationService.getPreferences(testUser._id);
 		console.log("Preferences created successfully:", {
@@ -80,7 +77,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 1 PASSED");
 
-		// TEST 2: Idempotency & Deduplication
 		console.log("\n--- TEST 2: Idempotency & Deduplication ---");
 		const dedupKey = `test_dedup_${Date.now()}`;
 		const n1 = await notificationService.createNotification(testUser._id, {
@@ -104,7 +100,6 @@ async function runTests() {
 		}
 		console.log("✓ TEST 2 PASSED (Deduplication prevents repeated alerts; duplicate attempt safely returned null)");
 
-		// TEST 3: Preference Enforcement (Immediate disabling)
 		console.log("\n--- TEST 3: Immediate Preference Enforcement ---");
 		await notificationService.updatePreferences(testUser._id, { instantMatch: false });
 		const blockedNotif = await notificationService.createNotification(testUser._id, {
@@ -117,11 +112,9 @@ async function runTests() {
 		if (blockedNotif !== null) {
 			throw new Error("Preference check failed: Notification was created despite being disabled!");
 		}
-		// Re-enable for subsequent tests
 		await notificationService.updatePreferences(testUser._id, { instantMatch: true });
 		console.log("✓ TEST 3 PASSED (Disabled preferences are immediately respected)");
 
-		// TEST 4: Ingestion Hook & Deterministic Matching
 		console.log("\n--- TEST 4: Ingestion Hook (State Grant & Instant Match) ---");
 		const testScholarship = {
 			_id: new mongoose.Types.ObjectId(),
@@ -168,9 +161,7 @@ async function runTests() {
 		}
 		console.log("✓ TEST 4 PASSED (Instant match & state grant triggered with evidence)");
 
-		// TEST 5: Deadline Window Logic & Expired Scholarship Suppression
 		console.log("\n--- TEST 5: Deadline Scanner (Window matching & Expired Suppression) ---");
-		// Create 3 scholarships: one in 7 days, one in 48 hours, one expired
 		const sch7Days = await Scholarship.create({
 			title: "Urgent 7-Day Test Scheme",
 			organization: "National Scholarship Portal",
@@ -190,7 +181,7 @@ async function runTests() {
 			sourceUrl: "https://aicte.gov.in/test48h",
 			sourceSite: "AICTE",
 			category: "Government",
-			deadline: new Date(Date.now() + 46 * 3600000), // 46 hours
+			deadline: new Date(Date.now() + 46 * 3600000),
 			amount: { value: 50000 },
 			rules: [],
 		});
@@ -202,7 +193,7 @@ async function runTests() {
 			sourceUrl: "https://test.gov.in/expired",
 			sourceSite: "Test",
 			category: "Government",
-			deadline: new Date(Date.now() - 2 * 86400000), // 2 days ago
+			deadline: new Date(Date.now() - 2 * 86400000),
 			amount: { value: 10000 },
 			rules: [],
 		});
@@ -216,12 +207,10 @@ async function runTests() {
 		}
 		console.log("✓ TEST 5 PASSED (Expired schemes suppressed; active windows detected)");
 
-		// Clean up temporary scholarships
 		await Scholarship.deleteMany({
 			_id: { $in: [sch7Days._id, sch48Hours._id, schExpired._id] },
 		});
 
-		// TEST 6: Weekly Curated Digest
 		console.log("\n--- TEST 6: Weekly Monday Curated Digest ---");
 		const digestResult = await notificationService.runWeeklyDigest(true);
 		console.log("Weekly digest result:", digestResult);
@@ -235,7 +224,6 @@ async function runTests() {
 		console.log("Digest notification generated:", digestNotif.title, digestNotif.message);
 		console.log("✓ TEST 6 PASSED (Monday digest created with personalized matches)");
 
-		// TEST 7: Notification Log Audit Trail
 		console.log("\n--- TEST 7: Notification Log Audit Trail ---");
 		const logs = await NotificationLog.find({ user: testUser._id }).limit(5).lean();
 		console.log(`Found ${logs.length} audit log entries for test user:`);

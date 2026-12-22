@@ -328,19 +328,16 @@ function quoteSupportsFieldValue(field, targetValue, quote, operator = null) {
 		if (!Number.isFinite(target)) return true;
 		const joined = relevantClauses.join(". ");
 		if (!values.length) return false;
-		// Conflicting limits in the same rule clause (e.g. "Rs 200000 ... Rs 300000") must be resolved explicitly.
 		if (values.length > 1 && values.some((n) => Math.abs(n - target) > Math.max(0.01, target * 1e-6))) {
 			return false;
 		}
 		if (!values.some((n) => Math.abs(n - target) <= Math.max(0.01, target * 1e-6))) return false;
-		// Bound-direction & negative-clause checks for numeric limits.
 		if (operator === "LT" || operator === "LTE") {
 			const hasNegativeExclusion = /\b(?:not\s+eligible|ineligible|exclud(?:e|ed|ing|es)|disqualif(?:y|ied))\b/i.test(joined);
 			const statesLowerBoundWords = /\b(?:minimum|at\s+least|not\s+less\s+than|greater\s+than|more\s+than|above|exceed(?:s|ing)?)\b/i.test(joined);
 			if (statesLowerBoundWords && !hasNegativeExclusion && !/\b(?:not|no|never)\s+(?:more\s+than|exceed(?:ing)?|above)\b/i.test(joined)) {
 				return false;
 			}
-			// "below/less than X are not eligible" actually describes a LOWER bound (>= X), never an upper bound!
 			if (hasNegativeExclusion && /\b(?:below|less\s+than|under)\b/i.test(joined)) {
 				return false;
 			}
@@ -465,7 +462,6 @@ function syncRulesFromEligibility({ record, schemeKey, corrections, boundEvidenc
 	} else if (record.ruleTree != null) {
 		record.rules = eligibilityRules(record).map(({ type, ...rule }) => rule);
 	} else if (corrections?.eligibility || corrections?.level !== undefined || corrections?.state !== undefined) {
-		// Rebuild/update matching scalar rule entries cleanly so evaluator rules match scalar edits.
 		const nextRules = (record.rules || []).filter((r) => {
 			if (corrections.eligibility?.familyIncome !== undefined && r.field === "familyIncome") return false;
 			if (corrections.eligibility?.gender !== undefined && r.field === "gender") return false;
@@ -531,7 +527,6 @@ function syncRulesFromEligibility({ record, schemeKey, corrections, boundEvidenc
 		record.rules = nextRules;
 	}
 
-	// Ensure provenanceQuotes remain synced for any newly bound ruleId or policy_tree
 	for (const ev of boundEvidence) {
 		if (!ev._ruleId) continue;
 		record.provenanceQuotes = [
@@ -703,7 +698,6 @@ export function createReviewService({
 			&& currentScheme.dataHash === payload.dataHash
 			&& String(currentScheme.eligibilityVersion || "") === String(payload.eligibilityVersion || "")
 		) {
-			// Crash occurred after Scholarship CAS succeeded but before clearing publicationPending.
 			publishedDoc = currentScheme;
 		} else if (typeof store.saveScholarshipWithCas === "function") {
 			const casRes = await store.saveScholarshipWithCas(payload, {
@@ -772,7 +766,7 @@ export function createReviewService({
 						at,
 						leaseMs,
 					});
-					if (!claimedLock) continue; // Locked by another active review or reconciler.
+					if (!claimedLock) continue;
 					lockHeld = { claimId, fence };
 				}
 				const res = await commitStagedPublication(issue, { lock: lockHeld, at });
@@ -891,14 +885,12 @@ export function createReviewService({
 			evidenceChecks.push({ field: ev?.field, snapshotId: ev?.snapshotId ? String(ev.snapshotId) : null, quote: ev?.quote, ok: check.ok, reason: check.reason || null });
 		}
 
-		// Require title citation backed by intact snapshot.
 		const titleEvidence = (record.fieldEvidence || []).find((e) => e.field === "title");
 		const titleSnap = titleEvidence ? await loadSnap(titleEvidence.snapshotId) : null;
 		if (!titleEvidence || !titleSnap || !verifyEvidence(titleEvidence, titleSnap).ok) {
 			throw new ReviewError(422, "MISSING_OR_INVALID_EVIDENCE", "Scholarship title must be backed by a valid, verified official-source snapshot quotation.");
 		}
 
-		// If eligibility rules or ruleTree are present, require full provenance verification against immutable snapshots!
 		const hasRules = (record.rules && record.rules.length > 0) || record.ruleTree != null;
 		if (hasRules) {
 			if (record.ruleTree != null) {
@@ -944,7 +936,6 @@ export function createReviewService({
 			}
 		}
 
-		// Require verified snapshot evidence for EVERY explicitly edited/changed field in corrections!
 		if (corrections) {
 			const checksRequired = [];
 			if (corrections.eligibility?.familyIncome !== undefined) {
@@ -1031,7 +1022,6 @@ export function createReviewService({
 				}
 			}
 
-			// Enforce verified citations for edited non-rule scalar fields & cycle deadlines
 			if (corrections.title !== undefined) {
 				const words = String(corrections.title).toLowerCase().split(/\s+/).filter((w) => w.length > 2);
 				const qLower = String(titleEvidence.quote || "").toLowerCase();
@@ -1079,7 +1069,6 @@ export function createReviewService({
 			}
 		}
 
-		// Verify domain safety for links if present
 		for (const url of [record.sourceUrl, record.applicationLink].filter(Boolean)) {
 			if (!verifySnapshotDomain(url, null)) {
 				throw new ReviewError(422, "INVALID_SOURCE_URL", `URL "${url}" is not a valid HTTP/HTTPS official link.`);
@@ -1331,7 +1320,6 @@ export function createReviewService({
 			let issue = await store.getIssueById(issueId);
 			if (!issue) throw new ReviewError(404, "ISSUE_NOT_FOUND", "Ingestion issue was not found.");
 
-			// Idempotent retry if same requestId already approved on this issue with matching payload.
 			const priorReq = requestId ? issue.auditTrail?.find((e) => e.requestId === requestId) : null;
 			if (priorReq) {
 				if (!["approved", "corrected"].includes(priorReq.action) || (priorReq.requestDigest && priorReq.requestDigest !== requestDigest)) {
@@ -1381,7 +1369,6 @@ export function createReviewService({
 			}
 
 			const existingFull = scholarship ? hydrateRecordDates(clone(scholarship)) : null;
-			// Start from existing full Mongoose record (or incoming proposal) so non-edited metadata/slugs are preserved!
 			let working = existingFull ? clone(existingFull) : {
 				schemeKey: baseState.schemeKey,
 				slug: `${slugify(baseState.title || "scheme", 80)}-${crypto.createHash("sha1").update(baseState.schemeKey).digest("hex").slice(0, 6)}`,
@@ -1389,7 +1376,6 @@ export function createReviewService({
 				freshness: { firstSeenAt: at },
 			};
 
-			// Apply proposed extraction fields on top of working record (for approved incoming crawl data)
 			for (const field of [
 				"title", "officialTitle", "organization", "sourceUrl", "sourceSite", "sourceType", "primarySourceId",
 				"authorityTier", "applicationLink", "officialLinks", "category", "level", "tags", "state",
@@ -1418,7 +1404,6 @@ export function createReviewService({
 				].filter(Boolean),
 			);
 
-			// Re-bind verified official evidence quotes if provided in admin corrections
 			const boundEvidence = await bindEvidenceEntries({
 				bindings: corrections?.evidenceBindings || [],
 				issue,
@@ -1427,7 +1412,6 @@ export function createReviewService({
 				knownSchemeUrls,
 			});
 
-			// Apply admin corrections carefully
 			if (corrections) {
 				for (const field of ["title", "officialTitle", "organization", "applicationLink", "summary", "description", "category", "level", "state", "amount"]) {
 					if (corrections[field] !== undefined) working[field] = clone(corrections[field]);
@@ -1448,7 +1432,6 @@ export function createReviewService({
 				syncRulesFromEligibility({ record: working, schemeKey: working.schemeKey, corrections, boundEvidence });
 			}
 
-			// Apply cycle updates (either from incoming proposal cycles or admin-corrected currentCycle)
 			const incomingCycles = clone(issue.proposal?.proposed?.cycles || []).map(hydrateCycleDates);
 			let resolvedCycle = null;
 			if (corrections?.currentCycle) {
@@ -1473,7 +1456,6 @@ export function createReviewService({
 				resolvedCycle = nextCycle;
 			}
 
-			// Revalidate every record rule & citation BEFORE acquiring locks or writing!
 			const recordForValidation = { ...working, cycles: incomingCycles.length ? incomingCycles : (working.currentCycle ? [working.currentCycle] : []) };
 			const validationIssues = validateRecord(recordForValidation);
 			const blockingValidation = validationIssues.filter((v) => v.severity === "blocking");
@@ -1487,7 +1469,6 @@ export function createReviewService({
 			}
 			await verifyRecordEvidence({ record: { ...working, _resolvedCycle: resolvedCycle }, source, corrections });
 
-			// Acquire fenced locks on BOTH IngestionIssue AND Scholarship BEFORE any durable writes!
 			const targetIssueId = String(issue.id || issue._id);
 			const locks = await acquireFencedLocks({
 				issueId: targetIssueId,
@@ -1510,7 +1491,6 @@ export function createReviewService({
 				}
 				await locks.assertActiveFence();
 
-				// Ensure brand-new schemes have a non-public "needs_review" DB ID before recording version history.
 				let casTargetId = existingFull?.id || null;
 				let casExpectedReviewVersion = existingFull?.reviewVersion ?? 0;
 				let casExpectedDataHash = existingFull?.dataHash ?? null;
@@ -1541,7 +1521,6 @@ export function createReviewService({
 					await locks.markSchemeLockHeld();
 				}
 
-				// Stage 1: Compute cycle changes & persist STAGED versions BEFORE any public visibility!
 				cycleChanges = [];
 				const stagedCycles = [];
 				for (const cycle of incomingCycles) {
@@ -1695,7 +1674,6 @@ export function createReviewService({
 					await testHooks.afterScholarshipVersion({ issueId: targetIssueId, savedVersion, claimId, fence });
 				}
 
-				// Stage 2: Persist approval decision & staged publication payload BEFORE making scholarship public!
 				await locks.assertActiveFence();
 				const auditEntry = {
 					action: actionType,
@@ -1754,7 +1732,6 @@ export function createReviewService({
 					await testHooks.afterStage2IssueApproved({ issue: updatedIssue, claimId, fence, locks });
 				}
 
-				// Stage 3: Final public visibility transition protected by server CAS & active lock fence!
 				await locks.assertActiveFence();
 				const publishRes = await commitStagedPublication(updatedIssue, {
 					lock: locks.hasSchemeLock ? { claimId, fence } : null,
@@ -1762,7 +1739,6 @@ export function createReviewService({
 					runBeforeClearHook: true,
 				});
 				if (!publishRes?.ok) {
-					// Revert Stage 2 decision if CAS failed so the issue does not stay approved against a diverged record.
 					await store.updateIssueReview(targetIssueId, {
 						filter: { status: "approved" },
 						set: {
@@ -1782,7 +1758,6 @@ export function createReviewService({
 				locks.stopHeartbeat();
 				updatedIssue = (await store.getIssueById(targetIssueId)) || updatedIssue;
 			} catch (err) {
-				// Compensate cycle changes only if Stage 2 didn't durably stage approval for later recovery.
 				if (!stage2Committed) {
 					for (const pc of priorCycles) {
 						await store.saveCycle(hydrateCycleDates(pc)).catch(() => {});
@@ -1793,7 +1768,7 @@ export function createReviewService({
 				await locks.releaseAll();
 			}
 
-			try { await clearCache(); } catch { /* cache offline is non-fatal */ }
+			try { await clearCache(); } catch {  }
 			if (notifyDataChange && eligibilityVersion.alert?.status === "pending") {
 				await notifyDataChange({
 					record: saved,
@@ -1850,7 +1825,6 @@ export function createReviewService({
 			await validateConcurrency({ issue, scholarship, concurrency });
 			validateServerStaleness({ issue, scholarship, concurrency });
 
-			// Protect newer edits even when client omits concurrency tokens on merge_conflict rejection.
 			if (
 				issue.blockingPath === "merge_conflict"
 				&& issue.proposal?.mergedDataHash
@@ -1886,8 +1860,6 @@ export function createReviewService({
 				}
 				await locks.assertActiveFence();
 
-				// If a merge_conflict provisionally moved a published scholarship into needs_review,
-				// rejecting the conflicting extraction restores the previously trusted baseline cleanly.
 				const baseline = issue.proposal?.baseline;
 				const restoreDeltas = [];
 				if (

@@ -43,6 +43,5 @@ export default function () {
     'not rate limited (429)': (r) => r.status !== 429,
   });
 
-  // Realistic think time between 0.8s and 1.5s
   sleep(0.8 + Math.random() * 0.7);
 }

@@ -18,8 +18,6 @@ test('real successful findings remain verifiable after completion erases private
 
 test('recorded live intent and accepted answer replay through discovery and source validation without network inference', async () => {
   const { scheme, snapshots } = structuredClone(recorded.catalogue);
-  // Completed runs retain a validated intent report, rather than the raw model
-  // payload. Reconstruct that accepted contract for a repeatable graph replay.
   const constraints = recorded.plan.intent.requirements.filter(r => r.field !== 'question').map(({ id, label, stage, ...r }) => r);
   const intent = { objective: 'Evaluate the requested scheme against stated conditions', searchQuery: 'AICTE Pragati',
     constraints: [...constraints, ...recorded.plan.intent.targets.map(t => ({ field: 'scheme', role: 'investigate', operator: t.operator, value: t.name, source: t.source }))],
@@ -37,7 +35,7 @@ test('recorded live intent and accepted answer replay through discovery and sour
   const plan = result.session.plan;
   assert.deepEqual(plan.entries.map(e => e.schemeId), [PRAGATI_JOURNEY.expectedSchemeId]);
   assert.equal(plan.answer.acceptedAssessments, 5); assert.equal(plan.answer.rejectedAssessments, 0);
-  assert.equal(plan.entries[0].qualification.status, 'needs_verification'); // No whole-scholarship guarantee.
+  assert.equal(plan.entries[0].qualification.status, 'needs_verification');
   for (const c of plan.entries[0].answer.conditions) {
     assert.equal(c.status, 'supported');
     for (const proof of c.evidence) {

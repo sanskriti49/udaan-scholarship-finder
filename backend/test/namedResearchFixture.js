@@ -9,8 +9,6 @@ export const TOP_CLASS_SC = '6aa58e923d52461bb6eb9f0c';
 export const POST_MATRIC_REGIONAL = '6acb5ecec4c1eab76fe8a509';
 export function namedResearchFixture() {
   const state = structuredClone(captured);
-  // Replay the previous irrelevant selections as discovery distractors, never
-  // as synthetic eligibility evidence or expected real-world recommendations.
   state.schemes.push(...captured.previousSelection.map((title, index) => ({ _id: String(index + 1).repeat(24), title, officialTitle: title,
     publication: { state: 'published' }, rules: [], fieldEvidence: [] })));
   return { ...state, state, repository: {
@@ -20,8 +18,6 @@ export function namedResearchFixture() {
   } };
 }
 
-/** Human-reviewed unknown interpretation; real retrieval and validation, no live
- * model. It must not certify a course merely from a prescribed-course clause. */
 export async function namedReplayPlan() {
   const f = namedResearchFixture(), { retrieval, report } = compileResearchIntent(admissionIntent);
   const tools = createResearchTools({ repository: f.repository, retrieval, includeContext: true, now: () => new Date(f.now) });

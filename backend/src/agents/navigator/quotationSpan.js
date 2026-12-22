@@ -7,11 +7,6 @@ function contentRange(text, start, end) {
   return [start, end];
 }
 
-/** Structural boundaries in the original UTF-16 source, never normalized text.
- * Line separators survive indentation trimming. Sentence segmentation handles
- * Unicode punctuation; commas/colons/semicolons are not independent assertions.
- * A valid span proves quotation fidelity, not semantic entailment.
- */
 function boundaries(text) {
   const starts = new Set(), ends = new Set();
   const add = (start, end) => { const [a, b] = contentRange(text, start, end); if (a < b) { starts.add(a); ends.add(b); } };
@@ -25,8 +20,6 @@ function boundaries(text) {
   return { starts, ends };
 }
 
-// Peek at bounded neighboring source text without exposing adjacent schemes on
-// shared listing pages. Only two structural flags are attached to the citation.
 export function sourceSpanEdges(text, start, end) {
   const from = Math.max(0, start - 240), to = Math.min(text.length, end + 240), context = text.slice(from, to);
   const { starts, ends } = boundaries(context), [a, b] = contentRange(context, start - from, end - from);
@@ -44,8 +37,6 @@ export function quotationSpan(text, quote, sourceStart = 0, edges = {}) {
     const [a, b] = contentRange(text, at, at + quote.length);
     if (starts.has(a) && ends.has(b)) return { ok: true, span: { charStart: sourceStart + at, charEnd: sourceStart + at + quote.length } };
   }
-  // Align whitespace runs only, retaining a reversible UTF-16 source map.
-  // No case folding, punctuation repair, dehyphenation or word substitution.
   if (!found) {
     const mapped = [], offsets = [], endsAt = [];
     for (const match of text.matchAll(/\p{White_Space}+|[^\p{White_Space}]/gu)) {

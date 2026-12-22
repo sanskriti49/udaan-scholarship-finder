@@ -1,5 +1,3 @@
-// Explicit evaluation entry point. Offline modes do not load credentials,
-// contact providers, connect to a database, or start application services.
 import fs from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -90,7 +88,6 @@ if (values.input) {
       summary: summarizeStudentResults(scores, selected.length), stopped: batches.find(b => b.stopped)?.stopped ?? (observations.length < selected.length ? 'EVALUATION_LIMIT' : null),
       notRun: ids.filter(id => !observations.some(o => o.caseId === id)) });
   } catch (error) {
-    // Safe codes only; no credentials, raw provider failures or database URI.
     console.error(JSON.stringify({ stopped: /^[A-Z_]{1,60}$/.test(error.code ?? '') ? error.code : 'EVALUATION_SETUP_UNAVAILABLE', actualRequests: requests })); process.exitCode = 1;
   } finally {
     await client?.close(); process.removeListener('SIGINT', abort); process.removeListener('SIGTERM', abort);

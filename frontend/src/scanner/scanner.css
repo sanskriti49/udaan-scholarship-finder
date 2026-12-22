@@ -712,7 +712,7 @@
 	transform: rotate(-4deg);
 	pointer-events: none;
 }
-/* hide when the scholarship picker is open so it never covers the select */
+
 .scanner-context:has(.scanner-scheme-choice[open]) .scanner-context-art {
 	display: none;
 }
@@ -829,8 +829,8 @@
 }
 .scanner-peeker {
 	position: absolute;
-	top: -38px; /* nudge until the mint ledge overlaps the card border */
-	right: 150px; /* clear of the "Reset check" button */
+	top: -38px; 
+	right: 150px; 
 	pointer-events: none;
 }
 @media (max-width: 380px) {
@@ -850,7 +850,7 @@
 	transform: rotate(-0.5deg) translateY(-3px);
 	box-shadow: 5px 8px 0 #d0d9be;
 }
-/* Application desk: paper, ink, a little character; never a verification badge. */
+
 .scanner-start-review { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 22px; padding: 10px 17px; border: 1px solid #244b38; border-radius: 6px; background: #244b38; color: #fffced; font-size: 13px; text-decoration: none; }
 .scanner-start-review:hover { background: #365f44; }
 .scanner-start-review:focus-visible { outline: 3px solid #d5ac38; outline-offset: 3px; }
@@ -901,7 +901,7 @@
 .scanner-private-set-meta > span { display: inline-flex; align-items: center; gap: 6px; color: #6a775e; font-size: 10px; line-height: 1.7; }
 .scanner-private-set-meta > span svg { flex: 0 0 auto; }
 .scanner-private-set-meta button { font-size: 10px; }
-/* One review sheet. Rules separate observations; names are compared as text. */
+
 .scanner-audit { margin: 28px 0; border: 1px solid #b9c3ad; border-top: 2px solid #466248; border-radius: 3px; background: #fffdf6; overflow: hidden; scroll-margin-top: 110px; }
 .scanner-workspace h2[tabindex="-1"] { scroll-margin-top: 100px; }
 .audit-review-header { padding: 25px 30px 22px; background: transparent; gap: 24px; }

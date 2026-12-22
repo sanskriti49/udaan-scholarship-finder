@@ -1,7 +1,3 @@
-/**
- * Retained migration ID for existing installations. Canned change notices are
- * not official evidence and must never be seeded into a user's catalogue.
- */
 export const id = "003-seed-recent-updates";
 
 const UPDATES = [

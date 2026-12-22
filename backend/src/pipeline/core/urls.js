@@ -1,8 +1,3 @@
-/**
- * URL helpers. A URL is only stored on a scholarship if it parses, uses http(s),
- * points to an allow-listed host, and is not a known placeholder that portals
- * emit when a document is missing (e.g. NSP renders "https://scholarships.gov.in/null").
- */
 
 const PLACEHOLDER_PATHS = [
 	/^\/null\/?$/i,
@@ -17,8 +12,6 @@ export function cleanPortalUrl(raw) {
 	try {
 		const parsed = new URL(raw);
 		if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) return "";
-		// The catalogue's documented slug identifies a public scheme page. Never
-		// turn an arbitrary API URL into a homepage and discard its identity.
 		if (/^(?:www\.)?myscheme\.gov\.in$/i.test(parsed.hostname) && parsed.pathname === "/api/apisetu/schemes" && /^[a-z0-9-]+$/i.test(parsed.searchParams.get("slug") || "")) {
 			parsed.pathname = `/schemes/${parsed.searchParams.get("slug")}`;
 			parsed.search = "";
@@ -38,10 +31,6 @@ export function hostMatches(hostname, allowedDomains = []) {
 	});
 }
 
-/**
- * Resolve and encode a URL (portals often publish links containing raw spaces).
- * Returns null when the input cannot be a real URL.
- */
 export function canonicalizeUrl(raw, base, { preserveHash = false } = {}) {
 	if (!raw || typeof raw !== "string") return null;
 	const trimmed = raw.trim();
@@ -57,10 +46,6 @@ export function canonicalizeUrl(raw, base, { preserveHash = false } = {}) {
 	}
 }
 
-/**
- * Validate a URL that will be shown to students. Returns
- * { ok: true, url } or { ok: false, reason }.
- */
 export function validateOfficialUrl(raw, allowedDomains, { base, allowRoot = false, preserveHash = false } = {}) {
 	const url = canonicalizeUrl(raw, base, { preserveHash });
 	if (!url) return { ok: false, reason: "unparseable_url" };
@@ -68,7 +53,6 @@ export function validateOfficialUrl(raw, allowedDomains, { base, allowRoot = fal
 	if (!hostMatches(parsed.hostname, allowedDomains)) {
 		return { ok: false, reason: "domain_not_allowed", url };
 	}
-	// When allowRoot is true, permit root '/' while still blocking /null, /undefined, /not_available.pdf, and /api/schemes
 	const placeholders = allowRoot ? PLACEHOLDER_PATHS.slice(0, 4) : PLACEHOLDER_PATHS;
 	if (placeholders.some((re) => re.test(parsed.pathname))) {
 		return { ok: false, reason: "placeholder_url", url };

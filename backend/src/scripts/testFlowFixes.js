@@ -4,7 +4,7 @@ import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
-dotenv.config(); // fallback
+dotenv.config();
 
 import mongoose from "mongoose";
 import connectDB from "../config/db.js";
@@ -49,13 +49,11 @@ async function runFlowTests() {
 	await connectDB();
 
 	try {
-		// 1. FLOW A: Full-Text Search Index Alignment
 		console.log("--- 1. FLOW A: Text Index & Search Verification ---");
 		const textIndexName = "ScholarshipTextSearchIndex";
 		const indexes = await Scholarship.collection.indexes();
 		console.log("Existing Mongo indexes:", indexes.map((i) => i.name).join(", "));
 		
-		// Run a sample text search query
 		const textResults = await Scholarship.find(
 			{ $text: { $search: "girl engineering" } },
 			{ score: { $meta: "textScore" } }
@@ -67,7 +65,6 @@ async function runFlowTests() {
 		}
 		console.log("✓ FLOW A PASSED: Native $text search and scoring functional\n");
 
-		// 2. FLOW B: Eligibility Optimization & Auto-Persistence
 		console.log("--- 2. FLOW B: Eligibility Pre-filter, Cache & Persistence ---");
 		let testUser = await User.findOne({ email: "flowtest.student@udaan.edu" });
 		if (!testUser) {
@@ -100,32 +97,26 @@ async function runFlowTests() {
 		console.log(`Summary: Evaluated ${evalRes.jsonData?.summary?.totalEvaluated}, Eligible: ${evalRes.jsonData?.summary?.eligibleCount}`);
 		console.log(`X-Cache header: ${evalRes.headers["x-cache"]}`);
 
-		// Verify UserProfile was auto-persisted
 		const savedProfile = await UserProfile.findOne({ user: testUser._id }).lean();
 		if (!savedProfile) {
 			throw new Error("UserProfile was not auto-persisted during evaluate!");
 		}
 		console.log(`✓ UserProfile auto-saved for user: income=₹${savedProfile.familyIncome}, stream=${savedProfile.stream}`);
 
-		// Run second evaluation to verify Redis cache HIT
 		const evalRes2 = createMockRes();
 		await evaluateScholarships(evalReq, evalRes2);
 		console.log(`Second evaluation X-Cache: ${evalRes2.headers["x-cache"]}`);
 		console.log("✓ FLOW B PASSED: Pre-filtering, caching, and auto-persistence verified\n");
 
-		// FLOW C (deadline stability) is now covered by `npm test` (backend/test/pipeline.integration.test.js).
 
-		// 4. FLOW D: Bookmarks CRUD & BullMQ Delayed Reminders
 		console.log("--- 4. FLOW D: Bookmarks & BullMQ Reminders ---");
 		const sampleScholarship = await Scholarship.findOne({ deadline: { $gt: new Date() } });
 		if (!sampleScholarship) {
 			throw new Error("No active scholarship available for bookmark testing!");
 		}
 
-		// Clear any existing test bookmark
 		await Bookmark.deleteMany({ user: testUser._id, scholarship: sampleScholarship._id });
 
-		// Toggle bookmark (CREATE)
 		const bmReq = { user: testUser, params: { scholarshipId: String(sampleScholarship._id) } };
 		const bmRes = createMockRes();
 		await toggleBookmark(bmReq, bmRes);
@@ -134,7 +125,6 @@ async function runFlowTests() {
 			throw new Error("Failed to create bookmark!");
 		}
 
-		// Verify getBookmarks
 		const getBmRes = createMockRes();
 		await getBookmarks({ user: testUser }, getBmRes);
 		console.log(`Retrieved ${getBmRes.jsonData?.count} bookmarked scholarships.`);
@@ -142,15 +132,12 @@ async function runFlowTests() {
 			throw new Error("Could not retrieve created bookmark!");
 		}
 
-		// Toggle bookmark again (REMOVE)
 		const bmRes2 = createMockRes();
 		await toggleBookmark(bmReq, bmRes2);
 		console.log(`Second toggle result: bookmarked=${bmRes2.jsonData?.bookmarked} (successfully untoggled)`);
 		console.log("✓ FLOW D PASSED: Bookmarks API and BullMQ queue scheduling operational\n");
 
-		// 5. FLOW E: Auth Bypass Gating & Rate Limiter
 		console.log("--- 5. FLOW E: Security Gating & Rate Limiting ---");
-		// Test 5A: Dev-bypass blocked when NODE_ENV is production
 		const originalEnv = process.env.NODE_ENV;
 		const originalMockFlag = process.env.ENABLE_MOCK_AUTH;
 		process.env.NODE_ENV = "production";
@@ -164,11 +151,9 @@ async function runFlowTests() {
 		}
 		console.log("✓ Dev-bypass strictly blocked in production mode");
 
-		// Restore env
 		process.env.NODE_ENV = originalEnv;
 		process.env.ENABLE_MOCK_AUTH = originalMockFlag;
 
-		// Test 5B: Rate Limiter Middleware
 		const testLimiter = rateLimiter({
 			windowMs: 5000,
 			max: 2,
@@ -196,7 +181,6 @@ async function runFlowTests() {
 		console.log("✓ Rate limiting returned 429 Too Many Requests as expected");
 		console.log("✓ FLOW E PASSED: Authentication dev-bypass secured & rate limiting enforced\n");
 
-		// Clean up test records
 		await User.deleteOne({ _id: testUser._id });
 		await UserProfile.deleteOne({ user: testUser._id });
 		await Bookmark.deleteMany({ user: testUser._id });

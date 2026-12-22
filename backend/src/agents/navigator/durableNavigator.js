@@ -30,7 +30,6 @@ const incompatible = () =>
 		"This saved investigation belongs to an older research workflow. Open collected notes if available, browse the catalogue, or start a new investigation.",
 	);
 
-/** Owner-scoped service. HTTP obtains owner IDs exclusively from authentication. */
 export function createDurableNavigator({
 	store,
 	repository,
@@ -104,7 +103,6 @@ export function createDurableNavigator({
 			"INVALID_CONFIGURATION",
 			"Configure bounded per-run and daily allowances.",
 		);
-	// No accidental export of model inputs through ambient LangSmith configuration.
 	if (
 		[
 			env.LANGSMITH_TRACING,
@@ -161,7 +159,6 @@ export function createDurableNavigator({
 		async get(ownerId, runId) {
 			identity(ownerId, runId);
 			const run = await store.getPublic(ownerId, runId);
-			// Old runs predate the count field. Read their actual checkpoint rather than guessing from events.
 			if (
 				run.collectedPassageCount == null &&
 				run.checkpointVersion == null &&
@@ -179,7 +176,6 @@ export function createDurableNavigator({
 					run.collectedPassageCount =
 						checkpoint?.channel_values?.session?.context?.passages?.length ?? 0;
 				} catch {
-					/* Incompatible checkpoints still have a readable run and catalogue fallback. */
 				}
 			}
 			return publicRun(run);
@@ -241,7 +237,6 @@ export function createDurableNavigator({
 					"Resume with the provider and model pinned when this investigation was started.",
 				);
 			if (notesOnly) {
-				// A failed zero-call action must not overwrite the existing quota/error state.
 				const current =
 					before.collectedPassageCount == null
 						? await service.get(ownerId, before._id)
@@ -394,7 +389,6 @@ export function createDurableNavigator({
 				);
 			let cachedIntent = null;
 			if (catalogueOnly) {
-				// A catalogue restart can also recover an investigation whose checkpoint version is no longer supported.
 				const saved = [null, undefined, 1].includes(run.checkpointVersion)
 					? await saver.getTuple(graphConfig).catch((error) => {
 							if (error instanceof NavigatorError) throw error;
@@ -416,7 +410,6 @@ export function createDurableNavigator({
 							throw error;
 					}
 				}
-				// Explicitly restart only the local read workflow, preserving private inputs and the AI ledger.
 				await store.mutate(lease, () => ({
 					workflow: CATALOGUE_WORKFLOW,
 					catalogueNoAI: true,
@@ -521,8 +514,6 @@ export function createDurableNavigator({
 				maxResearchCandidates: config.maxResearchCandidates ?? 5,
 			});
 			const state = previous ? await graph.getState(graphConfig) : null;
-			// A crash after accepting answers must retain the resume choice. If the
-			// clarification already checkpointed, continue from its next node instead.
 			const waiting = state?.tasks?.some((task) => task.interrupts?.length);
 			let value =
 				run.pendingResume && waiting && !catalogueOnly

@@ -117,7 +117,6 @@ test("replayScholarshipEligibility: successfully replays eligibility and detects
 		lean: async () => currentVersionDoc,
 	}));
 
-	// Student with familyIncome 280,000 was ineligible under historical (<= 250k), but eligible under current (<= 300k)
 	const { status, output } = await runReplay(
 		{ id: "merit-scheme" },
 		{

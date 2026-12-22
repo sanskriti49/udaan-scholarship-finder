@@ -24,7 +24,6 @@ const LENSES = [
 	},
 ];
 
-// Filter values match the Browse page's category options exactly.
 const DOORS = [
 	{
 		category: "Women",

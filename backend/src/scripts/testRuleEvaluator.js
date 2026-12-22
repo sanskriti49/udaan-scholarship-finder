@@ -96,7 +96,7 @@ const openScholarship = {
 			id: "s2",
 			field: "gender",
 			operator: "EQ",
-			targetValue: "Any", // Open to any gender
+			targetValue: "Any",
 			description: "Open to all genders",
 		},
 	],

@@ -2,8 +2,6 @@ import Scholarship from "../models/Scholarship.js";
 import ScholarshipVersion from "../models/ScholarshipVersion.js";
 import { publicPolicyVersion } from "../pipeline/core/changes.js";
 
-// Correct old derived badges at read time. Stored versions remain immutable;
-// the next normal ingestion also repairs the persisted flags.
 export function createPublicUpdateIndex({
 	loadFlagged = () => Scholarship.find({ "publication.state": "published", hasChanges: true }).select("_id latestChangeSummary").lean(),
 	loadVersions = ids => ScholarshipVersion.find({ scholarship: { $in: ids }, legacyUnverified: { $ne: true }, changeType: { $ne: "FIRST_OBSERVED" } })
@@ -27,7 +25,6 @@ export function createPublicUpdateIndex({
 			for (const record of flagged) {
 				const history = grouped.get(String(record._id)) || [];
 				const latest = history.filter(version => !version.routineRefresh).sort((a, b) => new Date(b.observedAt) - new Date(a.observedAt))[0];
-				// Missing history is unknown, not proof of unchanged terms.
 				const hasChanges = !history.length || Boolean(latest);
 				states.set(String(record._id), { hasChanges, latestChangeSummary: hasChanges ? latest?.summary || record.latestChangeSummary : null });
 				if (hasChanges) ids.push(record._id);

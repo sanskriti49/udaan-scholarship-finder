@@ -8,7 +8,6 @@ import { eligibilityEmailContent } from "./eligibilityEmail.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Target candidate paths for logo.png (relative to package and process root)
 const CANDIDATE_PATHS = [
 	path.resolve(__dirname, "../../../frontend/src/assets/images/logo.png"),
 	path.resolve(__dirname, "../../frontend/src/assets/images/logo.png"),
@@ -411,7 +410,6 @@ class EmailService {
 		if (!this.isConfigured && process.env.SMTP_HOST && process.env.SMTP_USER) {
 			this.init();
 		}
-		// A development simulation must never become a production delivery receipt.
 		if (process.env.NODE_ENV === 'production' && (!this.isConfigured || !this.transporter)) {
 			return { success: false, error: 'Email delivery is not configured.' };
 		}
@@ -422,7 +420,6 @@ class EmailService {
 			process.env.SMTP_USER ||
 			'"Udaan Scholarship Finder" <notifications@udaan.edu>';
 
-		// Attach logo via CID if valid local file exists and no remote CDN URL is set
 		const attachments = [];
 		if (!process.env.EMAIL_LOGO_URL && RESOLVED_LOGO_PATH) {
 			attachments.push({

@@ -1,4 +1,3 @@
-//import dotenv from "dotenv";
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
@@ -36,7 +35,6 @@ import { createNavigatorReadiness } from './src/agents/navigator/readiness.js';
 const app = express();
 checkBrowserHealth().catch(() => {});
 
-// Parse and normalize allowed CORS origins
 const configuredFrontends = (process.env.FRONTEND_URL || "")
 	.split(",")
 	.map((u) => u.trim().replace(/\/+$/, ""))
@@ -53,24 +51,20 @@ const allowedOrigins = Array.from(new Set([...configuredFrontends, ...defaultAll
 
 const corsOptions = {
 	origin: (origin, callback) => {
-		// Allow requests with no origin (curl, mobile, server-to-server)
 		if (!origin) {
 			return callback(null, true);
 		}
 
 		const cleanOrigin = origin.replace(/\/+$/, "");
 
-		// Check explicit whitelist
 		if (allowedOrigins.includes(cleanOrigin)) {
 			return callback(null, true);
 		}
 
-		// Allow all Vercel production and preview deployments
 		if (/^https:\/\/.*\.vercel\.app$/.test(cleanOrigin)) {
 			return callback(null, true);
 		}
 
-		// Allow Render services
 		if (/^https:\/\/.*\.onrender\.com$/.test(cleanOrigin)) {
 			return callback(null, true);
 		}
@@ -90,25 +84,20 @@ const corsOptions = {
 	exposedHeaders: ["X-Cache", "Retry-After"],
 };
 
-// Security HTTP headers
 app.use(
 	helmet({
 		crossOriginResourcePolicy: { policy: "cross-origin" },
 	}),
 );
 
-// HTTP request logging
 app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
 
 app.use(cors(corsOptions));
 const jsonParser = express.json();
 app.use((req, res, next) => req.path.startsWith("/api/navigator") ? next() : jsonParser(req, res, next));
 
-// Global API Rate Limiting
-// Readiness probes bypass Redis-backed throttling and never start/retry work.
 registerHealthRoutes(app, getHealthStatus);
 app.use("/api", apiLimiter);
-// Legacy scholarship aliases must share the same per-client API budget.
 protectScholarshipAlias(app);
 
 const navigatorReadiness = createNavigatorReadiness();
@@ -124,7 +113,6 @@ navigatorReadiness.initialize(async () => {
 });
 app.use('/api', databaseGate());
 
-// Canonical API Endpoints
 app.use("/api/auth", authRoutes);
 app.use("/api/scholarships", scholarshipRoutes);
 app.use("/api/notifications", notificationRoutes);
@@ -133,7 +121,6 @@ app.use("/api/user/profile", profileRoutes);
 app.use("/api/bookmarks", bookmarkRoutes);
 app.use("/api/navigator", createNavigatorRouter({ getRuntime: navigatorReadiness.getRuntime, getReadiness: navigatorReadiness.status }));
 
-// Fallback Aliases (protects against clients calling without /api prefix)
 app.use(['/auth', '/scholarships', '/notifications', '/verify', '/user/profile', '/bookmarks'], databaseGate());
 app.use("/auth", authRoutes);
 app.use("/scholarships", scholarshipRoutes);
@@ -142,7 +129,6 @@ app.use("/verify", verifyRoutes);
 app.use("/user/profile", profileRoutes);
 app.use("/bookmarks", bookmarkRoutes);
 
-// Health and Readiness Check Endpoint
 function getHealthStatus() {
 	const mongoState = mongoose.connection.readyState;
 	const mongoStatusMap = {
@@ -185,7 +171,6 @@ function getHealthStatus() {
 	};
 }
 
-// Public source availability, without admin controls or private user records.
 app.get("/api/health/ingestion", async (req, res) => {
 	try {
 		const [states, counts] = await Promise.all([
@@ -214,7 +199,6 @@ app.get("/", (req, res) => {
 	res.send("Backend running...");
 });
 
-// 404 Handler for undefined API routes
 app.use((req, res, next) => {
 	res.status(404).json({
 		success: false,
@@ -222,11 +206,9 @@ app.use((req, res, next) => {
 	});
 });
 
-// Centralized JSON Error Handler Middleware
 app.use((err, req, res, next) => {
 	console.error("[ServerError]", err);
 
-	// Handle malformed JSON body from express.json()
 	if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
 		return res.status(400).json({
 			success: false,
@@ -234,7 +216,6 @@ app.use((err, req, res, next) => {
 		});
 	}
 
-	// Handle MongoDB CastError
 	if (err.name === "CastError") {
 		return res.status(400).json({
 			success: false,
@@ -261,9 +242,6 @@ const server = app.listen(PORT, () => {
 	console.log(`HTTP listening on port ${PORT}; database readiness is reported by /api/health.`);
 });
 
-/**
- * Graceful Shutdown for Process Termination (SIGTERM / SIGINT)
- */
 const gracefulShutdown = async (signal) => {
 	startupController.abort();
 	console.log(`\n[Server] Received ${signal}. Commencing graceful shutdown...`);
@@ -288,7 +266,6 @@ const gracefulShutdown = async (signal) => {
 		}
 	});
 
-	// Force exit after 10s timeout if graceful shutdown hangs
 	setTimeout(() => {
 		console.error("[Server] Forced shutdown due to timeout.");
 		process.exit(1);

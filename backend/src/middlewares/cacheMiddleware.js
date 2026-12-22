@@ -15,12 +15,10 @@ export function cacheMiddleware(options = {}) {
 	const ttl = options.ttl || parseInt(process.env.CACHE_TTL_SECONDS, 10) || 300;
 
 	return async (req, res, next) => {
-		// Only cache idempotent GET requests
 		if (req.method !== "GET") {
 			return next();
 		}
 
-		// Fail-open guard: if Redis is not currently ready, bypass cache seamlessly
 		if (!isRedisAvailable()) {
 			res.setHeader("X-Cache", "BYPASS");
 			return next();
@@ -38,15 +36,11 @@ export function cacheMiddleware(options = {}) {
 				return res.send(cachedPayload);
 			}
 
-			// Cache Miss: Monkey-patch res.json to capture response
 			res.setHeader("X-Cache", "MISS");
 			const originalJson = res.json.bind(res);
 
 			res.json = (body) => {
-				// Only cache successful 200 responses
 				if (res.statusCode === 200 && body && body.success !== false) {
-					// Guard: empty results get a short negative-cache TTL (60s) to protect MongoDB
-					// against repeated non-existent queries while refreshing quickly for newly scraped items
 					const isEmptyResult =
 						body.count === 0 ||
 						body.total === 0 ||
@@ -68,7 +62,6 @@ export function cacheMiddleware(options = {}) {
 
 			next();
 		} catch (err) {
-			// Fail-open: catch any unexpected Redis error and continue to controller
 			console.warn("[Cache] Read failure, falling back to database:", err.message);
 			res.setHeader("X-Cache", "BYPASS");
 			next();
@@ -76,17 +69,11 @@ export function cacheMiddleware(options = {}) {
 	};
 }
 
-/**
- * Build deterministic cache key with sorted query parameters
- * Ensures '?state=Delhi&category=STEM' and '?category=STEM&state=Delhi' share one cache entry.
- * Strips tracking parameters (e.g. utm_*, fbclid) and normalizes trailing slashes.
- */
 export function buildDeterministicCacheKey(prefix, req) {
 	const rawPath = `${req.baseUrl || ""}${req.path || ""}`.replace(/\/+/g, "/");
 	const path = rawPath.length > 1 ? rawPath.replace(/\/+$/, "") : rawPath;
 
 	const query = canonicalizeCatalogueQuery(req.query);
-	// Remove tracking and cache-busting parameters
 	delete query._;
 	delete query.t;
 	delete query.timestamp;
@@ -107,7 +94,6 @@ export function buildDeterministicCacheKey(prefix, req) {
 		})
 		.join("&");
 
-	// A new key format isolates entries written before query normalization changed.
 	return queryString ? `${prefix}:v3:${path}?${queryString}` : `${prefix}:v3:${path}`;
 }
 

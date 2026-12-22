@@ -1,18 +1,9 @@
 import { CornerPeeker, CoinHugger } from "./AnimatedIllustrations";
 import { Sparkles, CheckCircle2 } from "lucide-react";
 
-/**
- * Udaan Category Visual System
- * Hand-drawn inline SVG motifs + editorial accents for scholarship categories.
- * Crafted with organic linework, editorial charm, and precise color mapping.
- */
 
 import { getCategoryTheme } from "../utils/categoryThemes.js";
 
-/**
- * Hand-Drawn Inline SVG Category Motif Icon
- * Rendered with organic, sketched strokes and editorial flair.
- */
 export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 	const theme = getCategoryTheme(category);
 	const strokeColor = theme.colors.border;
@@ -20,7 +11,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 
 	switch (theme.key) {
 		case "government":
-			// Radiating seal / Ashoka-chakra-inspired geometry
 			return (
 				<svg
 					width={size}
@@ -47,7 +37,7 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.5"
 					/>
 					<circle cx="22" cy="22" r="3.5" fill={accentColor} />
-					{/* Radiating hand-sketched spokes */}
+
 					<line
 						x1="22"
 						y1="9"
@@ -124,7 +114,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "merit":
-			// Laurel & ribbon medal sketch
 			return (
 				<svg
 					width={size}
@@ -135,7 +124,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Sketched Medal Wreath */}
 					<circle
 						cx="22"
 						cy="18"
@@ -144,7 +132,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						fill="#FFFBEB"
 					/>
-					{/* Star in center */}
 					<path
 						d="M22 11.5L23.8 15.6L28 16.1L24.8 19L25.7 23.3L22 21.1L18.3 23.3L19.2 19L16 16.1L20.2 15.6L22 11.5Z"
 						fill={accentColor}
@@ -152,7 +139,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1"
 						strokeLinejoin="round"
 					/>
-					{/* Laurel leaves on border */}
 					<path
 						d="M8.5 21C7.8 15 11 9 17 6.5"
 						stroke={strokeColor}
@@ -165,7 +151,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.5"
 						strokeLinecap="round"
 					/>
-					{/* Ribbons flowing down */}
 					<path
 						d="M17.5 28L14 39.5L20 36.5L22.5 39L21 29.5"
 						stroke={strokeColor}
@@ -186,7 +171,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "need":
-			// Open hands & sprouting seedling sketch
 			return (
 				<svg
 					width={size}
@@ -197,14 +181,12 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Seedling stem */}
 					<path
 						d="M22 30V15.5"
 						stroke={strokeColor}
 						strokeWidth="2"
 						strokeLinecap="round"
 					/>
-					{/* Left Leaf */}
 					<path
 						d="M22 20C17 20 13 16 13.5 11C18.5 11 22 15 22 20Z"
 						fill="#D9F99D"
@@ -212,7 +194,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Right Leaf */}
 					<path
 						d="M22 16.5C26.5 16.5 30 12.5 29.5 8C25 8 22 12 22 16.5Z"
 						fill="#BEF264"
@@ -220,7 +201,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Cupped supporting hands */}
 					<path
 						d="M7 32C11 36 17 38 22 38C27 38 33 36 37 32"
 						stroke={strokeColor}
@@ -238,7 +218,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "women":
-			// Simple bloom & lotus-inspired organic petal linework
 			return (
 				<svg
 					width={size}
@@ -249,7 +228,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Central petal */}
 					<path
 						d="M22 6C18.5 13 18 20 22 27C26 20 25.5 13 22 6Z"
 						fill="#FCE7F3"
@@ -257,7 +235,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Left petal */}
 					<path
 						d="M20 14C13 15 8 20 11 27C16 27 19.5 23 20 14Z"
 						fill="#FBCFE8"
@@ -265,7 +242,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Right petal */}
 					<path
 						d="M24 14C31 15 36 20 33 27C28 27 24.5 23 24 14Z"
 						fill="#FBCFE8"
@@ -273,14 +249,12 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Outer petals base */}
 					<path
 						d="M8 26C12 34 32 34 36 26"
 						stroke={strokeColor}
 						strokeWidth="1.75"
 						strokeLinecap="round"
 					/>
-					{/* Rising stem / glow */}
 					<circle cx="22" cy="34" r="2" fill={accentColor} />
 					<path
 						d="M18 37C20 38.5 24 38.5 26 37"
@@ -292,7 +266,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "scst":
-			// Banyan leaf & deep root network motif
 			return (
 				<svg
 					width={size}
@@ -303,7 +276,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Large Banyan Leaf Silhouette */}
 					<path
 						d="M22 5C11 11 9 24 22 28C35 24 33 11 22 5Z"
 						fill="#DCFCE7"
@@ -311,14 +283,12 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeLinejoin="round"
 					/>
-					{/* Central leaf vein */}
 					<path
 						d="M22 5V33"
 						stroke={strokeColor}
 						strokeWidth="1.75"
 						strokeLinecap="round"
 					/>
-					{/* Secondary lateral veins */}
 					<path
 						d="M22 12C17 14 14 17 14 20"
 						stroke={strokeColor}
@@ -343,7 +313,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.3"
 						strokeLinecap="round"
 					/>
-					{/* Ground Root Base */}
 					<path
 						d="M12 36C16 33 20 35 22 34C24 35 28 33 32 36"
 						stroke={strokeColor}
@@ -360,7 +329,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "minority":
-			// Abstract bridge / handshake / archway access motif (non-religious)
 			return (
 				<svg
 					width={size}
@@ -371,7 +339,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Archway Bridge */}
 					<path
 						d="M6 34C9 20 35 20 38 34"
 						stroke={strokeColor}
@@ -385,14 +352,12 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeDasharray="2.5 2.5"
 						strokeLinecap="round"
 					/>
-					{/* Keystone of access in center */}
 					<path
 						d="M20 14L24 14L23 21L21 21L20 14Z"
 						fill="#99F6E4"
 						stroke={strokeColor}
 						strokeWidth="1.5"
 					/>
-					{/* Connecting Handshake Lines */}
 					<path
 						d="M15 16C18 13 26 13 29 16"
 						stroke={strokeColor}
@@ -400,7 +365,7 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeLinecap="round"
 					/>
 					<circle cx="22" cy="9.5" r="2.5" fill={accentColor} />
-					{/* Foundation Pillars */}
+
 					<line
 						x1="8"
 						y1="34"
@@ -432,7 +397,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		case "stem":
-			// Compass / planetary orbit technical sketch
 			return (
 				<svg
 					width={size}
@@ -443,7 +407,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 					className={className}
 					aria-hidden="true"
 				>
-					{/* Tilted Elliptical Orbit Ring */}
 					<ellipse
 						cx="22"
 						cy="22"
@@ -454,7 +417,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 						strokeDasharray="4 2"
 					/>
-					{/* Central Nucleus / Compass Center */}
 					<circle
 						cx="22"
 						cy="22"
@@ -464,7 +426,7 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						strokeWidth="1.75"
 					/>
 					<circle cx="22" cy="22" r="2" fill={accentColor} />
-					{/* Orbiting Satellite Node */}
+
 					<circle
 						cx="34"
 						cy="14"
@@ -473,7 +435,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						stroke={strokeColor}
 						strokeWidth="1.2"
 					/>
-					{/* Compass drafting arms */}
 					<path
 						d="M22 6V11"
 						stroke={strokeColor}
@@ -502,7 +463,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 			);
 
 		default:
-			// General / academic book & pen sketch
 			return (
 				<svg
 					width={size}
@@ -528,7 +488,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 						stroke={strokeColor}
 						strokeWidth="1.75"
 					/>
-					{/* Bookmark ribbon */}
 					<path
 						d="M27 8V19L30 16L33 19V8"
 						fill="#FCD34D"
@@ -541,9 +500,6 @@ export function CategoryMotifIcon({ category, size = 28, className = "" }) {
 	}
 }
 
-/**
- * Editorial Category Pill / Stamp Badge
- */
 export function CategoryBadge({
 	category,
 	className = "",
@@ -585,10 +541,6 @@ export function CategoryBadge({
 	);
 }
 
-/**
- * Illustrated Category Card Header Banner
- * Used at the top of scholarship cards to give instant visual personality.
- */
 export function CategoryCardHeader({
 	category,
 	sourceType,
@@ -602,7 +554,6 @@ export function CategoryCardHeader({
 			className="relative overflow-hidden rounded-t-xl px-4 py-3 border-b-[1.5px] border-emerald-950/15 flex items-center justify-between"
 			style={{ background: theme.colors.headerBg }}
 		>
-			{/* Watermark Motif in background */}
 			<div className="absolute -right-2 -bottom-2 opacity-15 pointer-events-none transform rotate-12 scale-125">
 				<CategoryMotifIcon category={category} size={64} />
 			</div>
@@ -640,10 +591,6 @@ export function CategoryCardHeader({
 	);
 }
 
-/**
- * Hand-drawn Empty Board Pinboard Illustration
- * Used in SavedScholarships empty state
- */
 export function EmptyBoardIllustration({ size = 120, className = "" }) {
 	return (
 		<svg
@@ -655,9 +602,7 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 			className={className}
 			aria-hidden="true"
 		>
-			{/* Background cork/board shadow */}
 			<rect x="18" y="24" width="84" height="74" rx="10" fill="#E2E8F0" />
-			{/* Main pinned board card */}
 			<rect
 				x="16"
 				y="20"
@@ -668,14 +613,12 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 				stroke="#022C22"
 				strokeWidth="2.5"
 			/>
-			{/* Hanging pin ribbon */}
 			<path
 				d="M60 12 L60 26"
 				stroke="#022C22"
 				strokeWidth="2.5"
 				strokeLinecap="round"
 			/>
-			{/* Pin head */}
 			<circle
 				cx="60"
 				cy="12"
@@ -686,7 +629,6 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 			/>
 			<circle cx="58.5" cy="10.5" r="1.5" fill="#FFFFFF" />
 
-			{/* Board interior lines / memo cards */}
 			<rect
 				x="26"
 				y="32"
@@ -698,10 +640,8 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 				strokeWidth="1.75"
 				strokeDasharray="2 2"
 			/>
-			{/* Mini bookmark ribbon on left memo */}
 			<path d="M42 32 V44 L45 42 L48 44 V32" fill="#15803D" />
 
-			{/* Second memo card on right */}
 			<rect
 				x="64"
 				y="36"
@@ -749,7 +689,6 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 				strokeLinecap="round"
 			/>
 
-			{/* Floating bookmark ribbon badge */}
 			<g transform="translate(24, 72)">
 				<rect
 					x="0"
@@ -774,10 +713,6 @@ export function EmptyBoardIllustration({ size = 120, className = "" }) {
 	);
 }
 
-/**
- * Hand-drawn Empty Filter Search Illustration
- * Used in Scholarships catalog when no filters match
- */
 export function EmptyFilterIllustration({ size = 110, className = "" }) {
 	return (
 		<svg
@@ -789,7 +724,6 @@ export function EmptyFilterIllustration({ size = 110, className = "" }) {
 			className={className}
 			aria-hidden="true"
 		>
-			{/* Document sheet */}
 			<rect
 				x="20"
 				y="16"
@@ -800,14 +734,12 @@ export function EmptyFilterIllustration({ size = 110, className = "" }) {
 				stroke="#022C22"
 				strokeWidth="2.5"
 			/>
-			{/* Sheet header bar */}
 			<path
 				d="M20 28H88"
 				stroke="#022C22"
 				strokeWidth="2"
 				strokeDasharray="3 3"
 			/>
-			{/* Mock text lines */}
 			<line
 				x1="30"
 				y1="38"
@@ -839,7 +771,6 @@ export function EmptyFilterIllustration({ size = 110, className = "" }) {
 				opacity="0.3"
 			/>
 
-			{/* Large Magnifying Glass */}
 			<circle
 				cx="62"
 				cy="64"
@@ -857,27 +788,20 @@ export function EmptyFilterIllustration({ size = 110, className = "" }) {
 				strokeWidth="4"
 				strokeLinecap="round"
 			/>
-			{/* Lens glare */}
 			<path
 				d="M50 56C53 50 60 48 66 50"
 				stroke="#022C22"
 				strokeWidth="2"
 				strokeLinecap="round"
 			/>
-			{/* Center spark / question dot inside lens */}
 			<circle cx="62" cy="64" r="3.5" fill="#022C22" />
 		</svg>
 	);
 }
 
-/**
- * Layered Pinboard Visual Cluster for Scholarships Catalog Hero
- * Replaces generic stock photo with an editorial discovery composition
- */
 export function ScholarshipsHeroCluster() {
 	return (
 		<div className="relative w-full max-w-md mx-auto select-none">
-			{/* Background angled card: Official Gazette Scanner */}
 			<div className="absolute inset-0 transform -rotate-3 translate-x-2 translate-y-3 rounded-2xl border-[1.5px] border-emerald-950/30 bg-[#FEF9EE] p-5 shadow-xs transition-transform duration-300 hover:-rotate-1">
 				<div className="flex items-center justify-between border-b border-dashed border-emerald-950/20 pb-2">
 					<span className="text-[11px] font-extrabold uppercase tracking-wider text-[#78350F]">
@@ -890,14 +814,11 @@ export function ScholarshipsHeroCluster() {
 				</div>
 			</div>
 
-			{/* Main Foreground Card: Flagship Scheme Preview */}
 			<div className="relative rounded-2xl border-[2px] border-emerald-950 bg-white p-5 sm:p-6 shadow-[5px_5px_0px_0px_rgba(2,44,34,1)] transition-transform duration-200 hover:-translate-y-1">
-				{/* Cute peeker on the card edge */}
 				<div className="absolute -top-5 right-14 hidden sm:block pointer-events-none z-30">
 					<CornerPeeker size={44} />
 				</div>
 
-				{/* Category Band */}
 				<div className="flex items-center justify-between pb-3 border-b-[1.5px] border-emerald-950/15">
 					<div className="flex items-center gap-2">
 						<div className="w-8 h-8 rounded-lg border-[1.5px] border-[#047857] bg-[#F0FDF9] flex items-center justify-center shadow-2xs">
@@ -917,7 +838,6 @@ export function ScholarshipsHeroCluster() {
 					</span>
 				</div>
 
-				{/* Title and details */}
 				<div className="mt-4">
 					<h3 className="ud-display text-lg sm:text-xl font-bold text-emerald-950 leading-snug">
 						National Higher Education Merit Fellowship
@@ -927,7 +847,6 @@ export function ScholarshipsHeroCluster() {
 					</p>
 				</div>
 
-				{/* Financial Highlight */}
 				<div className="mt-4 rounded-xl border-[1.5px] border-emerald-950/15 bg-emerald-50/80 p-3.5 flex items-center justify-between">
 					<div className="flex items-center gap-2">
 						<CoinHugger size={38} className="shrink-0 hidden xs:block" />
@@ -950,7 +869,6 @@ export function ScholarshipsHeroCluster() {
 					</div>
 				</div>
 
-				{/* Real checklist proof points */}
 				<div className="mt-4 space-y-1.5 pt-1">
 					<div className="flex items-center gap-2 text-xs font-semibold text-emerald-950/75">
 						<span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
@@ -973,7 +891,6 @@ export function ScholarshipsHeroCluster() {
 				</div>
 			</div>
 
-			{/* Top-Right Floating Stamp */}
 			<div className="absolute -top-4 -right-4 z-20 hidden sm:block">
 				<div className="rounded-full border-[1.5px] border-emerald-950 bg-[#FEF9EE] px-3.5 py-1 shadow-sm transform rotate-6">
 					<span className="text-xs font-extrabold text-[#78350F] tracking-wide">
@@ -982,7 +899,6 @@ export function ScholarshipsHeroCluster() {
 				</div>
 			</div>
 
-			{/* Bottom-Left Floating Pill */}
 			<div className="absolute -bottom-3 -left-3 z-20 hidden sm:block">
 				<div className="rounded-full border-[1.5px] border-emerald-950 bg-white px-3.5 py-1 shadow-sm transform -rotate-3">
 					<span className="text-xs font-extrabold text-emerald-950 tracking-wide">

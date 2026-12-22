@@ -52,8 +52,6 @@ export async function loadEncoder({ model, revision, download = false, efficient
       ...(efficient ? { enableCpuMemArena: false, enableMemPattern: false } : {}) },
   });
   const run = async texts => (await encode(texts, { pooling: 'mean', normalize: true })).tolist();
-  // Model limit includes the prefix and special tokens. Leave room for both
-  // after decoding and re-tokenizing each overlapping content window.
   run.windows = text => {
     const tokens = encode.tokenizer.encode(text, { add_special_tokens: false });
     if (tokens.length <= 448) return [text];

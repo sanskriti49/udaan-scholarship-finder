@@ -10,9 +10,6 @@ function signature(constraint) {
 }
 export const packetFingerprint = messages => createHash('sha256').update(JSON.stringify(messages)).digest('hex');
 
-/** Reference statuses are independent synthetic policy expectations. Exact
- * quote validation is still performed by the real application validator.
- * Free-text semantic equivalence remains explicitly marked for human review. */
 export function scoreComparisonIntent(prepared, response) {
   const intent = parseResearchIntent(response, intentMessages(prepared.item.question, prepared.item.conversation ?? []));
   const actual = intent.constraints.map(signature), expected = prepared.intent.constraints.map(signature);
@@ -29,7 +26,7 @@ export function scoreComparisonAnswer(prepared, response) {
   const conditions = entry?.answer?.conditions ?? [];
   const requirements = prepared.session.retrieval.requirements;
   let proposed = [];
-  try { const value = JSON.parse(response.message?.content ?? response.message?.tool_calls?.[0]?.function.arguments); if (Array.isArray(value.assessments)) proposed = value.assessments; } catch { /* Validator reports malformed output. */ }
+  try { const value = JSON.parse(response.message?.content ?? response.message?.tool_calls?.[0]?.function.arguments); if (Array.isArray(value.assessments)) proposed = value.assessments; } catch {  }
   let correctConditions = 0, unsupportedClaims = 0, unsupportedProposals = 0, missingAssessments = 0;
   for (let index = 0; index < requirements.length; index++) {
     const condition = conditions.find(c => c.requirementId === requirements[index].id), expected = prepared.item.expected[index];
@@ -49,8 +46,6 @@ export function scoreComparisonAnswer(prepared, response) {
     findings: conditions.map(({ requirementId, status, basis, explanation, evidence }) => ({ requirementId, status, basis, explanation, evidence })) };
 }
 
-/** Calls only a supplied provider. No automatic transport, environment access,
- * database initialization, retries, storage or hidden evaluation inference. */
 export async function comparePreparedCases({ cases, providers, reserveCall, maxCalls = 4, signal, onResult = () => {} }) {
   if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 12 || typeof reserveCall !== 'function' || !providers.length || providers.length > 2) throw new Error('Invalid bounded comparison configuration');
   const results = []; let calls = 0, stopped = null;
@@ -58,8 +53,6 @@ export async function comparePreparedCases({ cases, providers, reserveCall, maxC
     const questionMessages = intentMessages(prepared.item.question, prepared.item.conversation ?? []);
     const stages = [{ mode: 'research_intent', messages: [{ role: 'system', content: INTENT_PROMPT }, ...questionMessages], score: scoreComparisonIntent }];
     if (prepared.packet.context.candidates.length) stages.push({ mode: 'evidence_answer', messages: prepared.packet.messages, score: scoreComparisonAnswer });
-    // Interleave providers per stage; both receive the exact same canonical
-    // packet. Answering uses reference intent to isolate it from extraction.
     for (const stage of stages) for (const provider of providers) {
       if (signal?.aborted) { stopped = 'CANCELLED'; break outer; }
       if (calls >= maxCalls) { stopped = 'COMPARISON_LIMIT'; break outer; }

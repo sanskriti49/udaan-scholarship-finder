@@ -1,7 +1,5 @@
 import { STATE_ALIASES } from "./stateVocabulary.js";
 
-// Spelling aliases only. Subcategories such as OBC-NCL remain distinct because
-// treating them as OBC in both directions would weaken recorded requirements.
 const aliases = {
 	casteCategory: {
 		"scheduled caste": "sc", "scheduled castes": "sc",

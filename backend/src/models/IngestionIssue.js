@@ -24,7 +24,6 @@ const auditEntrySchema = new mongoose.Schema(
 	{ _id: false },
 );
 
-/** Review queue: validation problems, conflicts and suspicious data. */
 const ingestionIssueSchema = new mongoose.Schema(
 	{
 		key: { type: String, unique: true, required: true },

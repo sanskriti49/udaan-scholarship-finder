@@ -8,7 +8,6 @@ const advanceBody = advanceRunSchema.omit({ runId: true });
 const statuses = { RUN_NOT_FOUND: 404, INVALID_RUN_INPUT: 400, INVALID_CLARIFICATION: 400, RUN_CONFLICT: 409,
 	IDEMPOTENCY_CONFLICT: 409, RUN_FINISHED: 409, MODEL_CHANGED: 409, CLARIFICATION_REQUIRED: 409, LEASE_LOST: 409, NO_COLLECTED_EVIDENCE: 409, REQUEST_LIMIT: 429 };
 
-/** No body-supplied owner IDs, model switches, URLs or arbitrary tool execution. */
 export function createNavigatorRouter({ getRuntime, getReadiness, authenticate = protect }) {
 	const router = express.Router();
 	const readiness = () => { const runtime = getRuntime(), available = Boolean(runtime?.service && runtime.ready()); return getReadiness?.() ?? { available, state: available ? 'ready' : 'unavailable', retryable: false, retentionDays: 7 }; };
@@ -24,8 +23,6 @@ export function createNavigatorRouter({ getRuntime, getReadiness, authenticate =
 	router.get("/status", (req, res) => {
 		res.json(readiness());
 	});
-	// Authentication reads MongoDB too. Gate startup before invoking it, and check
-	// readiness again after authentication in case the connection was lost.
 	router.use((req, res, next) => { const error = unavailable(); if (!error) return next(); if (error.retryAfterSeconds != null) res.set('Retry-After', String(error.retryAfterSeconds)); res.status(503).json({ error: { code: error.code, message: error.message } }); });
 	router.use(authenticate);
 	router.use(express.json({ limit: "12kb" }));
@@ -61,7 +58,6 @@ export function createNavigatorRouter({ getRuntime, getReadiness, authenticate =
 		res.json({ run: await service.cancel(owner, req.params.runId) });
 	}));
 	router.delete("/runs/:runId", handle("write", async (req, res, service, owner) => { await service.forget(owner, req.params.runId); res.status(204).end(); }));
-	// Parser errors can carry request bodies. Never forward or log them in the global handler.
 	router.use((error, req, res, next) => { res.status(error.status === 413 ? 413 : 400).json({ error: { code: "INVALID_RUN_INPUT", message: "Use a valid JSON research request under 12 KB." } }); });
 	return router;
 }

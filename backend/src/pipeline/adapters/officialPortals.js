@@ -19,17 +19,12 @@ function candidate(title, description, doc, snapshot, source, { key, organizatio
 	const org = organization || source.publisher;
 	const orgEvidence = makeEvidence(snapshot, org, { field: "organization" });
 	if (orgEvidence) evidence.push(orgEvidence);
-	// Keep a scheme's extracted scope when it can actually be located in the
-	// immutable source. A flattened or stitched description is never fabricated
-	// into an exact quotation, and shared portal text remains scheme-bound.
 	const descriptionEvidence = description && description !== title && makeEvidence(snapshot, description, { field: 'description', locator: 'official scheme description' });
 	if (descriptionEvidence) evidence.push(descriptionEvidence);
 	return {
 		sourceId: source.id, schemeKey: buildSchemeKey(source.id, org, key || title.replace(/\s+20\d{2}(?:-\d{2})?(?:\s+scheme)?$/i, "")),
 		fields: { title, officialTitle: title, organization: org, description: description || title }, evidence, cycles,
 		links: { listingUrl: doc.url, applyUrl: applyUrl || doc.url, guidelinesUrl: guidelinesUrl || null }, followUps: [],
-		// Course, merit, residence, competing-award and other conditions are not
-		// completely representable by the current profile. Preserve the actual text.
 		eligibilityReview: true,
 		issues: [{ code: "eligibility_manual_review", severity: "info", message: "Additional official eligibility conditions require review; matching is provisional." }],
 	};
@@ -125,7 +120,6 @@ export const inspirePortalAdapter = {
 	id: "inspirePortal", needsHtml: true,
 	extract(doc, snapshot, { source }) {
 		const title = "Scholarship for Higher Education (SHE)";
-		// Isolate SHE: awards for school children and PhD fellowships are different programs.
 		const m = [...snapshot.text.matchAll(/\(ii\)\s*Scholarship for Higher Education \(SHE\)[\s\S]*?(?=\(iii\))/g)].find((m)=>/providing scholarships and mentorship/i.test(m[0]));
 		if (!m) return missing();
 		const item = candidate(title, tidy(m[0]),doc,snapshot,source);
@@ -220,8 +214,6 @@ export const mySchemeAdapter = {
 		const validReferences = references.map((r) => ({ title: r.title || "", url: link(r.url, doc, source) })).filter((r) => r.url);
 		item.links.guidelinesUrl=validReferences.find((r)=>/guideline|details|amendment/i.test(r.title))?.url || listing;
 		item.links.applyUrl=validReferences.find((r)=>/apply portal|application link|registration|scholarship portal/i.test(r.title))?.url || listing;
-		// Rates vary by course. Preserve the table in description; never attribute
-		// the largest rate to every applicant or annualize the monthly rates.
 		const benefits=plain(c.benefits), rates=[...benefits.matchAll(/₹\s*([\d,]+)\s*\/-/g)].map((m)=>({value:Number(m[1].replaceAll(",","")),quote:m[0]}));
 		const ev=rates.map((r)=>makeEvidence(snapshot,r.quote,{field:"amount",locator:"course-specific monthly rate table"}));
 		if(/rate per month/i.test(benefits)&&rates.length&&ev.every(Boolean)){

@@ -1,10 +1,4 @@
 import { normalizeCriterionValue } from "./criterionVocabulary.js";
-/**
- * Deterministic Rule Evaluator for Udaan
- * Evaluates recursive policy trees using Kleene three-state logic.
- * Legacy flat rules are an implicit AND; absent criteria stay unknown.
- * Returns explicit pass/fail breakdowns, ineligibility reasons, document audit, and source citations.
- */
 import { isCitedDocument } from "../pipeline/core/requiredDocuments.js";
 import { conditionSchema, ruleTreeSchema, ruleTreeLeaves } from "./ruleSchema.js";
 
@@ -42,7 +36,6 @@ export function normalizeProfile(rawProfile = {}) {
 			rawProfile.caste_category ||
 			rawProfile.category ||
 			null),
-		// "All India" is a national-catalogue selection, not a student's domicile.
 		state: state?.toLowerCase() === "all india" ? null : state,
 		cgpa: optionalNumber(rawProfile.cgpa),
 		percentage: optionalNumber(rawProfile.percentage),
@@ -116,12 +109,10 @@ function evaluateCondition(actual, operator, target, field) {
 	const targetStr = String(target).trim().toLowerCase();
 	const actualStr = String(actual).trim().toLowerCase();
 
-	// Universal wildcard rule: "Any", "All", or "*" imposes NO restriction
 	if (targetStr === "any" || targetStr === "all" || targetStr === "*") {
 		return { result: true };
 	}
 
-	// State / Domicile wildcard: "All India" matches any resident
 	if (field === "state" && targetStr === "all india") {
 		return { result: true };
 	}
@@ -185,8 +176,6 @@ const combineAnd = states => states.includes("failed") ? "failed" : states.inclu
 const combineOr = states => states.includes("passed") ? "passed" : states.includes("unknown") ? "unknown" : "failed";
 
 function leafResult(rawRule, profile, provenanceMap) {
-	// Mongoose legacy subdocuments contain storage metadata. Only policy fields
-	// cross into the condition schema; explicit trees are validated strictly whole.
 	const input = { type: "CONDITION" };
 	for (const key of ["id", "field", "operator", "targetValue", "description", "failMessage", "isMandatory"]) {
 		if (rawRule?.[key] !== undefined) input[key] = rawRule[key];
@@ -242,8 +231,6 @@ function evaluateNode(node, profile, provenanceMap, path = "root") {
 	} else {
 		const children = node.children.map((child, i) => evaluate(child, i));
 		status = (node.type === "AND" ? combineAnd : combineOr)(children.map(c => c.status));
-		// A passing OR needs one proof. For an unknown OR, failed alternatives
-		// cannot be presented as disqualifiers. All branches remain in the trace.
 		const relevant = node.type === "AND" || status === "failed" ? children : status === "passed"
 			? [children.find(c => c.status === "passed")] : children.filter(c => c.status === "unknown");
 		checks = relevant.flatMap(c => c.checks); allChecks = children.flatMap(c => c.allChecks);
@@ -298,7 +285,6 @@ export function evaluateEligibility(rawProfile, scholarship) {
 	const isEligible = result.status === "passed";
 	const matchConfidence = isEligible ? 100 : Math.min(99, Math.round(result.score * 100));
 
-	// Document Readiness Audit
 	const DOC_CODE_ALIASES = {
 		ADMISSION_PROOF: ["COLLEGE_ID", "ADMISSION_PROOF", "BONAFIDE_CERT", "FEE_RECEIPT"],
 		BONAFIDE_CERT: ["COLLEGE_ID", "BONAFIDE_CERT", "ADMISSION_PROOF"],
@@ -350,7 +336,6 @@ export function evaluateEligibility(rawProfile, scholarship) {
 		);
 	}
 
-	// Composite readiness: 60% match confidence + 40% document readiness
 	const compositeReadiness = documentAudit.percentage === null ? matchConfidence : Math.round(
 		matchConfidence * 0.6 + documentAudit.percentage * 0.4,
 	);
@@ -430,8 +415,6 @@ function buildFallbackRules(scholarship) {
 		});
 	}
 
-	// Catalogue jurisdiction is not a domicile eligibility condition. Residence
-	// restrictions must be recorded in explicit rules or a policy tree.
 
 	if (elig.eligibleStreams?.length) {
 		rules.push({ id: "rule_stream", field: "stream", operator: "IN", targetValue: elig.eligibleStreams, isMandatory: true });

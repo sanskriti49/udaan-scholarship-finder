@@ -79,8 +79,6 @@ export function formatPolicyValue(value, field = "") {
 const ruleSignature = rule => JSON.stringify([rule?.field, rule?.operator,
 	rule?.operator === "IN" && Array.isArray(rule.targetValue) ? [...rule.targetValue].sort() : rule?.targetValue]);
 
-// Render changed leaves rather than dumping entire rule arrays as JSON. Preserve
-// a separate structure row when AND/OR/NOT relationships change.
 export function policyChangeRows(deltas = []) {
 	const rows = meaningfulPolicyDeltas(deltas).flatMap((delta, index) => {
 		if (delta.field !== "rules" || !Array.isArray(delta.oldValue) || !Array.isArray(delta.newValue)) return [{ ...delta, key: `${delta.field}-${index}` }];
@@ -92,8 +90,6 @@ export function policyChangeRows(deltas = []) {
 			return [{ key: `rule-${index}-${id}`, field: newValue?.field || oldValue?.field || "rules", oldValue, newValue }];
 		});
 	});
-	// A pipeline event can contain both a normalized income-field delta and
-	// the identical rule-array delta. Show that requirement only once.
 	const seen = new Set();
 	return rows.filter(row => {
 		const signature = JSON.stringify([policyFieldLabel(row.field), formatPolicyValue(row.oldValue, row.field), formatPolicyValue(row.newValue, row.field)]);
@@ -119,7 +115,6 @@ export function policyUpdateSummary(version, rows = []) {
 	return summary;
 }
 
-// Preserve real changes even when the compact date label is the same calendar day.
 export function formatPolicyRowValue(row, side) {
 	const value = row[side];
 	if (dateFields.has(row.field) && value != null && !policyDate(value)) return `Date needs review: ${String(value)}`;

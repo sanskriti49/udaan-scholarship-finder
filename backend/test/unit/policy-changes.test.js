@@ -5,7 +5,6 @@ import { mergeRecordFields, recordDataHash, publicPolicyVersion, diffCycle, clas
 import { canonicalPolicyValue, samePolicyValue } from "../../src/pipeline/core/policyValues.js";
 import { canonicalPolicyValue as browserCanonical } from "../../../frontend/src/utils/policyValues.js";
 
-// Shapes verified against the running API for the three user-reported schemes.
 const awards = [
 	{ value: 80000, currency: "INR", period: "yearly", displayString: "₹80,000 per year" },
 	{ value: 48000, currency: "INR", period: "yearly", displayString: "₹48,000 per year" },

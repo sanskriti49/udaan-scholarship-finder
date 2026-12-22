@@ -3,7 +3,6 @@ import { getRedisClient, isRedisAvailable } from "../config/redis.js";
 
 const memoryLockStore = new Map();
 
-// Periodic cleanup of stale in-memory locks
 setInterval(() => {
 	const now = Date.now();
 	for (const [key, lock] of memoryLockStore.entries()) {

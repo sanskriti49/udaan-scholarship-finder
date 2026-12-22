@@ -3,19 +3,6 @@ import { normalizeAcademicYear, parseOfficialDate } from "../core/time.js";
 import { validateOfficialUrl } from "../core/urls.js";
 import { buildSchemeKey } from "../core/dedupe.js";
 
-/**
- * Generic adapter for official JSON endpoints. A source declares a mapping:
- *
- *   jsonMapping: {
- *     itemsPath: "data.schemes",
- *     namespace: "state-xyz",
- *     fields: { title: "schemeName", organization: "department", academicYear: "ay",
- *               opensAt: "startDate", closesAt: "endDate", guidelinesUrl: "guidelineUrl" }
- *   }
- *
- * Each value is cited by locating its exact JSON serialisation (`"key":"value"`)
- * in the stored response text. Values that cannot be located are dropped.
- */
 
 const get = (obj, path) => path.split(".").reduce((acc, k) => (acc == null ? acc : acc[k]), obj);
 
@@ -118,7 +105,6 @@ export const jsonFeedAdapter = {
 				}
 			}
 
-			// Fact extraction with verifiable citations
 			const category = f.category ? get(item, f.category) : null;
 			if (category) {
 				const ev = citeJsonValue(snapshot, f.category.split(".").pop(), category, cursor);

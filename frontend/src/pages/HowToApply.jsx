@@ -57,7 +57,6 @@ export default function HowToApply() {
   const { hash } = useLocation();
   useEffect(() => {
     if (!hash) return;
-    // Wait until the layout's route scroll reset has finished.
     const frame = requestAnimationFrame(() => {
       const target = document.getElementById(hash.slice(1));
       target?.scrollIntoView({ block: "start", behavior: "instant" });

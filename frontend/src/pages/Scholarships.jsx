@@ -83,12 +83,10 @@ const SORTS = [
 	{ label: "Recently added", value: "newest" },
 ];
 
-// Quick entry points under the search field. Keep these to real, common queries.
 const QUICK_SEARCHES = ["Post matric", "Girls UG", "Merit", "PhD fellowship"];
 
 const CATALOG_ID = "catalog";
 
-// Height of your fixed site header. Sticky sidebar + scroll anchors read from this.
 const HEADER_OFFSET = "lg:top-24";
 
 const focusRing =
@@ -412,7 +410,6 @@ export default function Scholarships() {
 			scholarships.find((s) => (s._id || s.id) === id) ||
 			selectedScholarship;
 
-		// 1. Guard for logged-out users: do NOT silently fail, prompt intentionally
 		if (!user || !token) {
 			setPendingBookmark(id);
 			setAuthPrompt({
@@ -422,14 +419,12 @@ export default function Scholarships() {
 			return;
 		}
 
-		// 2. Prevent concurrent / duplicate spamming
 		if (savingSet.has(id)) return;
 		setSavingSet((prev) => new Set(prev).add(id));
 
 		const wasSaved = saved.has(id);
 		const willBeSaved = !wasSaved;
 
-		// Optimistic update
 		setSaved((prev) => {
 			const next = new Set(prev);
 			willBeSaved ? next.add(id) : next.delete(id);
@@ -446,7 +441,6 @@ export default function Scholarships() {
 				toast.success("Removed scholarship from bookmarks.");
 			}
 		} catch (err) {
-			// Rollback optimistic state
 			setSaved((prev) => {
 				const next = new Set(prev);
 				wasSaved ? next.add(id) : next.delete(id);
@@ -502,7 +496,6 @@ export default function Scholarships() {
 		<div className="ud-root scholarship-page min-h-screen bg-[#E9F0EA] pb-24 font-sans text-emerald-950">
 			<PageStyles />
 
-			{/* ---------- Hero ---------- */}
 			<section className="mx-auto max-w-7xl px-5 pb-12 pt-12 sm:px-8 md:pb-10">
 				<div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.75fr)] lg:gap-16">
 					<div>
@@ -635,7 +628,6 @@ export default function Scholarships() {
 				</nav>
 			</section>
 
-			{/* ---------- Catalog ---------- */}
 			<div
 				id={CATALOG_ID}
 				className="mx-auto max-w-7xl scroll-mt-24 border-t-[1.5px] border-emerald-950/15 px-5 pt-10 sm:px-8"

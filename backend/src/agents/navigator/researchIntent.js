@@ -16,7 +16,6 @@ const alternatives = value => z.union([value, z.array(value).min(1).max(6)]);
 const variant = (fields, value, operator = categorical, semanticRole = role) => z.strictObject({
 	field: z.enum(fields), role: semanticRole, operator, value, source,
 });
-// A typed local contract preserves relationships and exact numeric facts.
 const constraint = z.union([
 	variant(['educationLevel'], alternatives(z.enum(levels))),
 	variant(['gender'], alternatives(z.enum(['Female', 'Male', 'Other', 'Any']))),
@@ -36,9 +35,6 @@ export const researchIntentSchema = z.strictObject({
 	questions: z.array(statement).max(6),
 	ambiguities: z.array(statement).max(4),
 });
-// Keep the previously accepted, shallow provider envelope. A richer referenced
-// union was rejected by the live provider; never ship an unverified wire schema
-// merely because local JSON-schema tests pass. All typed validation stays local.
 const wireConstraint = z.strictObject({
 	field: z.enum([...constraintFields]), role: locationRole, operator: numeric,
 	value: z.union([z.string().trim().min(1).max(200), z.number().nonnegative().max(1000000000), z.array(z.string().trim().min(1).max(100)).min(1).max(6)])
@@ -49,9 +45,6 @@ const { $schema: ignored, ...parameters } = z.toJSONSchema(researchIntentSchema.
 export const RESEARCH_INTENT_TOOL = { type: "function", function: { name: "interpretResearchRequest",
 	description: "Extract the active research intent from the user's conversation. This does not answer questions or determine eligibility.", parameters } };
 
-// Groq strict decoding requires closed objects and every property to be required.
-// Keep the structural schema portable; numeric/string bounds and cross-field/source
-// refinements remain enforced by validateResearchIntent after decoding.
 export function structuralSchema(schema) {
     const result = {};
     for (const key of ['type', 'enum', 'description']) if (schema[key] != null) result[key] = schema[key];
@@ -68,9 +61,6 @@ export const RESEARCH_INTENT_RESPONSE_FORMAT = { type: 'json_schema', json_schem
     name: 'research_intent', strict: true, schema: structuralSchema(parameters),
 } };
 
-/** Bind references to the conversation actually supplied. The model must not
- * count the system prompt or refer to a nonexistent earlier user message.
- * Bounds are validated locally; keep the provider's proven integer shape. */
 export function intentResponseFormat(messages) {
 	const count = messages.filter(message => message.role === 'user').length;
 	if (count < 1 || count > 5) throw new NavigatorError('INVALID_RUN_INPUT', 'Supply a bounded user conversation for interpretation.');
@@ -93,7 +83,6 @@ searchQuery contains only the subject or scheme name, without translating exclus
 
 export const INTENT_CORRECTION_PROMPT = `The previous completed extraction failed local validation. Return one corrected COMPLETE intent from the original user messages, preserving every requested condition, exclusion, number and independent question. Do not answer the research question. Use concise labels of at most 300 characters, at most 12 constraints, 6 questions and 4 ambiguities. For every source.quote, COPY one contiguous substring from the referenced user message. Never abbreviate with ellipses, paraphrase a quote, or join separated fragments. A short exact clause is sufficient; the question label may explain its context. Use a scalar string for each scheme and integer JSON numbers for numeric fields. Do not invent missing facts or resolve genuine ambiguity by guessing. Validation feedback below contains only safe field/index/type codes, not new user facts.`;
 
-/** The public API accepts bounded prior USER turns, never hidden account/profile context. */
 export const conversationSchema = z.array(z.strictObject({ role: z.literal("user"), content: z.string().trim().min(1).max(1000) })).max(4);
 export function intentMessages(goal, conversation = []) {
 	return [...conversationSchema.parse(conversation), { role: "user", content: goal }];
@@ -105,7 +94,6 @@ function invalidIntent(code, diagnostics) {
 	return error;
 }
 
-/** Safe enums/indices only. No original values, quote text, Zod messages or model output. */
 function schemaDiagnostics(issues, raw) {
 	return issues.slice(0, 8).map(issue => {
 		const [root, index] = issue.path;
@@ -131,9 +119,6 @@ export function intentFailureMessage(error) {
 	return 'The AI response could not be read as a complete, valid interpretation.';
 }
 
-/** Decode equivalent wire representations, then run the unchanged typed/source
- * validator. No field/role/operator inference, dropped items, unit conversion,
- * partial JSON repair, or source-quote rewriting is allowed here. */
 function decodeIntent(content) {
 	if (typeof content !== 'string' || content.length > 8000) throw new Error();
 	let json = content.trim();
@@ -173,13 +158,7 @@ export function parseResearchIntent(response, messages) {
 	return validateResearchIntent(raw, messages);
 }
 
-// User-request anchors are substrings, unlike policy quotations, which require
-// complete verified assertions. Repair only unique whitespace-equivalent spans.
-// Question labels sometimes lend their terminal punctuation to an anchor. Only
-// that outer punctuation can be removed, at a unique original clause ending.
-// Words, numeric tokens, internal punctuation and message ownership stay exact.
 function originalIntentQuote(content, quote, question) {
-	// Neither exact substrings nor repaired anchors may cut a numeric token.
 	const intactNumbers = (text, start, end) => {
 		const value = text.slice(start, end), before = text.slice(0, start), after = text.slice(end).trimStart();
 		return !(/^[.,:/+\p{Dash_Punctuation}\u2212]?\p{N}/u.test(value) && /\p{N}(?:[.,:/+\p{Dash_Punctuation}\u2212])?\s*$/u.test(before))
@@ -208,7 +187,6 @@ function originalIntentQuote(content, quote, question) {
 			if (clauseEnd) {
 				const following = normalized.slice(at + value.length);
 				const lineEnd = /^[^\S\r\n\u0085\u2028\u2029]*[\r\n\u0085\u2028\u2029]/u.test(content.slice(ends[at + value.length - 1]));
-				// The added ending must coincide with an original clause or line.
 				if (!lineEnd && following.trimStart() && !/^[,;:.!?\u061f\u3002\uff01\uff1f]/u.test(following.trimStart())) continue;
 			}
 			matches.push(content.slice(starts[at], ends[at + value.length - 1]));
@@ -233,7 +211,6 @@ export function validateResearchIntent(raw, messages) {
 	return parsed.data;
 }
 
-/** Compile an allowlisted subset; no model-authored database operators or eligibility inputs. */
 export function compileResearchIntent(intent) {
 	const search = { query: intent.searchQuery }, unresolved = [], ambiguities = intent.ambiguities.map(item => item.text);
 	for (const item of intent.constraints.filter(item => item.field === 'scheme')) if (!targetName(item.value).core.length) ambiguities.push('Which scholarship do you mean? Please include its name.');
@@ -282,7 +259,6 @@ export function compileResearchIntent(intent) {
 	return { search: parseToolArguments("searchScholarships", search), report, retrieval };
 }
 
-/** Literal discovery is explicitly uninterpreted; no guessed filters or erased constraints. */
 export function uninterpretedRequest(goal, reason, conversation = []) {
 	return { search: { query: goal.slice(0, 300) }, report: { status: "unavailable", reason,
 		constraints: [], questions: [...conversation.map(item => item.content), goal], unresolved: [], ambiguities: [] } };

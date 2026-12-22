@@ -12,19 +12,6 @@ import {
 	tagsFromTitle,
 } from "../core/extract.js";
 
-/**
- * Adapter for https://scholarships.gov.in/All-Scholarships
- *
- * The page is server-rendered (no browser needed). Each scheme block is:
- *   <ministry name> / <ministry logo>
- *   ###### <official scheme title>
- *   Scheme Open from [(for Renewal)] : DD-MM-YYYY Student Application Open till ... : DD-MM-YYYY ...
- *   [Specifications](<guideline pdf>) [FAQ](<faq pdf>)
- *
- * The adapter only reports what the page states. The academic year comes from
- * the page's own "Academic Year YYYY-YY" banner; if it is missing, cycles are
- * not created at all.
- */
 
 const DATE_LABELS = {
 	opensAt: /Scheme Open from\s*(\(for Renewal\))?\s*:\s*([^\s]+)/i,
@@ -34,7 +21,6 @@ const DATE_LABELS = {
 	officerVerificationUntil: /DNO\/SNO\/MNO Verification Open till\s*(?:\(for Renewal\))?\s*:\s*([^\s]+)/i,
 };
 
-/** Extract the target of a markdown-style link, allowing parentheses in the URL. */
 export function extractLinkTarget(line, label) {
 	const marker = `[${label}](`;
 	const at = line.indexOf(marker);
@@ -170,7 +156,6 @@ export const nspSchemeListAdapter = {
 
 			const fields = { title, officialTitle: rawTitle, organization: block.ministry || null };
 
-			// Title-derived facts: the title line itself is the citation.
 			const derived = {
 				category: schemeTypeFromTitle(rawTitle),
 				gender: genderFromTitle(rawTitle),
@@ -185,7 +170,6 @@ export const nspSchemeListAdapter = {
 			}
 			fields.tags = tagsFromTitle(rawTitle);
 
-			// Links
 			const links = { listingUrl: snapshot.url, guidelinesUrl: null, faqUrl: null, applyUrl };
 			if (applyEvidence) evidence.push(applyEvidence);
 			if (block.linkLines.length) {
@@ -216,7 +200,6 @@ export const nspSchemeListAdapter = {
 				recordIssues.push({ code: "official_link_missing", severity: "warning", message: "No guideline links listed." });
 			}
 
-			// Cycle
 			const cycles = [];
 			if (!block.dateLine) {
 				recordIssues.push({

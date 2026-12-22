@@ -4,7 +4,6 @@ import { buildSchemeKey } from "../core/dedupe.js";
 import { validateOfficialUrl } from "../core/urls.js";
 import { genderFromTitle, levelFromTitle, casteGroupsFromTitle, disabilityFromTitle, tagsFromTitle } from "../core/extract.js";
 
-/** Read the actual public MahaDBT department tabs; no assumed JSON API or deadlines. */
 export const mahadbtListingAdapter = {
 	id: "mahadbtListing",
 	extract(doc, snapshot, { source }) {

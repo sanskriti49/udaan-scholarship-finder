@@ -13,10 +13,6 @@ import {
 const focusRing =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200 focus-visible:ring-offset-0";
 
-/**
- * Builds dynamic checklist items tailored specifically to the given scholarship's
- * recorded criteria and document preparation suggestions.
- */
 export default function PreFlightChecklist({ scholarship }) {
 	const items = buildDynamicChecklist(scholarship);
 	const [checked, setChecked] = useState(() => new Set());

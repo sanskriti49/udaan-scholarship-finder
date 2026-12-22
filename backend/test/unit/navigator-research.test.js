@@ -73,7 +73,6 @@ test("source text integrity and the pipeline's actual manual-review flag are pre
 	const fixture = researchFixture({ linkedPdf: true });
 	fixture.snapshot.quality = { requiresManualReview: true };
 	assert.equal(findPassages(fixture.scheme, [fixture.snapshot], "hostel")[0].extractionNeedsReview, true);
-	// A valid old bound quote must not authorize newly altered surrounding PDF content.
 	fixture.snapshot.text += " Undetected content change outside the original cited span.";
 	assert.deepEqual(findPassages(fixture.scheme, [fixture.snapshot], "hostel"), []);
 });

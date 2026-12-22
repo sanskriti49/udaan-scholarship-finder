@@ -109,7 +109,7 @@ test('a recorded excerpt clipped mid-source cannot hide a negation outside the e
  assert.deepEqual(citation.sourceEdges, { startComplete: false, endComplete: false });
  const result = applyEvidenceAnswer(p.plan, p.packet, response([row(p, 'q2', 'eligible for renewal')]));
  assert.equal(result.answer.acceptedAssessments, 0); assert.equal(result.answer.reason, 'QUOTE_BOUNDARY');
- assert.ok(!JSON.stringify(citation).includes('previous award')); // Neighboring source text was not exposed.
+ assert.ok(!JSON.stringify(citation).includes('previous award'));
 });
 
 test('malformed envelopes, individual schema failures and missing citations have distinct safe diagnostics', async () => {

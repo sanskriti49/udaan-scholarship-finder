@@ -27,7 +27,6 @@ import { notifyDataChange } from "../pipeline/service.js";
 const PUBLIC_FILTER = { "publication.state": "published" };
 const HIDDEN_FIELDS = { legacySnapshot: 0, fieldEvidence: 0, dataHash: 0 };
 
-/** Status is re-derived at read time so it is correct even between refresh jobs. */
 function withLiveStatus(doc, now = new Date()) {
 	if (!doc || doc.legacy) return doc;
 	const s = computeStatus(doc, now);
@@ -37,17 +36,10 @@ function withLiveStatus(doc, now = new Date()) {
 import { clearScholarshipCache } from "../middlewares/cacheMiddleware.js";
 import { getRedisClient, isRedisAvailable } from "../config/redis.js";
 
-/**
- * Safely escape regex special characters to prevent syntax errors and ReDoS
- */
 function escapeRegex(text) {
 	return String(text).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
 }
 
-/**
- * Build a flexible, ReDoS-safe regex where hyphens and spaces match interchangeably
- * e.g., "Post-Matric" matches "Post-Matric", "Post Matric", and "Postmatric"
- */
 function buildSearchRegex(token) {
 	const escaped = escapeRegex(token);
 	const flexible = escaped.replace(/\\-/g, "[- ]?");
@@ -132,10 +124,6 @@ function getLevelCondition(level) {
 	return { $or: [{ level }, { tags: level }] };
 }
 
-/**
- * GET /api/scholarships
- * List & search scholarships with filtering and sorting
- */
 export const getScholarships = async (req, res) => {
 	try {
 		const {
@@ -162,7 +150,6 @@ export const getScholarships = async (req, res) => {
 			isTextSearch = true;
 		}
 
-		// Multi-select Category Filter (Matches any selected category)
 		const categories = parseMultiParam(category).filter((c) => c !== "All");
 		if (categories.length > 0) {
 			const catConditions = categories.map(getCategoryCondition);
@@ -173,7 +160,6 @@ export const getScholarships = async (req, res) => {
 			}
 		}
 
-		// Multi-select Level Filter (Matches any selected education level)
 		const levels = parseMultiParam(level).filter((l) => l !== "All");
 		if (levels.length > 0) {
 			const lvlConditions = levels.map(getLevelCondition);
@@ -184,7 +170,6 @@ export const getScholarships = async (req, res) => {
 			}
 		}
 
-		// Multi-select State Filter (Matches any selected state plus All India)
 		const rawStates = parseMultiParam(state).filter((s) => s !== "All" && s !== "All India");
 		if (rawStates.length > 0) {
 			const allVariants = new Set(["All India"]);
@@ -217,7 +202,6 @@ export const getScholarships = async (req, res) => {
 			conditions.push({ state: { $in: Array.from(allVariants) } });
 		}
 
-		// Multi-select Source Type Filter
 		const rawSources = parseMultiParam(sourceType).filter((s) => s !== "All");
 		if (rawSources.length > 0) {
 			const resolvedSources = new Set();
@@ -245,7 +229,6 @@ export const getScholarships = async (req, res) => {
 
 		const pageNum = Math.max(1, parseInt(page, 10) || 1);
 		const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 12));
-		// Fetch one extra record to detect overload. Never rank a truncated set.
 		const configuredMax = Number(process.env.DISCOVERY_MAX_CANDIDATES);
 		const maxCandidates = Number.isInteger(configuredMax) && configuredMax >= 1 && configuredMax <= 50000 ? configuredMax : 5000;
 		const runQuery = async (conds) => Scholarship.aggregate([
@@ -259,7 +242,6 @@ export const getScholarships = async (req, res) => {
 		try {
 			scholarships = await runQuery(conditions);
 		} catch (mongoErr) {
-			// Resilient fallback to regex if text index is rebuilding
 			if (!isTextSearch) throw mongoErr;
 			const fallbackConditions = conditions.filter((c) => !c.$text);
 			const cleanedSearch = search.trim().replace(/\s*-\s*/g, "-");
@@ -306,10 +288,6 @@ export const getScholarships = async (req, res) => {
 	}
 };
 
-/** POST /api/scholarships/discover?{existing catalogue filters}
- * Shares the catalogue query/ranker. Explicit profiles are transient and never
- * saved; otherwise an authenticated student's saved profile is read.
- */
 export const discoverScholarships = async (req, res) => {
 	res.setHeader("Cache-Control", "private, no-store");
 	res.setHeader("X-Cache", "BYPASS");
@@ -328,9 +306,6 @@ export const discoverScholarships = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/scholarships/featured
- */
 export const getFeaturedScholarships = async (req, res) => {
 	try {
 		const updateIndex = await getPublicUpdateIndex();
@@ -360,10 +335,6 @@ export const getFeaturedScholarships = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/scholarships/:id
- * Fetch single scholarship by ObjectId or slug, including attached change history
- */
 export const getScholarshipById = async (req, res) => {
 	try {
 		const { id } = req.params;
@@ -382,7 +353,6 @@ export const getScholarshipById = async (req, res) => {
 				.json({ success: false, message: "Scholarship opportunity not found" });
 		}
 		if (scholarship.publication?.state === "retired") {
-			// Kept so bookmarks resolve, but none of its old values are served.
 			return res.status(410).json({
 				success: false,
 				message: "This listing could not be verified against an official source and has been withdrawn.",
@@ -416,10 +386,6 @@ export const getScholarshipById = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/scholarships/:id/history
- * Fetch full version change history for a scholarship
- */
 export const getScholarshipHistory = async (req, res) => {
 	try {
 		const { id } = req.params;
@@ -448,18 +414,12 @@ export const getScholarshipHistory = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/scholarships/evaluate
- * Deterministic, evidence-backed matching engine
- * Returns eligible opportunities, ineligibility diagnostics, and document readiness audit
- */
 export const evaluateScholarships = async (req, res) => {
 	try {
 		const request = evaluationProfileSchema.safeParse(req.body === undefined ? {} : req.body);
 		if (!request.success) return res.status(400).json({ success: false, message: "Invalid eligibility profile", errors: validationIssues(request.error) });
 		let profile = request.data;
 
-		// Fallback to user's saved profile if logged in and body is empty
 		if (!profile || Object.keys(profile).length === 0) {
 			if (req.user) {
 				const saved = await UserProfile.findOne({ user: req.user._id }).lean();
@@ -479,13 +439,10 @@ export const evaluateScholarships = async (req, res) => {
 			});
 		}
 
-		// Auto-save/sync profile in background if user is authenticated
 		if (req.user && Object.keys(request.data).length > 0) {
 			const normalized = normalizeProfile(profile);
 			const updates = { ...request.data };
 			const supplied = (...fields) => fields.some(field => Object.hasOwn(request.data, field));
-			// Partial API submissions must not erase unrelated saved answers. Keep
-			// canonical fields and legacy aliases synchronized only when supplied.
 			if (supplied("educationLevel", "level")) updates.educationLevel = normalized.educationLevel;
 			if (supplied("stream", "courseStream", "eligibleStreams")) Object.assign(updates, { stream: normalized.stream, courseStream: normalized.stream || null });
 			if (supplied("familyIncome", "income")) Object.assign(updates, { familyIncome: normalized.familyIncome, income: normalized.familyIncome });
@@ -506,7 +463,6 @@ export const evaluateScholarships = async (req, res) => {
 			);
 		}
 
-		// Deterministic cache key based on profile attributes
 		const normalizedProfile = normalizeProfile(profile);
 		delete normalizedProfile.fullName;
 		const profileFingerprint = {
@@ -522,7 +478,6 @@ export const evaluateScholarships = async (req, res) => {
 			.slice(0, 16);
 		const cacheKey = evaluationCacheKey(profileHash);
 
-		// Check Redis cache
 		if (isRedisAvailable()) {
 			try {
 				const cached = await getRedisClient().get(cacheKey);
@@ -533,8 +488,6 @@ export const evaluateScholarships = async (req, res) => {
 			} catch (_) {}
 		}
 
-		// Metadata can describe jurisdiction or a subset of the audience. Let the
-		// complete recorded policy decide compatibility instead of pruning by it.
 		const now = new Date();
 		const query = {
 			...PUBLIC_FILTER,
@@ -542,7 +495,6 @@ export const evaluateScholarships = async (req, res) => {
 		};
 
 		if (profile.state === "All India") {
-			// The UI's national-only option does not claim any state domicile.
 			query.state = "All India";
 		}
 
@@ -582,12 +534,10 @@ export const evaluateScholarships = async (req, res) => {
 			}
 		}
 
-		// Sort matched by readinessScore descending
 		matched.sort(
 			(a, b) => b.evaluation.readinessScore - a.evaluation.readinessScore,
 		);
 
-		// Sort ineligible by matchConfidence descending (closest to being eligible)
 		ineligible.sort(
 			(a, b) => b.evaluation.matchConfidence - a.evaluation.matchConfidence,
 		);
@@ -607,7 +557,6 @@ export const evaluateScholarships = async (req, res) => {
 			},
 		};
 
-		// Cache in Redis with 5-minute TTL
 		if (isRedisAvailable()) {
 			try {
 				await getRedisClient().set(
@@ -631,17 +580,12 @@ export const evaluateScholarships = async (req, res) => {
 	}
 };
 
-/** Admin-only, read-only preview. Submitted trees never alter published schemes. */
 export const evaluateRuleTree = (req, res) => {
 	const parsed = treeEvaluationSchema.safeParse(req.body);
 	if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid rule tree or profile", errors: validationIssues(parsed.error) });
 	return res.status(200).json({ success: true, data: evaluateEligibility(parsed.data.profile, { ruleTree: parsed.data.ruleTree }) });
 };
 
-/**
- * GET /api/scholarships/crawler/status
- * List configured crawler sources, strategies (Playwright/Cheerio), DB catalog health, and scheduler status
- */
 export const getCrawlerStatus = async (req, res) => {
 	try {
 		const [states, recentRuns, byStatus, byPublication, openIssues, staleCount] = await Promise.all([
@@ -685,9 +629,6 @@ export const getCrawlerStatus = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/scholarships/crawler/run  { sourceId? }
- */
 export const runCrawler = async (req, res) => {
 	try {
 		const { sourceId } = req.body || {};
@@ -706,10 +647,6 @@ export const runCrawler = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/scholarships/crawler/issues?status=open&severity=blocking
- * Review queue for suspicious or conflicting data.
- */
 const defaultReviewService = createReviewService({ notifyDataChange });
 
 export function createReviewHandlers(service = defaultReviewService) {
@@ -787,11 +724,6 @@ export const {
 	verifyIssueEvidence,
 } = createReviewHandlers();
 
-/**
- * GET /api/scholarships/:id/evidence
- * Every cited field with its verbatim quote, official URL, fetch time and page,
- * re-verified against the stored snapshot on each request.
- */
 export const getScholarshipEvidence = async (req, res) => {
 	try {
 		const { id } = req.params;
@@ -855,10 +787,6 @@ export const getScholarshipEvidence = async (req, res) => {
 	}
 };
 
-/**
- * POST /api/scholarships/cache/clear
- * Flush all Redis cached scholarship search and catalog keys
- */
 export const flushScholarshipCache = async (req, res) => {
 	try {
 		const cleared = await clearScholarshipCache();
@@ -876,10 +804,6 @@ export const flushScholarshipCache = async (req, res) => {
 	}
 };
 
-/**
- * GET /api/scholarships/suggestions
- * Ultra-fast suggestions and autocomplete for scholarship search bars
- */
 export const getScholarshipSuggestions = async (req, res) => {
 	try {
 		const { q } = req.query;
@@ -929,12 +853,6 @@ export const getScholarshipSuggestions = async (req, res) => {
 
 
 
-/**
- * POST /api/scholarships/:id/replay
- * Time-Travel Historical Policy Replay
- * Evaluates a student profile against a historical EligibilityRuleVersion snapshot
- * and compares it to the current live version.
- */
 export const replayScholarshipEligibility = async (req, res) => {
 	try {
 		const { id } = req.params;

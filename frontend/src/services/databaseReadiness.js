@@ -5,9 +5,6 @@ const delays = [1000, 2000, 4000, 6000, 6000];
 const budgetMs = 20000;
 const isRead = config => (config.method || 'get').toLowerCase() === 'get';
 
-/** Retry only GETs explicitly rejected before execution by the database gate.
- * Six attempts / twenty seconds maximum; no network, provider or write retry.
- * Existing callers keep their loading state until recovery succeeds or stops. */
 export function installDatabaseReadRecovery(api, { wait = waitForReadiness, now = Date.now, getSession = () => null } = {}) {
   let session = getSession(), sessionVersion = 0;
   const version = () => {

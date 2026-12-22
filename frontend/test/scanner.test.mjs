@@ -163,7 +163,6 @@ test("bonafide extracts session, study and optional AISHE without confusing name
   assert.equal(result.schemeVerified, false);
   assert.ok(!result.results.some((r) => r.state === "Looks good"));
 });
-// Synthetic rules exercise the engine only; these are never shipped as scholarship requirements.
 const rule = {
   id: "synthetic-1",
   scholarshipId: "synthetic",
@@ -300,23 +299,18 @@ test('explicit labelled course wording has evidence and can support a degree pre
 
 test("coordinate-aware PDF assembly avoids split tokens and restores visual row order", () => {
   const items = [
-    // Out-of-order value painted before label at y=680
     { str: "14", transform: [12, 0, 0, 12, 220, 680], width: 13 },
     { str: "/", transform: [12, 0, 0, 12, 233, 680], width: 4 },
     { str: "01", transform: [12, 0, 0, 12, 237, 680], width: 13 },
     { str: "/", transform: [12, 0, 0, 12, 250, 680], width: 4 },
     { str: "2025", transform: [12, 0, 0, 12, 254, 680], width: 26 },
-    // Header at top y=740
     { str: "INCOME", transform: [14, 0, 0, 14, 60, 740], width: 55 },
     { str: "CERTIFICATE", transform: [14, 0, 0, 14, 121, 740], width: 90 },
-    // Split Devanagari word at y=710
     { str: "आवेदक का नाम:", transform: [12, 0, 0, 12, 60, 710], width: 80 },
     { str: "अन", transform: [12, 0, 0, 12, 220, 710], width: 14 },
     { str: "िल", transform: [12, 0, 0, 12, 234, 710], width: 10 },
     { str: "कुमार", transform: [12, 0, 0, 12, 250, 710], width: 32 },
-    // Left label at y=680
     { str: "Date of Issue:", transform: [12, 0, 0, 12, 60, 680], width: 75 },
-    // Diagonal watermark across page should be ignored when upright text exists
     { str: "SPECIMEN", transform: [30, 30, -30, 30, 150, 400], width: 140 },
   ];
   const assembled = assemblePdfPageText(items);
@@ -365,11 +359,9 @@ test("OCR reconstruction merges split two-column blocks, filters noise, and prev
   assert.equal(fields.studentName.value, "Anil Kumar");
   assert.equal(fields.annualIncome.value, "250000");
 
-  // Sparse retry with higher mean confidence over 3 words must NOT discard a rich 25-line reading.
   const rich = scoreOcrResult({ confidence: 52 }, "INCOME CERTIFICATE\nApplicant Name: Anil Kumar\nFather name: Ramesh Kumar\nDate of Issue: 14/01/2025\nAnnual family income: Rs. 2,50,000/-");
   const sparse = scoreOcrResult({ confidence: 82 }, "INCOME\nTehsildar");
   assert.equal(shouldPreferRetry(rich, sparse), false);
-  // Empty/near-empty primary reading DOES accept a richer retry.
   const empty = scoreOcrResult({ confidence: 20 }, "||");
   assert.equal(shouldPreferRetry(empty, rich), true);
 });

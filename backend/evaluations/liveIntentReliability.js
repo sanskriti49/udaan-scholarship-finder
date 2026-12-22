@@ -1,5 +1,3 @@
-// Diagnosis, verification and one corrective request share ONE approved budget.
-// Uses the existing durable Navigator, Mongo quotas/checkpoints and Gemini adapter.
 import fs from 'node:fs/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import dotenv from 'dotenv';
@@ -52,7 +50,6 @@ try {
   dotenv.config({ quiet: true });
   const configured = readNavigatorConfig(process.env);
   if (!configured.enabled || configured.provider !== 'gemini' || !configured.adaptiveResearch) throw Object.assign(new Error(), { code: 'CONFIGURED_GEMINI_REQUIRED' });
-  // Lower only the task's model ceiling; retain configured tool/token/time budgets.
   const config = { ...configured, maxModelCalls: Math.min(phase === 'diagnose' ? 1 : phase === 'repair' ? 2 : 3 - receipt.attempts.length, configured.maxModelCalls) };
   if (phase !== 'diagnose' && receipt.model !== config.model) throw Object.assign(new Error(), { code: 'MODEL_CHANGED' });
   if (phase === 'repair') receipt.phases[phase].scope = 'Replay the captured failed request #2 without network, then ONE fresh native corrective request through the checkpointed graph. Source research may continue, but no fresh answer request is permitted.';
@@ -74,12 +71,12 @@ try {
     if (receipt.attempts.length >= 3) throw Object.assign(new Error(), { code: 'EVALUATION_LIMIT' });
     if (url !== `https://generativelanguage.googleapis.com/v1beta/models/${config.model}:generateContent`) throw new Error('Unapproved endpoint');
     const attempt = { number: receipt.attempts.length + 1, phase, mode, startedAt: new Date().toISOString() };
-    receipt.attempts.push(attempt); await save(); // Charge BEFORE every real fetch, including failed requests.
+    receipt.attempts.push(attempt); await save();
     const t = performance.now();
     try {
       const response = await fetch(url, options); attempt.httpStatus = response.status;
       try { const data = await response.clone().json(); attempt.usageMetadata = data.usageMetadata ?? null; attempt.finishReason = data.candidates?.[0]?.finishReason ?? null;
-        attempt.visibleOutput = (data.candidates?.[0]?.content?.parts ?? []).filter(p => p.thought !== true).map(p => p.text ?? '').join(''); } catch { /* Adapter enforces response validation. */ }
+        attempt.visibleOutput = (data.candidates?.[0]?.content?.parts ?? []).filter(p => p.thought !== true).map(p => p.text ?? '').join(''); } catch {  }
       return response;
     } catch { attempt.transportFailed = true; throw Object.assign(new Error(), { code: 'EVALUATION_TRANSPORT_FAILURE' }); }
     finally { attempt.transportElapsedMs = Math.round(performance.now() - t); await save(); }
@@ -112,7 +109,7 @@ try {
     const before = { status: run.status, revision: run.revision, pending: session?.pending ?? null,
       requirements: session?.retrieval?.requirements ?? [], research: session?.research ?? null };
     const t = performance.now();
-    service = build(); // Reconstruct from real persisted state after every advancement.
+    service = build();
     run = await service.advance(ownerId, { runId: run.runId, revision: run.revision });
     const raw = await store.getOwned(ownerId, run.runId);
     if (raw.checkpoints[0]) {
@@ -137,7 +134,6 @@ try {
   receipt.error = /^[A-Z_]{1,60}$/.test(error.code ?? '') ? error.code : 'EVALUATION_FAILED';
 } finally {
   await saveObservation();
-  // Retain conservative task quota charges; remove only this synthetic run.
   if (store && run) await store.forget(ownerId, run.runId).catch(() => {});
   receipt.actualAttemptCount = receipt.attempts.length;
   receipt.finishedAt = new Date().toISOString();

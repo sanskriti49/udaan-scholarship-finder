@@ -5,8 +5,6 @@ const BASE_URL = __ENV.BASE_URL || 'http://127.0.0.1:5055';
 const TEST_EMAIL = __ENV.TEST_EMAIL || '';
 const TEST_PASSWORD = __ENV.TEST_PASSWORD || '';
 
-// Hard safety cap: never exceed 5 total login attempts in this test
-// (authLimiter allows 20 attempts per 15 minutes per IP).
 export const options = {
   scenarios: {
     safe_login_burst: {

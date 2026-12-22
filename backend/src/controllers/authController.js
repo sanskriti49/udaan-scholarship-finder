@@ -30,7 +30,6 @@ export const registerUser = async (req, res) => {
 			return res.status(400).json({ message: "User already exists" });
 		}
 
-		// userSchema.pre("save") safely hashes the password
 		const user = await User.create({
 			name: rawName,
 			email: rawEmail,
@@ -207,7 +206,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 		};
 	}
 
-	// OAuth2 access_token (from @react-oauth/google popup flow)
 	let tokenInfo;
 	try {
 		const tokenInfoRes = await fetchImpl(
@@ -227,10 +225,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 		);
 	}
 
-	// Google token semantics for access tokens:
-	// - azp: Authorized Presenter - the OAuth client ID that requested the token.
-	// - aud: Target audience (OAuth client or resource).
-	// 1. If azp is provided, it must match our registered GOOGLE_CLIENT_ID.
 	if (tokenInfo.azp && tokenInfo.azp !== clientId) {
 		throw new GoogleAuthError(
 			"Google access token azp does not match application client ID.",
@@ -239,7 +233,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 		);
 	}
 
-	// 2. If azp is absent, aud MUST match clientId.
 	if (!tokenInfo.azp && tokenInfo.aud !== clientId) {
 		throw new GoogleAuthError(
 			"Google access token audience does not match application client ID.",
@@ -248,7 +241,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 		);
 	}
 
-	// 3. If aud is present and identifies a Google OAuth client, it cannot be a foreign client.
 	if (tokenInfo.aud && tokenInfo.aud.endsWith(".apps.googleusercontent.com") && tokenInfo.aud !== clientId) {
 		throw new GoogleAuthError(
 			"Google access token aud does not match application client ID.",
@@ -257,7 +249,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 		);
 	}
 
-	// 4. Ensure clientId is explicitly present in either azp or aud.
 	if (tokenInfo.azp !== clientId && tokenInfo.aud !== clientId) {
 		throw new GoogleAuthError(
 			"Google token was not issued for this application.",
@@ -296,7 +287,6 @@ export async function verifyGoogleCredential(credential, options = {}) {
 			name = info.name || info.given_name || name;
 		}
 	} catch (_) {
-		// Non-fatal: fallback to email prefix if UserInfo is unreachable
 	}
 
 	return {
@@ -316,7 +306,6 @@ export const googleLogin = async (req, res) => {
 		let user = await User.findOne({ email });
 
 		if (!user) {
-			// Ensure Google sub is not already linked to an account with a different email
 			const existingByGoogleId = await User.findOne({ googleId: sub });
 			if (existingByGoogleId) {
 				return res.status(409).json({
@@ -332,7 +321,6 @@ export const googleLogin = async (req, res) => {
 				authProvider: "google",
 			});
 		} else {
-			// If account already has a linked Google identity, authenticate only if sub matches
 			if (user.googleId) {
 				if (user.googleId !== sub) {
 					return res.status(409).json({
@@ -341,10 +329,6 @@ export const googleLogin = async (req, res) => {
 					});
 				}
 			} else {
-				// Account exists but has NO googleId (e.g. registered locally with password,
-				// or passwordless). DO NOT silently link it!
-				// Return a 409 challenge so the user must authenticate to their existing Udaan
-				// account first and explicitly link Google.
 				return res.status(409).json({
 					message:
 						"An account with this email already exists. Please sign in with your password to link your Google account.",
@@ -375,7 +359,6 @@ export const googleLogin = async (req, res) => {
 				error: { code: error.code, message: error.message },
 			});
 		}
-		// Duplicate key error on googleId partial unique index
 		if (error.code === 11000) {
 			const isGoogleIdConflict = Boolean(error.keyPattern?.googleId || error.message?.includes("googleId"));
 			return res.status(409).json({
@@ -392,11 +375,6 @@ export const googleLogin = async (req, res) => {
 	}
 };
 
-/**
- * Explicit authenticated account linking:
- * Requires an existing authenticated session. For accounts with a password,
- * verifies the current password before attaching the Google identity.
- */
 export const linkGoogleAccount = async (req, res) => {
 	try {
 		const { credential, password } = req.body;
@@ -419,7 +397,6 @@ export const linkGoogleAccount = async (req, res) => {
 			});
 		}
 
-		// Require password verification if the user account has a password
 		if (user.password) {
 			if (!password) {
 				return res.status(400).json({
@@ -436,10 +413,8 @@ export const linkGoogleAccount = async (req, res) => {
 			}
 		}
 
-		// Verify Google credential (ID token or access token)
 		const { email: googleEmail, sub } = await verifyGoogleCredential(credential);
 
-		// Verified Google email must match the account email
 		if (googleEmail.toLowerCase() !== user.email.toLowerCase()) {
 			return res.status(409).json({
 				message: "Google account email does not match your Udaan account email.",
@@ -447,7 +422,6 @@ export const linkGoogleAccount = async (req, res) => {
 			});
 		}
 
-		// Ensure Google sub is not already linked to another account
 		const existingBySub = await User.findOne({ googleId: sub });
 		if (existingBySub && existingBySub._id.toString() !== user._id.toString()) {
 			return res.status(409).json({

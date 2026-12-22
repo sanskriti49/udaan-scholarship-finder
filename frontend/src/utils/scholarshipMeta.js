@@ -3,7 +3,6 @@ import { formatFieldLabel, formatRuleRequirement } from "./formatEvidence";
 export const DAY = 864e5;
 export const lakh = (n) => `₹${(n / 1e5).toFixed(n % 1e5 ? 1 : 0)}L`;
 
-/* Days-left, urgency tone and how "full" the countdown meter is (60-day window). */
 export function deadlineInfo(deadline, status) {
 	if (status === "closed") return { tone: "closed", text: "Closed", days: null, pct: 100 };
 	if (status === "unknown") return { tone: "quiet", text: "Application dates need verification", days: null, pct: 0 };
@@ -26,7 +25,6 @@ export function deadlineInfo(deadline, status) {
 	};
 }
 
-/* Short, student-readable eligibility highlights built only from the scheme's own rules. */
 export function whyItFits(s, max = 3) {
 	const out = [];
 	const add = (t) => t && out.length < max && !out.includes(t) && out.push(t);

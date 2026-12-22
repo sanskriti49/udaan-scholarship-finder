@@ -1,5 +1,5 @@
-/* One visual rhythm from the question to research, findings and source notes. */
-/* Headings receive focus for route announcements, not keyboard interaction. */
+
+
 .nv-root h1[tabindex="-1"]:focus {
 	outline: none;
 }
@@ -87,7 +87,7 @@
 	border: 1px solid #c5d4bb;
 }
 
-/* ---------- Recovery / reset screens (InterpretationRecovery) ---------- */
+
 .nv-root .nv-reset-intro {
 	display: flex;
 	gap: 28px;
@@ -200,7 +200,7 @@
 	max-width: 780px;
 }
 
-/* Research workspace */
+
 .nv-root .nvi-mission { position: sticky; top: 88px; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 24px 0 18px; padding: 15px; border: 1px solid #b5c7ac; border-radius: 16px; background: #fffefaf2; backdrop-filter: blur(12px); box-shadow: 0 5px 18px #193f3410; }
 .nvi-mission-main { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
 .nvi-back { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border: 1px solid #d0d8c5; border-radius: 10px; background: #f3f6ed; color: #193f34; }

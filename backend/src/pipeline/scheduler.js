@@ -7,10 +7,6 @@ import SourceState from '../models/SourceState.js';
 import { enabledSources } from './sources.js';
 import { readRefreshPolicy, dueSources } from './refreshPolicy.js';
 
-/**
- * Small due-source batches, including after startup, reuse existing ingestion
- * safeguards. Redis locks coordinate replicas; fallback locking is process-local.
- */
 const log = rootLogger.child({ component: "scheduler" });
 
 export class PipelineScheduler {
@@ -39,8 +35,6 @@ export class PipelineScheduler {
 		if (this.active || !this.policy.enabled) return;
 		this.active = true;
 		this.stopped = false;
-		// Startup catch-up updates the catalogue without sending a restart burst of
-		// change alerts. Later intervals retain the established notification path.
 		const check = reason => { if (this.active) return this.triggerNow(reason, { dueOnly: true, notify: reason !== 'startup' }).catch(() => {}); };
 		this.timers.push(this.clock.setTimeout(() => check('startup'), 10000));
 		this.timers.push(this.clock.setInterval(() => check('interval'), this.policy.checkIntervalMs));

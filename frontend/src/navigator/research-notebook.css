@@ -1,4 +1,4 @@
-/* Findings dashboard: clear status, compact criteria and source citations. */
+
 .nv-root .rp-head { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-top: 32px; padding: 0 0 22px; border: 0; border-radius: 0; background: transparent; box-shadow: none; }
 .nv-root .rp-head-text { min-width: 0; }
 .nv-root .rp-head h1 { margin: 0 0 12px; font: 700 clamp(34px,3.8vw,48px)/1.1 "Bricolage Grotesque",var(--font-sans); letter-spacing: -.04em; }
@@ -110,7 +110,7 @@
 .nv-root :is(#nv-saved-findings,#research-next-steps) { scroll-margin-top: 115px; }
 .nv-root .nv-pdf-spinner { animation: nv-pdf-spin 1s linear infinite; }
 @keyframes nv-pdf-spin { to { transform: rotate(360deg); } }
-/* Source drawer is portalled outside the Navigator root. */
+
 .rp-shortcuts { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 23px; }
 .rp-shortcuts a { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 8px 13px; color: #3f5b3a; border: 1px solid #bdc9ae; border-radius: 8px; background: #fffdf5; font-size: 12px; font-weight: 600; text-decoration: none; }
 .rp-shortcuts a:hover { background: #ffebb0; border-color: #b9a05b; }

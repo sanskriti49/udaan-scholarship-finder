@@ -37,8 +37,6 @@ const recursiveNode = z.lazy(() => z.discriminatedUnion("type", [
 	z.strictObject({ type: z.literal("CONDITIONAL_BRANCH"), ...group, condition: recursiveNode, then: recursiveNode, else: recursiveNode }),
 ]));
 
-// Inspect iteratively BEFORE Zod's recursive parser: bounded depth/size and cycle
-// checks must also protect internal callers, not just JSON HTTP requests.
 export const ruleTreeSchema = z.unknown().superRefine((tree, ctx) => {
 	const stack = [{ node: tree, depth: 1 }], seen = new Set(), ids = new Set();
 	let count = 0;
@@ -68,8 +66,6 @@ const optionalNumber = max => z.union([z.number().nonnegative().max(max), z.stri
 	value === "" || (Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= max), "Expected a non-negative number within range")]).nullable().optional();
 const optionalBoolean = z.union([z.boolean(), z.enum(["true", "false"])]).nullable().optional();
 
-// Aliases are retained for the existing profile form and scanner handoff. Unknown
-// keys (including user IDs, rules and MongoDB operators) are rejected at the API.
 export const evaluationProfileSchema = z.strictObject({
 	fullName: optionalText, educationLevel: optionalText, level: optionalText,
 	stream: optionalText, courseStream: optionalText, eligibleStreams: optionalText,
@@ -90,7 +86,6 @@ export function ruleTreeLeaves(tree) {
 	return tree.children.flatMap(ruleTreeLeaves);
 }
 
-// Ignore descriptions/evidence in semantic hashes, while preserving structure.
 export function semanticRuleTree(tree) {
 	if (tree.type === "CONDITION") return { type: tree.type, id: tree.id, field: tree.field, operator: tree.operator,
 		targetValue: tree.operator === "IN" && Array.isArray(tree.targetValue) ? [...tree.targetValue].sort() : tree.targetValue };

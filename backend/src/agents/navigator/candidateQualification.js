@@ -2,7 +2,6 @@ import { queryTerms, normalizeRetrievalText, answerablePassage } from './passage
 import { evaluateResearchEligibility } from './researchEligibility.js';
 import { normalizeState, STATE_ALIASES } from '../../engine/stateVocabulary.js';
 
-// Expose requirements, not actual private values or the evaluator's internal trace.
 export function ruleReasons(result) {
   return { supported: result.passedRules.map(rule => rule.required || rule.description).filter(Boolean).slice(0, 12),
     excluded: result.failedRules.map(rule => rule.required || rule.description).filter(Boolean).slice(0, 12),
@@ -11,8 +10,6 @@ export function ruleReasons(result) {
 
 const KNOWN_REGIONS = new Set([...Object.keys(STATE_ALIASES), ...Object.values(STATE_ALIASES)]);
 
-/** Detect clearly scoped education tiers from title text ONLY as an out-of-scope
- * guardrail (never as proof of positive eligibility). Returns null if ambiguous. */
 export function inferredScopeFromTitle(title) {
   const t = String(title ?? '');
   if (/\bpre[\s-]matric\b|\bclass\s*(?:1|2|3|4|5|6|7|8|9|10)\b|\bschool\s+students?\b/i.test(t)
@@ -35,8 +32,6 @@ const LEVEL_BUCKET = value => {
   return null;
 };
 
-/** Evaluate whether a scheme is compatible with the applicant's known education
- * level and geographic state. Distinguishes explicit mismatch from unknown data. */
 export function scopeCompatibility(scheme, profile = {}) {
   const applicantBucket = LEVEL_BUCKET(profile.educationLevel);
   const recordedLevel = LEVEL_BUCKET(scheme.level);
@@ -89,7 +84,6 @@ export function scopeCompatibility(scheme, profile = {}) {
 const ORG_STOP = new Set(['for', 'of', 'the', 'and', 'in']);
 const normOrg = org => String(org ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w && !ORG_STOP.has(w)).join(' ');
 
-/** Canonical identity key that preserves degree vs diploma vs PG vs PhD variants. */
 export function canonicalSchemeKey(scheme) {
   const org = normOrg(scheme.organization || scheme.provider);
   const rawTitle = String(scheme.officialTitle || scheme.title || '').normalize('NFKC').toLowerCase();
@@ -103,9 +97,6 @@ export function canonicalSchemeKey(scheme) {
   return `${org}|${isSpecific ? core : rawTitle.replace(/[^a-z0-9]+/g, ' ').trim()}|${level}`;
 }
 
-/** Deduplicate cross-source variants of the SAME scheme (e.g., NSP vs AICTE
- * portal Pragati/Saksham/Swanath) while keeping Degree and Diploma strictly separate.
- * Retains alternate source references for provenance. */
 export function deduplicateSchemes(cards) {
   const byKey = new Map();
   const score = card => (card.rulesCount ?? (card.qualification?.supported?.length || 0)) * 4
@@ -146,8 +137,6 @@ export function qualifyCandidate(scheme, profile, coverage, citations = []) {
   if (!citations.length) unresolved.push('Check the official guideline for supporting conditions.');
   else if (!citations.some(answerablePassage)) unresolved.push('The saved excerpts do not establish eligibility conditions. Check the official guideline.');
   if (citations.some(item => item.extractionNeedsReview)) unresolved.push('The source text needs manual review.');
-  // Catalogue jurisdiction alone never triggers a hard domicile rejection; only
-  // explicit policy rules, contradictions, or incompatible education tiers do.
   const scopeReasons = [scope.levelStatus === 'incompatible' ? scope.levelReason : null].filter(Boolean);
   const excluded = result.status === 'failed' || contradictions.length > 0 || scope.levelStatus === 'incompatible';
   const applicantMissingFields = [...new Set(result.unknownRules.filter(rule => rule.field && rule.field !== 'eligibility' && profile[rule.field] == null).map(r => r.field))];
@@ -168,17 +157,12 @@ export function qualifyCandidate(scheme, profile, coverage, citations = []) {
     reasons: [...new Set([...scopeReasons, ...contradictions, ...(result.status === 'failed' ? reasons.excluded : [])])].slice(0, 24) };
 }
 
-// Lexicographic policy: no relevance score can revive a contradiction. Repository
-// relevance order is the stable tie-breaker after independently supported conditions.
 export function candidateRelevance(scheme, plan) {
   const words = new Set(normalizeRetrievalText([scheme.title, ...(scheme.fieldEvidence ?? []).map(ref => ref.quote)].join(' ')).match(/[\p{L}\p{N}]+/gu) || []);
   return plan.discovery.map(queryTerms).filter(terms => terms.some(term => words.has(term))).length;
 }
 
 export function matchingProfile(profile, plan) {
-  // The legacy education rule has no distinction between enrollment and funded course.
-  // In an explicitly cross-course request, keep that check unknown until the rule's
-  // applicability is established; never rewrite the student's authorized profile.
   let result = profile;
   const requirements = plan?.requirements ?? [];
   const fundingObjective = requirements.some(item => item.id === 't0' || (item.role === 'funding' && item.operator === 'include'
@@ -190,9 +174,6 @@ export function matchingProfile(profile, plan) {
     const matchesInput = item => item.operator === 'include' && (Array.isArray(item.value) ? item.value : [item.value]).some(value => normalized(value) === normalized(profile[field]));
     const differentCourse = funding.length && !funding.some(matchesInput)
       && scoped.some(item => ['applicant_current', 'applicant_qualification'].includes(item.role));
-    // A completed qualification cannot stand in for current admission when the
-    // requested course's level/subject remains unestablished. Preserve a separate
-    // explicit enrollment assertion and every independent authorized input.
     const priorOnly = !funding.length && fundingObjective
       && scoped.some(item => item.role === 'applicant_qualification' && matchesInput(item))
       && !scoped.some(item => item.role === 'applicant_current' && matchesInput(item));
@@ -201,9 +182,6 @@ export function matchingProfile(profile, plan) {
   return result;
 }
 
-/** Interleave non-excluded candidates across distinct organizations so one
- * provider (e.g., AICTE) cannot monopolize the entire shortlist when other
- * equally researched providers exist. Never revives excluded candidates. */
 export function diversifyByProvider(cards) {
   const byOrg = new Map();
   for (const card of cards) {
@@ -225,10 +203,6 @@ export function prioritizeCandidates(cards) {
   return cards.filter(card => card.qualification.status !== 'excluded').sort((a, b) =>
     Number(a.research?.identityUnresolved ?? false) - Number(b.research?.identityUnresolved ?? false)
     ||
-    // Lexicographic evidence opportunity, not a weighted eligibility score.
-    // Inspect usable policy in the relevant geographic context, then the actual
-    // funding subject. Incidental attribute matches cannot outweigh that subject.
-    // Context only defers investigation: it never proves domicile or eligibility.
     Number(b.research?.evidenceAvailable ?? false) - Number(a.research?.evidenceAvailable ?? false)
     || Number((b.research?.contextAffinity ?? 1) > 0) - Number((a.research?.contextAffinity ?? 1) > 0)
     || (b.research?.subjectMatches ?? b.research?.topicMatches ?? 0) - (a.research?.subjectMatches ?? a.research?.topicMatches ?? 0)

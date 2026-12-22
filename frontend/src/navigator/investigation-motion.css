@@ -1,5 +1,4 @@
-/* Decorative motion follows recorded activity;
-never a completion estimate. */
+
 .nv-root .nv-sr {
 	position:absolute;
 	width:1px;
@@ -498,7 +497,7 @@ never a completion estimate. */
 		transform:rotate(12deg);
 	}
 }
-/* Keep a visible final state regardless of stylesheet import order. */
+
 @media(prefers-reduced-motion:reduce) {
 	.nv-root .nv-stage *,.nv-root .nv-rail *,.nv-root .nv-now *,.nv-root .nv-trail li,.nv-root .nv-trail li *,.nv-root .nv-work-panel::before,.nv-root .nv-question-strip::after {
 		animation:none!important;

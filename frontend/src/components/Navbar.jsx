@@ -25,7 +25,6 @@ import { authDestination } from "../utils/authNavigation";
 import { listIngestionIssues } from "../services/adminReviewService";
 import "./navigation.css";
 
-// Home is the logo; Saved lives in the account menu.
 const MAIN_LINKS = [
 	{ label: "Scholarships", path: "/scholarships" },
 	{ label: "Eligibility", path: "/eligibility" },
@@ -60,7 +59,6 @@ export default function Navbar() {
 	}, [isAdmin, location.pathname]);
 	const visiblePendingReviewCount = isAdmin ? pendingReviewCount : 0;
 
-	// A route change closes every disclosure, including browser back/forward.
 	const open = disclosure?.key === location.key ? disclosure.type : null;
 	const close = () => setDisclosure(null);
 	const toggle = (type, event) => {
@@ -68,7 +66,6 @@ export default function Navbar() {
 		setDisclosure(open === type ? null : { type, key: location.key });
 	};
 
-	// The bar gains a hairline and soft shadow once the page scrolls under it.
 	useEffect(() => {
 		const onScroll = () => setScrolled(window.scrollY > 8);
 		onScroll();

@@ -1,9 +1,5 @@
 import { trustVerificationService } from "../services/trustVerificationService.js";
 
-/**
- * POST /api/verify/scan
- * Analyze an external link or text for fraud and domain legitimacy
- */
 export const scanLinkOrText = async (req, res) => {
   try {
     const { url, text } = req.body || {};
@@ -42,10 +38,6 @@ export const scanLinkOrText = async (req, res) => {
   }
 };
 
-/**
- * GET /api/verify/registry
- * Retrieve verified directory of official government and philanthropic portals
- */
 export const getOfficialRegistry = async (req, res) => {
   try {
     const registry = trustVerificationService.getOfficialDirectory();

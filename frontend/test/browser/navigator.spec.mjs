@@ -130,7 +130,7 @@ for (const width of [390, 1440]) test(`named-scheme replay answers the actual co
  const card=page.locator('.rp-card');await expect(card).toContainText('Central Sector Scholarship Of Top Class Education For SC Students');
  await expect(card.locator('.rp-findings .rp-finding')).toHaveCount(3);
  await expect(card.locator('.rp-findings')).toContainText('notified institution');
- await expect(card.locator('.rp-hidden-count')).toHaveCount(0); // All three findings fit in the preview.
+ await expect(card.locator('.rp-hidden-count')).toHaveCount(0);
  await card.locator('.rp-more > summary').click();
  const conditions=card.getByRole('region',{name:'All eligibility findings'});
  await expect(conditions).toContainText('notified institution');
@@ -212,7 +212,6 @@ for (const width of [360, 390, 768, 901, 1024, 1440]) test(`map starters stay ed
  expect(await page.evaluate(()=>Object.keys(localStorage).sort())).toEqual(['token','user']);
 });
 
-// UI fixtures exercise retained/withheld findings, not live-model accuracy.
 function copyComparisonEntry(entry, index) {
  const copy=structuredClone(entry); copy.schemeId=String(index).repeat(24); copy.title=`Synthetic comparison option ${index}`;
  for(const citation of copy.citations) citation.schemeId=copy.schemeId;

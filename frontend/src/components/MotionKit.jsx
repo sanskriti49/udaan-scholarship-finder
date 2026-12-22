@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-/* Put <MotionStyles /> once next to <PageStyles /> on each page. */
 export function MotionStyles() {
 	return (
 		<style>{`
@@ -28,7 +27,6 @@ export function MotionStyles() {
 	);
 }
 
-/* Fades a block in when it scrolls into view. Use `delay` (ms) to stagger a list. */
 export function Reveal({ children, delay = 0, className = "" }) {
 	const ref = useRef(null);
 	const [seen, setSeen] = useState(false);
@@ -53,7 +51,6 @@ export function Reveal({ children, delay = 0, className = "" }) {
 	);
 }
 
-/* Number that counts up to `value` whenever it changes. */
 export function CountUp({ value, duration = 900, suffix = "" }) {
 	const [n, setN] = useState(0);
 	const from = useRef(0);
@@ -79,8 +76,6 @@ export function CountUp({ value, duration = 900, suffix = "" }) {
 	);
 }
 
-/* Confetti: const [burst, Confetti] = useConfetti(); onClick={(e)=>burst(e)} ... <Confetti /> */
-/* Circular readiness ring, e.g. <ProgressRing percent={62} /> */
 export function ProgressRing({ percent, size = 84 }) {
 	const r = size / 2 - 7;
 	const c = 2 * Math.PI * r;
@@ -118,7 +113,6 @@ export function ProgressRing({ percent, size = 84 }) {
 	);
 }
 
-/* Shown while the eligibility check runs, so waiting feels like real work happening. */
 const STEPS = [
 	"Reading your profile",
 	"Matching income and CGPA limits",

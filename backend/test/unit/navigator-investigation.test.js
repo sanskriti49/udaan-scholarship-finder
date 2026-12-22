@@ -17,7 +17,7 @@ const response = calls => ({ message: { role: "assistant", content: "Untrusted m
 test("a multi-tool investigation completes with checked citations and canonical facts", async () => {
 	let turn = 0, reservations = 0;
 	const { options } = setup(async ({ messages, reserveCall: reserve }) => {
-		await reserve(); // The runner and adapter share a single reservation.
+		await reserve();
 		turn++;
 		if (turn === 1) return response([toolCall("searchScholarships", {})]);
 		if (turn === 2) return response([toolCall("findGuidelinePassages", { schemeId: SCHEME_ID, query: "income" }, "evidence"), toolCall("evaluateMatches", { schemeIds: [SCHEME_ID] }, "match")]);

@@ -3,8 +3,6 @@ import { makeEvidence } from '../core/evidence.js';
 const MAX_JSON = 120000;
 const normalized = value => String(value).normalize('NFKC').replace(/\s+/gu, ' ').trim().toLowerCase();
 
-/** Walk a validated JSON document while retaining original string offsets.
- * Parsing a reserialized object would destroy the snapshot's citation proof. */
 function stringSpans(text) {
   let cursor = 0, tokens = 0;
   const spans = [];
@@ -28,8 +26,6 @@ function stringSpans(text) {
       space(); const keys = new Set();
       while (text[cursor] !== '}') {
         const key = string(path, false);
-        // JSON.parse accepts duplicate keys, but their earlier source blocks
-        // would have ambiguous identity. Do not cite either interpretation.
         if (keys.has(key)) throw new Error('Ambiguous JSON object');
         keys.add(key); space(); cursor++; value([...path, key], depth + 1); space();
         if (text[cursor] !== ',') break;
@@ -61,8 +57,6 @@ const fields = [
   ['data.en.schemeContent.benefits', 'benefits'],
 ];
 
-/** Source-format adapter for the government's single-scheme API. It performs no
- * eligibility inference and never treats a scheme title as an eligibility rule. */
 export function mySchemePolicyEvidence(snapshot, expectedTitle) {
   if (snapshot.kind !== 'json' || typeof snapshot.text !== 'string' || snapshot.text.length > MAX_JSON) return [];
   try {
@@ -85,10 +79,6 @@ export function mySchemePolicyEvidence(snapshot, expectedTitle) {
       groups.set(key, { field: match[1], path: key, start: previous?.start ?? span.start, end: span.end });
     }
     return [...groups.values()].sort((a, b) => a.start - b.start).flatMap(span => {
-      // String interiors retain JSON escaping. The quote remains the original
-      // source span, including intervening rich-text JSON where a sentence is
-      // split into bold/link fragments. Omitting 'Only' in another fragment
-      // must not manufacture an independent complete assertion.
       const quote = snapshot.text.slice(span.start, span.end);
       const evidence = makeEvidence(snapshot, quote, { field: span.field, locator: `JSON ${span.path}`, fromIndex: span.start });
       return evidence ? [{ ...evidence, sourceEncoding: 'json' }] : [];
@@ -96,9 +86,6 @@ export function mySchemePolicyEvidence(snapshot, expectedTitle) {
   } catch { return []; }
 }
 
-/** A JSON string value is a source boundary, not punctuation in prose. Rebuild
- * its source-schema identity instead of trusting flags from a checkpoint. A
- * cropped value, unrelated JSON string, or other scheme never receives it. */
 export function validatedJsonPolicyEdges(scheme, snapshot, evidence) {
   const found = mySchemePolicyEvidence(snapshot, scheme.officialTitle || scheme.title).some(item =>
     String(item.snapshotId) === String(evidence.snapshotId) && item.url === evidence.url && item.textHash === evidence.textHash

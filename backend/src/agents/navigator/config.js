@@ -8,7 +8,6 @@ function integer(env, name, fallback, min, max) {
 	return Number(value);
 }
 
-/** No dotenv import, network traffic, or model fallback. Credentials are backend-only. */
 export function readNavigatorConfig(env = process.env) {
 	const enabled = env.NAVIGATOR_ENABLED ?? "false";
 	const adaptiveResearch = env.NAVIGATOR_ADAPTIVE_RESEARCH ?? 'true';

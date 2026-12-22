@@ -4,7 +4,6 @@ import { MemoryStore } from "../pipeline/store/memoryStore.js";
 import { makeEvidence } from "../pipeline/core/evidence.js";
 import { processEligibilityChange } from "../workers/processEligibilityChange.js";
 
-// Offline demonstration: synthetic official text, in-memory storage, no email/API calls.
 const store = new MemoryStore(), events = [], inbox = new Map();
 const pipeline = new Pipeline({ store, onDataChange: async event => {
 	if (event.changeType === "ELIGIBILITY_RULES_CHANGED") events.push(event);

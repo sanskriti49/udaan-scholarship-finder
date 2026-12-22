@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { NavigatorMongoCheckpointer } from '../src/agents/navigator/mongoCheckpointer.js';
 import { studentFindings, studentCondition } from '../../frontend/src/navigator/studentFindings.js';
 
-// Evaluation input and independent expectations, never imported by the app.
 export const PRAGATI_JOURNEY = {
   id: 'pragati-degree-real-catalogue',
   goal: 'I am a girl admitted to the first year of B.Tech at an AICTE-approved college. My annual family income is 500000 rupees. Does AICTE Pragati (Technical Degree) cover my situation, and what other conditions must I meet?',
@@ -10,11 +9,7 @@ export const PRAGATI_JOURNEY = {
   expectedIncome: 500000,
 };
 
-/** A completed graph is not proof of a useful answer. These stages are separate
- * so a failure cannot be hidden by a successful status or an unrelated citation. */
 export function inspectJourney(run, session, journey) {
-  // Completion deliberately erases checkpoints. The persisted public intent
-  // report retains the validated requirements, without restoring private state.
   const interpreted = session?.retrieval ?? run.plan?.intent;
   const requirements = interpreted?.requirements ?? [];
   const entry = run.plan?.entries.find(e => e.schemeId === journey.expectedSchemeId);
@@ -41,8 +36,6 @@ export function inspectJourney(run, session, journey) {
   };
 }
 
-/** Actual persisted application service: no injected gold intent, candidate,
- * passage or answer. A failed call, ambiguity or interrupted write is not retried. */
 export async function runResearchJourney({ runtime, ownerId, journey, signal, onStep = () => {}, maxAdvances = 28 }) {
   if (!Number.isInteger(maxAdvances) || maxAdvances < 1 || maxAdvances > 32) throw new Error('Bound the diagnostic advancement count.');
   let run;
@@ -66,8 +59,6 @@ export async function runResearchJourney({ runtime, ownerId, journey, signal, on
       provider: runtime.provider, model: runtime.model, question: journey.goal,
       ...inspectJourney(run, session, journey), steps, elapsedMs: Math.round(performance.now() - started),
       usage: run.usage, limits: run.limits, status: run.status, error: run.error,
-      // Synthetic input and public scholarship sources only. No raw provider
-      // output, thought text, student accounts, private profile or lease data.
       plan: run.plan, cleanup: 'temporary run removed; quota charges retained' };
   } finally {
     if (run) await runtime.service.forget(ownerId, run.runId);

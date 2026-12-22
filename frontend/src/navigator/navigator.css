@@ -1701,7 +1701,7 @@
 	margin-bottom: 25px;
 }
 
-/* The source is an inspectable paper, not a tooltip or a claimed live PDF. */
+
 .nv-drawer-backdrop {
 	position: fixed;
 	inset: 0;
@@ -2537,15 +2537,7 @@
 	font-size: inherit;
 }
 
-/* =========================================================
-   Research Desk — "paper on a desk" pass
-   Paste at the VERY END of your stylesheet (after the existing
-   .nv-* rules). No JSX changes needed.
 
-   Design language: 1.5px ink outlines, hard offset shadows,
-   yellow marker, one blue "pen" accent. Boldness is spent on
-   the notebook-style question sheet + the headline.
-   ========================================================= */
 
 .nv-root {
 	--nv-sun: #f5d767;
@@ -2556,7 +2548,7 @@
 		#e6efe6;
 }
 
-/* ---------- Hero ---------- */
+
 .nv-desk-hero {
 	padding: 56px 0 40px;
 	gap: 64px;
@@ -2609,7 +2601,7 @@
 	border-radius: 50%;
 }
 
-/* Illustration gets framed like a pinned print */
+
 .nv-art {
 	padding: 18px 18px 8px;
 	background: var(--nv-paper);
@@ -2623,7 +2615,7 @@
 	}
 }
 
-/* ---------- Brief sheet ---------- */
+
 .nv-brief-grid {
 	padding-top: 40px;
 	gap: 56px;
@@ -2637,7 +2629,7 @@
 	box-shadow: 8px 8px 0 var(--nv-ink);
 }
 .nv-brief::before {
-	/* tape */
+	
 	content: "";
 	position: absolute;
 	top: -14px;
@@ -2664,7 +2656,7 @@
 	font-size: 17px;
 }
 
-/* Notebook paper: ruled lines + red margin line */
+
 .nv-question-box {
 	position: relative;
 	padding: 18px 22px 14px 76px;
@@ -2713,7 +2705,7 @@
 	border-top-color: #cddbc9;
 }
 
-/* Starter prompts = stickers */
+
 .nv-prompts {
 	gap: 10px;
 }
@@ -2743,7 +2735,7 @@
 	box-shadow: 0 0 0 var(--nv-ink);
 }
 
-/* Optional context */
+
 .nv-profile-box {
 	background: transparent;
 	border: 1.5px dashed #7f9a85;
@@ -2757,7 +2749,7 @@
 	border-radius: 50%;
 }
 
-/* Primary action: pressable button with yellow offset */
+
 .nv-form-action {
 	border-top: 1.5px solid var(--nv-ink);
 	padding-top: 26px;
@@ -2796,7 +2788,7 @@
 	transform: translateX(4px);
 }
 
-/* ---------- Aside ---------- */
+
 .nv-yellow-note {
 	padding: 30px 26px 26px;
 	background:
@@ -2851,7 +2843,7 @@
 	}
 }
 
-/* ---------- Recent investigations: paper slips ---------- */
+
 .nv-recent {
 	margin: 12px 0 48px;
 }
@@ -2881,7 +2873,7 @@
 	text-decoration-thickness: 3px;
 }
 
-/* ---------- Closing band ---------- */
+
 .nv-ground-rule {
 	margin: 8px 0 52px;
 	padding: 28px 34px;
@@ -2898,7 +2890,7 @@
 .nv-ground-rule .ud-stamp {
 	color: var(--nv-sun);
 	border-color: var(--nv-sun);
-} /* adjust if your Stamp sets colors inline */
+} 
 .nv-ground-rule > a {
 	padding: 11px 18px;
 	background: var(--nv-sun);
@@ -2913,7 +2905,7 @@
 	background: #fff3b8;
 }
 
-/* ---------- Responsive ---------- */
+
 @media (max-width: 1050px) {
 	.nv-brief {
 		padding: 34px 28px 28px;
@@ -2963,14 +2955,9 @@
 		font-size: 26px;
 	}
 }
-/* =========================================================
-   Research Plan + Source Drawer — same "paper on a desk" language
-   Paste AFTER research-desk-upgrade.css (it reuses --nv-sun,
-   --nv-pen, --nv-shadow). Pair with the updated ResearchPlan.jsx
-   and SourceDrawer.jsx.
-   ========================================================= */
 
-/* ---------- Shared button: pressable, yellow offset ---------- */
+
+
 .nv-button {
 	border: 1.5px solid var(--nv-ink, #193f34);
 	border-radius: 10px;
@@ -3008,7 +2995,7 @@
 	box-shadow: 0 0 0 var(--nv-ink, #193f34);
 }
 
-/* ---------- Heading ---------- */
+
 .nv-plan-heading {
 	padding: 52px 0 30px;
 	align-items: end;
@@ -3032,7 +3019,7 @@
 	line-height: 1.4;
 }
 
-/* ---------- Top bar ---------- */
+
 .nv-plan-topbar {
 	padding: 14px 0 18px;
 	border-bottom: 1.5px solid var(--nv-ink);
@@ -3049,7 +3036,7 @@
 	font-weight: 600;
 }
 
-/* ---------- Research brief = notebook strip (echoes the question box) ---------- */
+
 .nv-plan-grid {
 	gap: 44px;
 	margin-top: 26px;
@@ -3088,7 +3075,7 @@
 	margin-top: 8px;
 }
 
-/* ---------- Lead cards ---------- */
+
 .nv-plan-card {
 	padding: 24px 30px 28px;
 	margin-bottom: 32px;
@@ -3117,7 +3104,7 @@
 	font-size: 15px;
 }
 
-/* Status pill (colour = meaning) */
+
 .nv-review-tag {
 	display: inline-flex;
 	align-items: center;
@@ -3161,7 +3148,7 @@
 	color: #fff;
 }
 
-/* Key facts now sit right under the title */
+
 .nv-card-facts {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0;
@@ -3244,7 +3231,7 @@
 	opacity: 0.45;
 }
 
-/* Passages: header + source "cards" with a quote preview */
+
 .nv-card-finding {
 	margin-top: 26px;
 	padding: 0;
@@ -3309,7 +3296,7 @@
 	quotes: "“" "”";
 }
 
-/* Callouts */
+
 .nv-open-question {
 	margin-top: 14px;
 	padding: 14px 16px;
@@ -3336,7 +3323,7 @@
 	font-weight: 700;
 }
 
-/* Provider link = real call to action */
+
 .nv-plan-card > .nv-text-link {
 	display: flex;
 	justify-content: center;
@@ -3358,7 +3345,7 @@
 	box-shadow: 4px 4px 0 var(--nv-ink);
 }
 
-/* ---------- Aside: checklist + caveat ---------- */
+
 .nv-action-sheet {
 	padding: 26px 24px 22px;
 	background:
@@ -3425,7 +3412,7 @@
 	color: #3f584b;
 }
 
-/* ---------- Empty state ---------- */
+
 .nv-empty {
 	display: grid;
 	justify-items: center;
@@ -3445,7 +3432,7 @@
 	color: var(--nv-muted);
 }
 
-/* ---------- Source drawer ---------- */
+
 .nv-drawer-backdrop {
 	background: #10261f80;
 	backdrop-filter: blur(4px);
@@ -3579,14 +3566,14 @@
 	font-size: 16px;
 }
 
-/* ---------- Responsive ---------- */
+
 @media (max-width: 780px) {
 	.nv-plan-heading {
 		padding: 30px 0 22px;
 	}
 }
 @media (max-width: 600px) {
-	/* source drawer becomes a bottom sheet */
+	
 	.nv-drawer-backdrop {
 		align-items: flex-end;
 	}
@@ -3641,7 +3628,7 @@
 	}
 }
 
-/* Requirement checks remain readable when a long brief produces several conditions. */
+
 .nv-status-note ul {
 	padding-left: 1.25rem;
 	margin: 0.75rem 0;
@@ -3664,22 +3651,10 @@
 	outline-offset: 4px;
 }
 
-/* =========================================================
-   Research Plan — readability pass (CSS only, no JSX/logic changes)
-   Paste at the VERY END of your stylesheet.
 
-   What it fixes
-   1. Text floor: nothing readable below 14px, body copy 15–16px
-   2. Contrast: all muted/grey text pushed to WCAG AA on its background
-   3. Status notes: were a dense wall of brown text -> clear callout
-      cards with a heading, 16px body and generous spacing
-   4. Coverage list: each scheme is now a clear expandable row
-   5. Lead card: more breathing room between sections, one clear
-      reading order, shorter line lengths
-   ========================================================= */
 
 .nv-root {
-	--nv-muted: #3f584b; /* was #52685c, now ~7:1 on paper */
+	--nv-muted: #3f584b; 
 	--nv-body: #1f3a30;
 	--nv-soft-line: #cfdacb;
 	--nv-warn-bg: #fff6d6;
@@ -3690,7 +3665,7 @@
 	--nv-info-ink: #1d3f30;
 }
 
-/* ---------- 1. Text floor ---------- */
+
 .nv-root
 	:is(
 		.nv-issuer,
@@ -3715,7 +3690,7 @@
 	color: var(--nv-muted);
 }
 .nv-root .nv-unrecorded {
-	color: #5b6d60; /* was #7a8a7c: failed contrast */
+	color: #5b6d60; 
 }
 .nv-root .nv-plan-heading p:not(.nv-eyebrow) {
 	font-size: 18px;
@@ -3728,7 +3703,7 @@
 	line-height: 1.45;
 }
 
-/* Evidence explanations retain source context and a readable condition hierarchy. */
+
 .nv-root .nv-evidence-answer .nv-answer-condition {
 	margin: 20px 0;
 	padding-top: 16px;
@@ -3758,7 +3733,7 @@
 	white-space: pre-wrap;
 }
 
-/* ---------- 2. Status notes (intent, coverage, preparation) ---------- */
+
 .nv-root .nv-status-note {
 	margin: 0 0 20px;
 	padding: 20px 22px;
@@ -3804,7 +3779,7 @@
 	color: #a88a1f;
 }
 
-/* "Request interpretation" = neutral info, so it reads differently from warnings */
+
 .nv-root .nv-status-note[aria-label="Request interpretation"] {
 	background: var(--nv-info-bg);
 	border-color: var(--nv-info-line);
@@ -3818,7 +3793,7 @@
 	color: var(--nv-pen, #2f55c4);
 }
 
-/* "How your requirements were checked" */
+
 .nv-root .nv-status-note[aria-label="Retrieval coverage"] {
 	background: #fffdf3;
 	border-color: var(--nv-soft-line);
@@ -3886,7 +3861,7 @@
 	padding: 8px 16px 14px 36px;
 }
 
-/* Retrieval note inside a lead card */
+
 .nv-root .nv-plan-card > .nv-status-note {
 	margin: 18px 0 0;
 	padding: 14px 16px;
@@ -3899,14 +3874,14 @@
 	font-size: inherit;
 }
 
-/* ---------- 3. Research brief strip ---------- */
+
 .nv-root .nv-question-mini p {
 	font-size: clamp(17px, 2vw, 21px);
 	line-height: 1.55;
 	color: var(--nv-ink);
 }
 
-/* ---------- 4. Lead cards ---------- */
+
 .nv-root .nv-plan-card {
 	padding: 26px 32px 30px;
 	color: var(--nv-body);
@@ -3929,7 +3904,7 @@
 	font-size: 13px;
 }
 
-/* Key facts: bigger labels + values, clear column rhythm */
+
 .nv-root .nv-card-facts {
 	margin: 20px 0 10px;
 }
@@ -3953,7 +3928,7 @@
 	padding: 4px 11px;
 }
 
-/* Passages header */
+
 .nv-root .nv-card-finding {
 	margin-top: 28px;
 }
@@ -3971,7 +3946,7 @@
 	color: var(--nv-muted);
 }
 
-/* Source buttons */
+
 .nv-root .nv-source-link {
 	padding: 16px 18px;
 	font-size: 16px;
@@ -3994,7 +3969,7 @@
 	color: var(--nv-ink);
 }
 
-/* Callouts under sources */
+
 .nv-root .nv-open-question {
 	gap: 14px;
 	margin-top: 16px;
@@ -4029,7 +4004,7 @@
 	font-size: 16px;
 }
 
-/* ---------- 5. Aside ---------- */
+
 .nv-root .nv-action-sheet > p {
 	font-size: 15px;
 	line-height: 1.7;
@@ -4060,14 +4035,14 @@
 	color: #2447a8;
 }
 
-/* Empty state */
+
 .nv-root .nv-empty p {
 	font-size: 16px;
 	line-height: 1.7;
 	color: var(--nv-muted);
 }
 
-/* ---------- 6. Source drawer ---------- */
+
 .nv-source-drawer {
 	--nv-muted: #3f584b;
 	font-size: 16px;
@@ -4107,7 +4082,7 @@
 	font-size: 13px;
 }
 
-/* ---------- 7. Small screens ---------- */
+
 .nv-root .nv-target-findings {
 	margin: 20px 0;
 	padding: 20px 24px;

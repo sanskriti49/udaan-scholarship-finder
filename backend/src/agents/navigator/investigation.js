@@ -12,11 +12,6 @@ A stored quotation proves its source location, not that a benefit applies to thi
 When the question depends on current deadlines or source freshness, call checkOfficialSource for a retrieved evidence ID before finishing. Check at most two sources; reuse cached results. It only compares bytes, never establishes current eligibility or policy meaning. Changed or unavailable sources remain unresolved; do not retry them or invent replacement facts.
 Do not answer with free-form claims. You cannot save data, submit applications, browse arbitrary URLs or invoke other tools.`;
 
-/**
- * Bounded, single-session harness for contract tests and the offline walkthrough.
- * It is deliberately not mounted over HTTP: persistent quota reservations,
- * checkpoints and execution leases must precede public access.
- */
 export async function investigate({ goal, provider, tools, reserveCall, signal, maxModelCalls = 4, maxToolCalls = 8, maxDurationMs = 90000, onEvent = () => {}, clock = Date.now } = {}) {
 	if (typeof goal !== "string" || !goal.trim() || goal.length > 1000) throw new NavigatorError("INVALID_GOAL", "Provide a scholarship research question of at most 1,000 characters.");
 	if (typeof provider?.complete !== "function" || typeof tools?.execute !== "function" || typeof reserveCall !== "function" || typeof onEvent !== "function") throw new NavigatorError("INVALID_CONFIGURATION", "Configure tools, provider, event observer and a model-call reservation.");
@@ -55,7 +50,6 @@ export async function investigate({ goal, provider, tools, reserveCall, signal, 
 				reserved = true;
 				modelCalls++;
 			};
-			// Reserve here as well as in the adapter: injected providers cannot bypass the ledger.
 			await reserveOnce({ provider: provider.name, model: provider.model });
 			await event("model_started");
 			check();
@@ -67,7 +61,6 @@ export async function investigate({ goal, provider, tools, reserveCall, signal, 
 			if (!Array.isArray(calls) || !calls.length || calls.length > 4) throw new NavigatorError("MODEL_PROTOCOL", "The model did not return an actionable tool request.");
 			if (calls.length > maxToolCalls - toolCalls) throw new NavigatorError("TOOL_LIMIT", "The investigation reached its tool budget.");
 			if (calls.some(call => ["finishInvestigation", "requestClarification"].includes(call.function?.name)) && calls.length !== 1) throw new NavigatorError("MODEL_PROTOCOL", "A finish or clarification request must be made alone.");
-			// Discard model prose and reasoning. The user-facing plan comes only from validated tools.
 			messages.push({ role: "assistant", content: null, tool_calls: calls });
 			for (const call of calls) {
 				check();
@@ -82,7 +75,6 @@ export async function investigate({ goal, provider, tools, reserveCall, signal, 
 					output = await tools.execute(name, args);
 				} catch (error) {
 					if (!(error instanceof NavigatorError)) throw new NavigatorError("TOOL_UNAVAILABLE", "A research tool could not complete its request.");
-					// Validation errors may be corrected by a later model turn within the same budget.
 					output = { kind: "tool_error", code: error.code, message: error.message };
 				}
 				check();
@@ -104,7 +96,6 @@ export async function investigate({ goal, provider, tools, reserveCall, signal, 
 		const known = error instanceof NavigatorError;
 		const code = known ? error.code : "INVESTIGATION_UNAVAILABLE";
 		const status = code === "CANCELLED" ? "cancelled" : ["PROVIDER_QUOTA", "QUOTA_EXHAUSTED"].includes(code) ? "quota_exhausted" : "partial";
-		// Do not call a failed or hung observer again while reporting an interruption.
 		events.push(Object.freeze({ sequence: events.length + 1, type: "investigation_stopped", code }));
 		return result(status, { error: { code, message: known ? error.message : "The investigation could not finish. Try again later." } });
 	} finally { clearTimeout(timer); signal?.removeEventListener("abort", cancel); controller.abort(); }

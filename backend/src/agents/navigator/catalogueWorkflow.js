@@ -49,8 +49,6 @@ export const externalToolName = (name) =>
 	["retrieveOfficialGuideline", "checkOfficialSource"].includes(name);
 
 function budgetFor(session, run) {
-	// A batch can replay from its checkpoint after reserving several local tools.
-	// Plan against the current logical step. Mongo still enforces every actual reservation.
 	const spent = Math.min(
 		run.usage.toolCalls,
 		run.usage.toolCalls -
@@ -262,7 +260,6 @@ export const initialCatalogueSession = (
 	planner: "not_requested",
 });
 
-/** One extraction plus at most one checkpointed correction of a received invalid response. */
 export function createCatalogueGraph({
 	store,
 	lease,
@@ -325,8 +322,6 @@ export function createCatalogueGraph({
 			),
 			intent = null,
 			planner = "not_requested";
-		// Only a completed, locally rejected response gets ONE correction. A
-		// reserved/crashed correction is never repeated after reconstruction.
 		const correcting =
 			session.intentCorrection?.pending === true &&
 			run.usage.modelCalls === session.intentCorrection.afterModelCalls;
@@ -394,8 +389,6 @@ export function createCatalogueGraph({
 						: {}),
 				});
 				if (correctionScheduled) {
-					// No invalid filters, claims or provider text enter the next stage.
-					// interruptAfter(model) persists this state before another request.
 					return {
 						session: {
 							...session,
@@ -408,8 +401,6 @@ export function createCatalogueGraph({
 						},
 					};
 				}
-				// An uninterpreted literal search cannot honor the request's exclusions
-				// or audience. Stop; only the explicit catalogue action may bypass AI.
 				const message =
 					error.code === "INVALID_RESEARCH_INTENT"
 						? intentFailureMessage(error)
@@ -664,12 +655,8 @@ export function createCatalogueGraph({
 			};
 		if (name === "searchScholarships") {
 			next.searches++;
-			// Empty results must not silently broaden or discard validated exclusions.
-			// Leave room for finalization within the existing lifetime tool allowance.
 			const current = budgetFor(next, await active());
 			const available = current.limits.maxToolCalls - current.usage.toolCalls;
-			// Preflight located useful policy locally, before allocating research
-			// actions. Identity-only records cannot exhaust the research allowance.
 			const researchable = output.schemes.filter(
 				(scheme) =>
 					!session.retrieval || scheme.research?.evidenceAvailable !== false,
@@ -814,8 +801,6 @@ export function createCatalogueGraph({
 		});
 		const current = budgetFor(next, await active()),
 			available = current.limits.maxToolCalls - current.usage.toolCalls;
-		// Byte checks answer freshness only. They cannot supply missing policy or
-		// turn a portal manual into eligibility evidence; no repeated failed fetches.
 		const checked = new Set(
 			(next.context.sourceChecks ?? []).map(([, record]) => record.schemeId),
 		);
@@ -1066,7 +1051,6 @@ export function createCatalogueGraph({
 	};
 	const answer = async ({ session }) => {
 		const run = await active();
-		// Revalidate every cited revision and snapshot immediately before inference.
 		const tools = createResearchTools({
 			repository,
 			profile: run.privateProfile,
@@ -1185,7 +1169,6 @@ export function createCatalogueGraph({
 					answer: { ...result.answer, cacheHit: true },
 				});
 		}
-		// An ambiguous charged attempt is not repeated after a process restart.
 		if (run.usage.modelCalls >= run.limits.maxModelCalls)
 			return complete(applyEvidenceAnswer(plan, packet, null, "MODEL_LIMIT"));
 		if (
@@ -1205,7 +1188,6 @@ export function createCatalogueGraph({
 			});
 			signal.throwIfAborted();
 			await store.recordUsage(lease, result.usage ?? null);
-			// Recheck after inference too: cached source interpretations never outlive their proofs.
 			const refreshed = await tools.execute("finishInvestigation", {
 				selections: session.selections,
 			});

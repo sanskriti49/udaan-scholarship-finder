@@ -1,10 +1,5 @@
 import { pageForOffset } from "./documents.js";
 
-/**
- * Evidence = a verbatim quote plus the exact character range where it occurs in
- * a stored snapshot of an official document. If a quote cannot be located in the
- * snapshot, no evidence is created and the field it would support stays unknown.
- */
 
 function escapeRegExp(s) {
 	return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -15,8 +10,6 @@ export function locateQuote(text, quote, fromIndex = 0) {
 	const exact = text.indexOf(quote, fromIndex);
 	if (exact !== -1) return { start: exact, end: exact + quote.length, matched: quote };
 
-	// Whitespace-tolerant match (PDF line wraps); the stored quote becomes the
-	// exact matched slice so later verification is a plain string comparison.
 	const tokens = quote.trim().split(/\s+/).map(escapeRegExp);
 	if (tokens.length === 0) return null;
 	const re = new RegExp(tokens.join("\\s+"), "g");
@@ -52,7 +45,6 @@ export function makeEvidence(snapshot, quote, meta = {}) {
 	};
 }
 
-/** Returns { ok, reason } — used by tests and by the /evidence API. */
 export function verifyEvidence(evidence, snapshot) {
 	if (!evidence || !snapshot) return { ok: false, reason: "missing" };
 	if (String(evidence.snapshotId) !== String(snapshot.id)) return { ok: false, reason: "snapshot_mismatch" };

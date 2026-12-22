@@ -43,7 +43,6 @@ test('unknown dependencies still cannot establish a positive or negative conclus
   for (const status of ['supported', 'contradicted']) {
     const rows = structuredClone(original), row = rows.find(r => r.requirementId === 'q0');
     row.status = status;
-    // Supply both scope topics so the test reaches dependency validation.
     row.evidence.push(...rows.find(r => r.requirementId === 'c2').evidence);
     row.evidence.forEach(p => { p.relation = status === 'supported' ? 'supports' : 'contradicts'; });
     assert.equal(main(apply(rows)).validationCode, 'DEPENDENCY_UNRESOLVED');

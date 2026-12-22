@@ -1,4 +1,4 @@
-/* Scoped under .rv so global/old styles cannot leak in. Inherits the app font. */
+
 .rv {
 	--ink: #14231d;
 	--ink-2: #4f625a;
@@ -84,7 +84,7 @@
 	padding: 24px 28px 40px;
 }
 
-/* Header */
+
 .rv-head {
 	display: flex;
 	flex-wrap: wrap;
@@ -120,7 +120,7 @@
 	gap: 8px;
 }
 
-/* Buttons */
+
 .rv-btn {
 	display: inline-flex;
 	align-items: center;
@@ -193,7 +193,7 @@
 	}
 }
 
-/* Notices */
+
 .rv-note {
 	display: flex;
 	gap: 10px;
@@ -224,7 +224,7 @@
 	color: #1f4a78;
 }
 
-/* Controls row */
+
 .rv-controls {
 	display: flex;
 	flex-wrap: wrap;
@@ -308,7 +308,7 @@
 	width: 240px;
 }
 
-/* Workspace */
+
 .rv-grid {
 	display: grid;
 	grid-template-columns: 360px minmax(0, 1fr);
@@ -368,7 +368,7 @@
 	}
 }
 
-/* Pills */
+
 .rv-pill {
 	display: inline-flex;
 	align-items: center;
@@ -415,7 +415,7 @@
 	color: #54408a;
 }
 
-/* Detail */
+
 .rv-panel {
 	background: var(--card);
 	border-radius: 14px;
@@ -543,7 +543,7 @@
 	font-weight: 700;
 }
 
-/* Diff */
+
 .rv-diff {
 	display: flex;
 	flex-direction: column;
@@ -624,7 +624,7 @@
 	overflow: hidden;
 }
 
-/* Evidence */
+
 .rv-links {
 	display: flex;
 	flex-wrap: wrap;
@@ -691,7 +691,7 @@
 	word-break: break-word;
 }
 
-/* Timeline */
+
 .rv-two {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
@@ -738,7 +738,7 @@
 	color: var(--ink-3);
 }
 
-/* Decision bar */
+
 .rv-decide {
 	position: sticky;
 	bottom: 0;
@@ -790,7 +790,7 @@
 	font-size: 13.5px;
 }
 
-/* Responsive */
+
 @media (max-width: 1000px) {
 	.rv-wrap {
 		padding: 16px 14px 28px;
@@ -851,7 +851,7 @@
 	}
 }
 
-/* Queue list: one card, rows split by dividers */
+
 .rv-queue {
 	--rv-top: 100px;
 	position: sticky;
@@ -968,7 +968,7 @@
 	}
 }
 
-/* Diff details */
+
 .rv-sum {
 	display: flex;
 	flex-wrap: wrap;
@@ -1051,7 +1051,7 @@
 	background: var(--sunk);
 }
 
-/* Correction form */
+
 .rv-form {
 	padding: 18px;
 	border: 1px solid var(--line);

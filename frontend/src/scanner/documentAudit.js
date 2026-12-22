@@ -1,6 +1,5 @@
 import { parseDate, parsePeriod } from "./extract.js";
 
-// Pure, bounded computations. No network, storage, analytics or account access.
 export const MAX_COMPARISON_DOCUMENTS = 6;
 export function indiaDate(now = new Date()) {
   if (typeof now === "string" && /^\d{4}-\d{2}-\d{2}$/.test(now)) return parseDate(now);
@@ -19,7 +18,6 @@ const value = (fields, key) => fields[key]?.ambiguous ? "" : String(fields[key]?
 const item = (id, tone, title, detail, next, fields = []) => ({ id, tone, title, detail, next, fields });
 
 function relativeAnniversary(issue, clause) {
-  // No inferred duration unless both the duration AND its issue-date basis are explicit.
   const match = clause.match(/^(?:validity(?: period)?\s*:\s*)?(?:valid\s+)?(?:for\s+)?(one|two|three|six|twelve|\d{1,2})\s+(day|month|year)s?\s+from\s+(?:the\s+)?(?:date of issue|issue date|issue|issuance)\.?$/i);
   if (!match) return null;
   const amount = ({ one: 1, two: 2, three: 3, six: 6, twelve: 12 })[match[1].toLowerCase()] || Number(match[1]);
@@ -66,7 +64,6 @@ export function auditCertificate(type, fields, now = new Date()) {
 
 function nameParts(raw) {
   if (typeof raw !== "string" || raw.length > 200 || /[^\p{L}\p{M}\s.'’\-\u200B-\u200D\uFEFF]/u.test(raw)) return null;
-  // Remove Latin accents only; Indic vowel marks remain part of the name.
   const normalized = raw.normalize("NFKD").replace(/(\p{Script=Latin})\p{M}+/gu, "$1").replace(/[\u200B-\u200D\uFEFF]/g, "").toLowerCase();
   const tokens = normalized.match(/[\p{L}\p{M}]+/gu) || [];
   return tokens.length && tokens.length <= 12 ? tokens : null;

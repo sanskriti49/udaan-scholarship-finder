@@ -11,9 +11,6 @@ import EligibilityAlertDelivery from "../models/EligibilityAlertDelivery.js";
 import { deliverEligibilityNotification } from "./eligibilityDelivery.js";
 
 class NotificationService {
-	/**
-	 * Get or initialize default user notification preferences
-	 */
 	async getPreferences(userId) {
 		let prefs = await NotificationPreference.findOne({ user: userId }).lean();
 		if (!prefs) {
@@ -74,14 +71,10 @@ class NotificationService {
 		);
 	}
 
-	/**
-	 * Dispatches notification with DB-level idempotency
-	 */
 	async createNotification(userId, payload) {
 		const prefs = await this.getPreferences(userId);
 		if (payload.type === "ELIGIBILITY_CHANGED" && prefs.eligibilityChanges !== true) return null;
 
-		// Preference gates
 		if (payload.type === "INSTANT_MATCH" && !prefs.instantMatch) return null;
 		if (
 			payload.type === "DEADLINE_7_DAYS" &&
@@ -98,7 +91,6 @@ class NotificationService {
 			return null;
 		if (payload.type === "WEEKLY_DIGEST" && !prefs.weeklyDigest) return null;
 
-		// Channel gates: if user disabled both In-App and Email, suppress completely
 		if (prefs.channels?.inApp === false && prefs.channels?.email === false) {
 			return null;
 		}
@@ -121,14 +113,12 @@ class NotificationService {
 				},
 			});
 		} catch (err) {
-			// E11000 duplicate key error confirms job was already delivered
 			if (err.code === 11000) {
 				return null;
 			}
 			throw err;
 		}
 
-		// Email transport execution
 		if (prefs.channels?.email) {
 			try {
 				const user = await User.findById(userId).select("email name").lean();
@@ -163,9 +153,6 @@ class NotificationService {
 		return notification;
 	}
 
-	/**
-	 * Ingestion hook for real-time scholarship updates
-	 */
 	async onScholarshipIngested(scholarship, isNew, diffResult) {
 		try {
 			if (isNew) {
@@ -178,14 +165,10 @@ class NotificationService {
 		}
 	}
 
-	/**
-	 * Evaluates new schemes against registered profiles with indexed pre-filtering and concurrency chunking
-	 */
 	async handleNewScholarshipIngested(scholarship) {
 		const isStateSpecific =
 			scholarship.state && scholarship.state !== "All India";
 
-		// Database-level pre-filtering: eliminate irrelevant student profiles at the index layer
 		const profileConditions = [];
 
 		if (isStateSpecific && scholarship.state) {
@@ -219,7 +202,6 @@ class NotificationService {
 		const profiles = await UserProfile.find(query).lean();
 		if (!profiles.length) return;
 
-		// Chunk profile processing to prevent event-loop starvation
 		const CHUNK_SIZE = 25;
 		for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
 			const chunk = profiles.slice(i, i + CHUNK_SIZE);
@@ -229,7 +211,6 @@ class NotificationService {
 					const userId = profile.user;
 					const prefs = await this.getPreferences(userId);
 
-					// 1. Domicile-specific alert
 					const stateMatches =
 						isStateSpecific &&
 						profile.state &&
@@ -264,7 +245,6 @@ class NotificationService {
 						}
 					}
 
-					// 2. High-confidence instant match
 					if (prefs.instantMatch) {
 						const evaluation = evaluateEligibility(profile, scholarship);
 						const minScore = prefs.minMatchScore || 70;
@@ -302,9 +282,6 @@ class NotificationService {
 		}
 	}
 
-	/**
-	 * Notifies users on bookmarked scholarship changes
-	 */
 	async handleScholarshipChanged(scholarship, diffResult) {
 		if (!diffResult.summary?.toLowerCase().includes("deadline")) return;
 
@@ -336,18 +313,13 @@ class NotificationService {
 		);
 	}
 
-	/**
-	 * Periodic background scan using deterministic threshold queries
-	 */
 	async runDeadlineCheck() {
 		const now = new Date();
 		console.log(
 			`[NotificationService] Running deadline alert scan at: ${now.toISOString()}`,
 		);
 
-		// Pull active scholarships closing within the next 8 days
 		const eightDaysFromNow = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000);
-		// Only published records with an official closing date are eligible for alerts.
 		const closingScholarships = await Scholarship.find({
 			"publication.state": "published",
 			deadline: { $gt: now, $lte: eightDaysFromNow },
@@ -360,7 +332,6 @@ class NotificationService {
 			return { activeScholarshipsChecked: 0, alertsGenerated: 0 };
 		}
 
-		// Cache candidate datasets once for the entire scan
 		const scholarshipIds = closingScholarships.map((s) => s._id);
 		const [allBookmarks, allProfiles] = await Promise.all([
 			Bookmark.find({ scholarship: { $in: scholarshipIds } }).lean(),
@@ -375,7 +346,6 @@ class NotificationService {
 			const hoursUntilDeadline = msUntilDeadline / (1000 * 60 * 60);
 			const daysUntilDeadline = hoursUntilDeadline / 24;
 
-			// Threshold evaluations: as long as it entered the window, check for delivery
 			const eligibleAlertTypes = [];
 			if (hoursUntilDeadline <= 48) {
 				eligibleAlertTypes.push("DEADLINE_48_HOURS");
@@ -389,7 +359,6 @@ class NotificationService {
 				.toISOString()
 				.slice(0, 10);
 
-			// Assemble interested users (Bookmarks + Eligible Profiles)
 			const targetUsers = new Set(
 				allBookmarks
 					.filter((b) => String(b.scholarship) === String(scholarship._id))
@@ -456,12 +425,9 @@ class NotificationService {
 		};
 	}
 
-	/**
-	 * Weekly Digest using ISO calendar week keys
-	 */
 	async runWeeklyDigest(force = false) {
 		const now = new Date();
-		const dayOfWeek = now.getDay(); // 1 = Monday
+		const dayOfWeek = now.getDay();
 
 		if (!force && dayOfWeek !== 1) {
 			console.log(
@@ -470,7 +436,6 @@ class NotificationService {
 			return { skipped: true, reason: "Not Monday" };
 		}
 
-		// Calculate ISO calendar week identifier (e.g., "2026_W37")
 		const tempDate = new Date(
 			Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
 		);
@@ -490,7 +455,6 @@ class NotificationService {
 			return { digestsSent: 0, weekIdentifier };
 		}
 
-		// Batch pre-fetch all student profiles and preferences in 2 bulk queries (eliminates N+1 queries)
 		const studentIds = students.map((s) => s._id);
 		const [profilesList, prefsList] = await Promise.all([
 			UserProfile.find({ user: { $in: studentIds } }).lean(),
@@ -500,11 +464,9 @@ class NotificationService {
 		const profileMap = new Map(profilesList.map((p) => [String(p.user), p]));
 		const prefsMap = new Map(prefsList.map((p) => [String(p.user), p]));
 
-		// In-memory evaluation cache for this batch run to avoid re-evaluating identical profiles
 		const evalCache = new Map();
 		let digestsSent = 0;
 
-		// Process students in chunks with event-loop yielding
 		const STUDENT_CHUNK = 50;
 		for (let i = 0; i < students.length; i += STUDENT_CHUNK) {
 			const chunk = students.slice(i, i + STUDENT_CHUNK);
@@ -574,7 +536,6 @@ class NotificationService {
 				}
 			}
 
-			// Yield execution to the Node event loop between chunks so HTTP requests are never blocked
 			await new Promise((resolve) => setImmediate(resolve));
 		}
 
@@ -589,9 +550,6 @@ class NotificationService {
 		return { digestsSent, weekIdentifier };
 	}
 
-	/**
-	 * Dispatches an instant test notification for verifying alerts
-	 */
 	async sendTestNotification(userId) {
 		return await this.createNotification(userId, {
 			type: "SYSTEM",
