@@ -6,7 +6,6 @@ import {
 	BookOpen,
 	Check,
 	ClipboardCheck,
-	Compass,
 	GraduationCap,
 	IndianRupee,
 	MapPin,

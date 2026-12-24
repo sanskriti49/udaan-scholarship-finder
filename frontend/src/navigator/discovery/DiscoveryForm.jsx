@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-	ArrowRight,
 	ChevronDown,
 	Search,
 	ShieldCheck,
-	Trash2,
 	UserRound,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,7 +17,6 @@ import {
 	DoodleSparkle,
 	PaperReader,
 } from "../../components/AnimatedIllustrations";
-import { discoveryService } from "../../services/discoveryService";
 import {
 	getUserProfile,
 	updateUserProfile,
@@ -30,7 +27,6 @@ import {
 	CATEGORIES,
 	CIRCUMSTANCES,
 	COMMUNITIES,
-	describeField,
 	EMPTY_FORM,
 	formErrors,
 	fromApplicant,
@@ -41,7 +37,6 @@ import {
 	YEARS,
 	YES_NO,
 } from "./discoveryFields";
-import { shortDate } from "./discoveryResults";
 import "./DiscoveryForm.css";
 import RecentSearches from "./RecentSearches";
 
