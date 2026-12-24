@@ -30,7 +30,7 @@ for (const width of [390, 1440]) test(`related programmes stay distinct from the
 
 test('Gemini readiness names the actual provider and explains data use without starting inference', async ({ page }) => {
   const { requests } = await setup(page, { provider: 'gemini' });
-  await page.goto('/navigator');
+  await page.goto('/navigator/ask');
   await expect(page.getByText(/Your question goes to Google Gemini; Udaan notes/)).toBeVisible();
   await page.getByText('How answers & privacy work', { exact: true }).click();
   await expect(page.getByText(/Google’s free API tier can use submitted content/)).toBeVisible();
@@ -159,7 +159,7 @@ async function illustrationsStayInFrame(page) {
 
 for (const width of [360, 390, 768, 901, 1024, 1440]) test(`map starters stay editable and useful without AI at ${width}px`, async ({page}) => {
  const {requests,errors} = await setup(page,{available:false});
- await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'}); await page.goto('/navigator');
+ await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'}); await page.goto('/navigator/ask');
  const starter = page.getByRole('button',{name:PROMPTS[0].label,exact:true});
  await expect(page.locator('.nvd-map-art')).toBeVisible();
  const stops = await page.locator('.nvd-map-stop').evaluateAll(elements => elements.map(element => {
@@ -362,7 +362,7 @@ test('initialization retries only initial reads and a successful start needs no 
   if (path.endsWith('/advance') && req.method() === 'POST') { advances++; return starting(); }
   return route.fallback();
  });
- await page.goto('/navigator'); await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
+ await page.goto('/navigator/ask'); await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
  await expect.poll(() => lists).toBe(2); expect(starts + advances).toBe(0);
  await page.getByLabel('Your research question').fill(goal); await page.getByRole('button', { name: 'Start research', exact: true }).click();
  await expect(page.getByRole('alert')).toContainText('Udaan is reconnecting');
@@ -380,7 +380,7 @@ test('permanent initialization failure is actionable and never triggers startup 
   if (path === '/runs' && req.method() === 'GET') { reads++; return route.fulfill({ status: 503, json: { error: { code: 'NAVIGATOR_INITIALIZATION_FAILED', message: 'Research could not initialize. The backend configuration or database needs attention.' } } }); }
   return route.fallback();
  });
- await page.goto('/navigator'); await expect(page.getByRole('alert')).toContainText('Research is unavailable right now');
+ await page.goto('/navigator/ask'); await expect(page.getByRole('alert')).toContainText('Research is unavailable right now');
  await page.waitForTimeout(1700); expect(reads).toBe(1);
  await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeDisabled();
 });
@@ -393,7 +393,7 @@ test('startup that outlasts the initial reads reconnects without a reload, lost 
   if(path==='/runs'&&request.method()==='GET'&&!ready)return route.fulfill({status:503,json:{error:{code:'NAVIGATOR_INITIALIZING',message:'Initializing'}}});
   return route.fallback();
  });
- await page.goto('/navigator');await page.getByLabel('Your research question').fill('Keep my question while reconnecting');
+ await page.goto('/navigator/ask');await page.getByLabel('Your research question').fill('Keep my question while reconnecting');
  await expect(page.getByRole('button',{name:'Start research',exact:true})).toBeEnabled();
  expect(statuses).toBe(4);await expect(page.getByLabel('Your research question')).toHaveValue('Keep my question while reconnecting');
  expect(requests.filter(r=>r.method==='POST')).toEqual([]);expect(errors).toEqual([]);
@@ -402,7 +402,7 @@ test('startup that outlasts the initial reads reconnects without a reload, lost 
 test('backend network failure has a useful reconnect action and never discards the typed question',async({page})=>{
  const{requests,errors}=await setup(page);let online=false;
  await page.route('**/api/navigator/**',async route=>{if(!online)return route.abort('connectionrefused');return route.fallback();});
- await page.goto('/navigator');await page.getByLabel('Your research question').fill('Engineering scholarships after Class 12');
+ await page.goto('/navigator/ask');await page.getByLabel('Your research question').fill('Engineering scholarships after Class 12');
  await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');await expect(page.getByRole('button',{name:'Start research',exact:true})).toBeDisabled();
  online=true;await page.getByRole('button',{name:'Reconnect',exact:true}).click();
  await expect(page.getByRole('button',{name:'Start research',exact:true})).toBeEnabled();
@@ -414,7 +414,7 @@ test('a stalled startup stops its bounded read checks and leaves a useful manual
  const {requests,errors} = await setup(page); let statuses = 0;
  await page.clock.install();
  await page.route('**/api/navigator/status', route => { statuses++; return route.fulfill({json:{available:false,state:'initializing',retryable:true,retentionDays:7}}); });
- await page.goto('/navigator');
+ await page.goto('/navigator/ask');
  await page.getByLabel('Your research question').fill('Keep my question if startup takes too long');
  for (let index = 0; statuses < 19 && index < 40; index++) {
   await page.clock.runFor(2100);
@@ -499,7 +499,7 @@ async function setup(page, { signedIn = true, initial = null, stages = ["ready",
 	return { requests, errors, getRun: () => run };
 }
 async function start(page) {
-	await page.goto("/navigator"); await page.getByLabel("Your research question").fill(goal);
+	await page.goto("/navigator/ask"); await page.getByLabel("Your research question").fill(goal);
 	await page.getByRole("button", { name: "Start research", exact: true }).click();
 	await expect(page).toHaveURL(new RegExp(`/navigator/investigation\\?run=${ID}`));
 }
@@ -621,7 +621,7 @@ for (const width of [390, 1440]) {
 
 	test(`live UI contract: start, skip, cited plan, accessible drawer and download at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 900 }); const { requests, errors } = await setup(page);
-		await page.goto("/navigator"); await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
+		await page.goto("/navigator/ask"); await expect(page.getByRole('button', { name: 'Start research', exact: true })).toBeEnabled();
 		await page.screenshot({ path: test.info().outputPath(`navigator-home-${width}.png`), animations: 'disabled' }); await page.getByRole("button", { name: "Family income", exact: true }).click();
 		await noOverflow(page);
 		await page.locator(".nvd-expedition").screenshot({ path: test.info().outputPath(`navigator-form-${width}.png`) });
@@ -649,7 +649,7 @@ for (const width of [390, 1440]) {
 }
 
 test("opted-in context and requested clarification preserve zero and false without browser persistence", async ({ page }) => {
-	const { requests } = await setup(page); await page.goto("/navigator"); await page.getByLabel("Your research question").fill(goal);
+	const { requests } = await setup(page); await page.goto("/navigator/ask"); await page.getByLabel("Your research question").fill(goal);
 	await page.getByRole("button", { name: "Family income", exact: true }).click(); await page.getByLabel("Annual family income (₹)").fill("0"); await page.getByRole("checkbox", { name: /Use these details/ }).check();
 	await page.getByRole("button", { name: "Start research", exact: true }).click(); await expect(page.getByRole("button", { name: "Skip for now" })).toBeVisible();
 	expect(requests.find(r => r.method === "POST" && r.path === "/runs").body.profile).toEqual({ familyIncome: 0 });
@@ -695,7 +695,7 @@ test("leaving a queued run does not send another execution request, and cancella
 	const { requests } = await setup(page, { delay: 7000, stages: ["completed"] });
 	await start(page);
 	await expect(page.getByRole('heading', { name: "Research is queued" })).toBeVisible();
-	await page.goto('/navigator');
+	await page.goto('/navigator/ask');
 	await page.goto(`/navigator/investigation?run=${ID}`);
 	await expect(page.getByRole('button', { name: "Cancel research", exact: true })).toBeEnabled();
 	await page.getByRole("button", { name: "Cancel research", exact: true }).click();
@@ -705,8 +705,8 @@ test("leaving a queued run does not send another execution request, and cancella
 });
 
 test("guests never start research; unavailable and malformed responses never fabricate a plan", async ({ page }) => {
-	const { requests } = await setup(page, { signedIn: false, available: false }); await page.goto("/navigator");
-	await expect(page.getByRole("link", { name: "Sign in to research", exact: true })).toHaveAttribute("href", "/login?redirect=%2Fnavigator");
+	const { requests } = await setup(page, { signedIn: false, available: false }); await page.goto("/navigator/ask");
+	await expect(page.getByRole("link", { name: "Sign in to research", exact: true })).toHaveAttribute("href", "/login?redirect=%2Fnavigator%2Fask");
 	await expect(page.getByRole("button", { name: "Start research", exact: true })).toHaveCount(0); expect(requests.filter(r => r.method === "POST")).toEqual([]);
 });
 
@@ -716,7 +716,7 @@ test("unsupported server plan fails closed with saved progress retained", async 
 });
 
 test("saved investigations can be opened and deleted without model calls", async ({ page }) => {
-	const { requests } = await setup(page, { initial: { status: "cancelled" } }); await page.goto("/navigator");
+	const { requests } = await setup(page, { initial: { status: "cancelled" } }); await page.goto("/navigator/ask");
 	await expect(page.getByRole("region", { name: "Your recent investigations" })).toContainText(goal);
 	await page.getByRole("button", { name: `Delete investigation: ${goal}` }).click(); await expect(page.getByRole("region", { name: "Your recent investigations" })).toHaveCount(0);
 	expect(requests.filter(r => r.method === "POST")).toEqual([]);
@@ -735,7 +735,7 @@ test("an unavailable run link never displays a previous investigation's notes", 
 });
 
 test("unavailable research can be checked again without authorizing inference", async ({ page }) => {
-	const { requests } = await setup(page, { available: false }); await page.goto("/navigator");
+	const { requests } = await setup(page, { available: false }); await page.goto("/navigator/ask");
 	await expect(page.getByRole("button", { name: "Start research", exact: true })).toBeDisabled();
 	await page.getByRole("button", { name: "Check availability again" }).click();
 	await expect(page.getByRole("button", { name: "Check availability again" })).toBeVisible();
@@ -895,7 +895,7 @@ for (const width of [390, 1440]) test(`Navigator experience walkthrough covers i
  const {requests,errors}=await setup(page,{delay:1800});
  const question='Which costs could a research-placement award cover, and what should I check before applying?';
  await page.setViewportSize({width,height:1000}); await page.emulateMedia({reducedMotion:'reduce'});
- await page.goto('/navigator');
+ await page.goto('/navigator/ask');
  await expect(page.getByRole('heading',{level:1})).toHaveCSS('outline-style','none');
  await page.getByLabel('Your research question').focus();
  const editor=page.getByLabel('Your research question');
@@ -927,7 +927,7 @@ for (const width of [390, 1440]) test(`empty and loading findings provide an hon
  const {requests,errors}=await setup(page);
  await page.setViewportSize({width,height:950}); await page.goto('/navigator/plan');
  await expect(page.getByRole('heading',{level:1})).toHaveText('Your findings');
- await expect(page.getByRole('link',{name:'Ask a question',exact:true})).toHaveAttribute('href','/navigator');
+ await expect(page.getByRole('link',{name:'Ask a question',exact:true})).toHaveAttribute('href','/navigator/ask');
  await noOverflow(page); await page.locator('.nv-empty').screenshot({path:test.info().outputPath(`empty-${width}.png`)});
  let release; const saved=new Promise(resolve=>{release=resolve;});
  await page.route(`**/api/navigator/runs/${ID}`,async route=>{await saved; await route.fulfill({json:{run:baseRun()}});});
@@ -1074,7 +1074,7 @@ for (const width of [390, 768, 1440]) test(`compact Navigator workbench preserve
   const { requests, errors } = await setup(page, { delay: 400 });
   await page.setViewportSize({ width, height: 1000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/navigator');
+  await page.goto('/navigator/ask');
   await page.getByRole('button', { name: PROMPTS[0].label, exact: true }).click();
   await expect(page.locator('#nv-goal')).toBeFocused();
   await expect(page.locator('#nv-goal')).toHaveValue(PROMPTS[0].goal);
@@ -1182,7 +1182,7 @@ test('a connection that returns after page load recovers without a reload, lost 
     if (!online) return route.abort('connectionrefused');
     return route.fallback();
   });
-  await page.goto('/navigator');
+  await page.goto('/navigator/ask');
   await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');
   await page.getByLabel('Your research question').fill('Keep this exact question when the API starts');
   online = true;
@@ -1204,7 +1204,7 @@ test('network recovery stops after four probes and an online event can resume re
     if (!online) return route.abort('connectionrefused');
     return route.fallback();
   });
-  await page.goto('/navigator');
+  await page.goto('/navigator/ask');
   await expect(page.getByRole('alert')).toContainText('cannot reach Udaan');
   await page.getByLabel('Your research question').fill('Keep the draft during an outage');
   for (const [index, duration] of [1700, 3200, 6200, 10200].entries()) {
@@ -1250,7 +1250,7 @@ test('connection recovery reopens the requested saved findings without starting 
 
 test('collapsed optional details stay controllable and can be excluded from research', async ({page}) => {
  const {requests,errors}=await setup(page,{stages:['completed']});
- await page.setViewportSize({width:390,height:950}); await page.goto('/navigator');
+ await page.setViewportSize({width:390,height:950}); await page.goto('/navigator/ask');
  await page.getByLabel('Your research question').fill('Find scholarship conditions for tuition support.');
  await page.getByRole('button',{name:'Family income',exact:true}).click();
  await page.getByLabel('Annual family income (₹)',{exact:true}).fill('0');

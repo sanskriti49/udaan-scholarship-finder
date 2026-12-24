@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
 import {
 	ArrowUpRight,
 	Check,
 	Compass,
 	BookOpen,
 	AlertTriangle,
+	MessageCircleQuestion,
+	Search,
 } from "lucide-react";
 import { PageStyles } from "../components/PageKit";
 import { useAuth } from "../hooks/useAuth";
@@ -13,6 +15,9 @@ import ResearchDesk from "./ResearchDesk";
 import Investigation from "./Investigation";
 import ResearchPlan from "./ResearchPlan";
 import useNavigator from "./useNavigator";
+import useDiscovery from "./discovery/useDiscovery";
+import DiscoveryForm from "./discovery/DiscoveryForm";
+import DiscoveryResults from "./discovery/DiscoveryResults.jsx";
 import { providerLabel } from "./contracts";
 import "./navigator.css";
 import "./navigator-refresh.css";
@@ -20,9 +25,10 @@ import "./navigator-experience.css";
 import "./investigation-workspace.css";
 import "./research-notebook.css";
 import "./navigator-desk.css";
+import "./discovery/discovery.css";
 
 const STEPS = [
-	["/navigator", "01", "Ask a question"],
+	["/navigator/ask", "01", "Ask a question"],
 	["/navigator/investigation", "02", "Research"],
 	["/navigator/plan", "03", "Your findings"],
 ];
@@ -30,10 +36,88 @@ const STEPS = [
 export default function Navigator() {
 	const { user } = useAuth();
 	return (
-		<NavigatorWorkspace
+		<NavigatorPages
 			key={user?._id || user?.id || user?.email || "guest"}
 			signedIn={Boolean(user)}
 		/>
+	);
+}
+
+const RESEARCH_PAGE = /^\/navigator\/(?:ask|investigation|plan)\/?$/;
+
+/** Search is the front door. Question research is a separate workspace that only runs when opened. */
+function NavigatorPages({ signedIn }) {
+	const { pathname, search } = useLocation();
+	const discovery = useDiscovery({ signedIn });
+	// Older links and bookmarks opened a research run from the first page.
+	if (/^\/navigator\/?$/.test(pathname) && new URLSearchParams(search).has("run"))
+		return <Navigate to={`/navigator/investigation${search}`} replace />;
+	return RESEARCH_PAGE.test(pathname) ? (
+		<NavigatorWorkspace signedIn={signedIn} />
+	) : (
+		<DiscoveryPages discovery={discovery} />
+	);
+}
+
+function ModeSwitch({ research = false }) {
+	return (
+		<nav className="nv-modes" aria-label="Navigator">
+			<Link to="/navigator" aria-current={research ? undefined : "page"}>
+				<Search size={16} aria-hidden="true" /> Find scholarships
+			</Link>
+			<Link to="/navigator/ask" aria-current={research ? "page" : undefined}>
+				<MessageCircleQuestion size={16} aria-hidden="true" /> Research a question
+			</Link>
+		</nav>
+	);
+}
+
+/** Moves focus to the page heading and names the page, as each step is a new page to a screen reader. */
+function usePageHeading(rootRef, title, pathname) {
+	useEffect(() => {
+		const previousTitle = document.title;
+		document.title = `${title} · Navigator · Udaan`;
+		const heading = rootRef.current?.querySelector("h1");
+		if (heading) {
+			heading.tabIndex = -1;
+			heading.focus({ preventScroll: true });
+		}
+		return () => {
+			document.title = previousTitle;
+		};
+	}, [pathname, rootRef, title]);
+}
+
+function DiscoveryPages({ discovery }) {
+	const rootRef = useRef(null),
+		{ pathname } = useLocation();
+	const onResults = pathname.startsWith("/navigator/results");
+	usePageHeading(rootRef, onResults ? "Your results" : "Find scholarships", pathname);
+	return (
+		<main className="nv-root ud-root nv-explorer dsc" id="navigator-main" ref={rootRef}>
+			<PageStyles />
+			<div className="nv-shell">
+				<ModeSwitch />
+				<Routes>
+					<Route index element={<DiscoveryForm discovery={discovery} />} />
+					<Route path="results" element={<DiscoveryResults discovery={discovery} />} />
+					<Route path="*" element={<LostPage />} />
+				</Routes>
+			</div>
+		</main>
+	);
+}
+
+function LostPage() {
+	return (
+		<div className="nv-empty nv-not-found">
+			<Compass size={40} className="nv-empty-icon" aria-hidden="true" />
+			<h1>Let’s get you back on the map.</h1>
+			<p>We couldn’t find this page. Search for scholarships, or ask a question about one.</p>
+			<Link className="nv-button nv-button-paper" to="/navigator">
+				Find scholarships <ArrowUpRight size={17} />
+			</Link>
+		</div>
 	);
 }
 
@@ -53,23 +137,11 @@ function NavigatorWorkspace({ signedIn }) {
 		},
 	});
 
-	useEffect(() => {
-		const previousTitle = document.title;
-		const title = pathname.endsWith("/investigation")
-			? "Investigation"
-			: pathname.endsWith("/plan")
-				? "Research plan"
-				: "Your brief";
-		document.title = `${title} · Navigator · Udaan`;
-		const heading = rootRef.current?.querySelector("h1");
-		if (heading) {
-			heading.tabIndex = -1;
-			heading.focus({ preventScroll: true });
-		}
-		return () => {
-			document.title = previousTitle;
-		};
-	}, [pathname]);
+	usePageHeading(
+		rootRef,
+		pathname.endsWith("/investigation") ? "Investigation" : pathname.endsWith("/plan") ? "Research plan" : "Your brief",
+		pathname,
+	);
 
 	const query = research.run ? `?run=${research.run.runId}` : "";
 	const common = { research, signedIn, query };
@@ -83,11 +155,12 @@ function NavigatorWorkspace({ signedIn }) {
 		<main className={`nv-root ud-root nv-explorer nv-page-${activeIndex}`} id="navigator-main" ref={rootRef}>
 			<PageStyles />
 			<div className="nv-shell">
+				<ModeSwitch research />
 				<nav className="nv-page-nav nvd-stepper" aria-label="Navigator pages">
 					{STEPS.map(([path, number, label], index) => (
 						<NavLink
 							key={path}
-							to={`${path}${path === "/navigator" ? "" : query}`}
+							to={`${path}${path === "/navigator/ask" ? "" : query}`}
 							end
 							className={({ isActive }) =>
 								`nvd-step${isActive ? " active is-active" : ""}${(index === 0 && research.run || index === 1 && research.run?.plan) && index < activeIndex ? " is-done" : ""}`
@@ -151,7 +224,7 @@ function NavigatorWorkspace({ signedIn }) {
 
 				<Routes>
 					<Route
-						index
+						path="ask"
 						element={
 							<ResearchDesk {...common} draft={draft} setDraft={setDraft} />
 						}
@@ -161,26 +234,6 @@ function NavigatorWorkspace({ signedIn }) {
 						path="plan"
 						element={
 							<ResearchPlan key={research.run?.runId || "empty"} {...common} />
-						}
-					/>
-					<Route
-						path="*"
-						element={
-							<div className="nv-empty nv-not-found">
-								<Compass
-									size={40}
-									className="nv-empty-icon"
-									aria-hidden="true"
-								/>
-								<h1>Let’s get you back on the map.</h1>
-								<p>
-									We couldn’t find this research step. Head back to your desk to
-									ask a question or explore the catalogue.
-								</p>
-								<Link className="nv-button nv-button-paper" to="/navigator">
-									Open the research desk <ArrowUpRight size={17} />
-								</Link>
-							</div>
 						}
 					/>
 				</Routes>

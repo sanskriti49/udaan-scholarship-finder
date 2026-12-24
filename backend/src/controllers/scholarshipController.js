@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { stateSpellings } from "../engine/eligibilityLexicon.js";
 import mongoose from "mongoose";
 import Scholarship from "../models/Scholarship.js";
 import ScholarshipVersion from "../models/ScholarshipVersion.js";
@@ -172,33 +173,7 @@ export const getScholarships = async (req, res) => {
 
 		const rawStates = parseMultiParam(state).filter((s) => s !== "All" && s !== "All India");
 		if (rawStates.length > 0) {
-			const allVariants = new Set(["All India"]);
-			for (const st of rawStates) {
-				allVariants.add(st);
-				const s = st.trim().toLowerCase();
-				if (s === "up" || s === "uttar pradesh") {
-					allVariants.add("UP");
-					allVariants.add("Uttar Pradesh");
-				} else if (s === "mh" || s === "maharashtra") {
-					allVariants.add("MH");
-					allVariants.add("Maharashtra");
-				} else if (s === "ka" || s === "karnataka") {
-					allVariants.add("KA");
-					allVariants.add("Karnataka");
-				} else if (s === "wb" || s === "west bengal") {
-					allVariants.add("WB");
-					allVariants.add("West Bengal");
-				} else if (s === "br" || s === "bihar") {
-					allVariants.add("BR");
-					allVariants.add("Bihar");
-				} else if (s === "tn" || s === "tamil nadu") {
-					allVariants.add("TN");
-					allVariants.add("Tamil Nadu");
-				} else if (s === "dl" || s === "delhi") {
-					allVariants.add("DL");
-					allVariants.add("Delhi");
-				}
-			}
+			const allVariants = new Set(["All India", ...rawStates.flatMap(stateSpellings)]);
 			conditions.push({ state: { $in: Array.from(allVariants) } });
 		}
 

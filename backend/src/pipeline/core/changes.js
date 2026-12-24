@@ -86,6 +86,10 @@ export function cycleDataHash(cycle) {
 	return sha256(JSON.stringify(stable(picked)));
 }
 
+// Written by the first eligibility reader, which treated any mention of a category or an amount as
+// a restriction. A refresh that reads the clauses again replaces them.
+const RETIRED_RULE = /#ev_(?:caste|income|state|disability|gender)$/;
+
 export function mergeRecordFields(stored, incoming, { reconfirmedFields = new Set() } = {}) {
 	const merged = JSON.parse(JSON.stringify(stored));
 	const deltas = [];
@@ -136,14 +140,16 @@ export function mergeRecordFields(stored, incoming, { reconfirmedFields = new Se
 				message: "Fresh flat criteria differ from the recorded policy tree. Review the complete policy expression before republishing." });
 		}
 	}
-	const keptRules = (stored.rules || []).filter((r) => !incomingRuleIds.has(r.id));
+	const rereadClauses = refreshedFields.has("eligibility");
+	const retired = (id) => rereadClauses && RETIRED_RULE.test(id);
+	const keptRules = (stored.rules || []).filter((r) => !incomingRuleIds.has(r.id) && !retired(r.id));
 	merged.rules = [...keptRules, ...incoming.rules];
 	if (merged.ruleTree) merged.rules = eligibilityRules(merged).map(({ type, ...rule }) => rule);
 	if (!samePolicyValue("rules", stored.rules || [], merged.rules)) {
 		deltas.push({ field: "rules", oldValue: semanticRules(stored.rules), newValue: semanticRules(merged.rules) });
 	}
 	const quoteIds = new Set(incoming.provenanceQuotes.map(q => q.ruleId));
-	const keptQuotes = (stored.provenanceQuotes || []).filter((q) => !quoteIds.has(q.ruleId));
+	const keptQuotes = (stored.provenanceQuotes || []).filter((q) => !quoteIds.has(q.ruleId) && !retired(q.ruleId));
 	merged.provenanceQuotes = [...keptQuotes, ...incoming.provenanceQuotes];
 
 	merged.officialLinks = { ...(stored.officialLinks || {}) };

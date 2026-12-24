@@ -82,19 +82,23 @@ export function scopeCompatibility(scheme, profile = {}) {
 }
 
 const ORG_STOP = new Set(['for', 'of', 'the', 'and', 'in']);
-const normOrg = org => String(org ?? '').normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(w => w && !ORG_STOP.has(w)).join(' ');
+// Letters of every script count. Dropping non-Latin text would give every Kannada title the same key.
+const words = value => String(value ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+const normOrg = org => words(org).split(' ').filter(w => w && !ORG_STOP.has(w)).join(' ');
 
-export function canonicalSchemeKey(scheme) {
-  const org = normOrg(scheme.organization || scheme.provider);
+/** Who runs a scheme and which scheme it is, ignoring academic years and generic scholarship words. */
+export function schemeIdentity(scheme) {
   const rawTitle = String(scheme.officialTitle || scheme.title || '').normalize('NFKC').toLowerCase();
   const level = LEVEL_BUCKET(scheme.level) ?? inferredScopeFromTitle(rawTitle) ?? (/technical\s+degree/i.test(rawTitle) ? 'UG' : /technical\s+diploma/i.test(rawTitle) ? 'Diploma' : 'any');
-  const core = rawTitle
+  const core = words(rawTitle
     .replace(/\b20\d{2}(?:\s*[-/]\s*\d{2,4})?\b/g, ' ')
-    .replace(/\b(?:aicte|ugc|nsp|pm-usp|central|sector|scheme|scholarship|scholarships|for|girl|girls|students|student|technical|degree|diploma|specially|abled|the|of|and|in|to|merit|based|welfare)\b/g, ' ')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-  const isSpecific = core.length >= 4;
-  return `${org}|${isSpecific ? core : rawTitle.replace(/[^a-z0-9]+/g, ' ').trim()}|${level}`;
+    .replace(/\b(?:aicte|ugc|nsp|pm-usp|central|sector|scheme|scholarship|scholarships|for|girl|girls|students|student|technical|degree|diploma|specially|abled|the|of|and|in|to|merit|based|welfare)\b/g, ' '));
+  return { provider: normOrg(scheme.organization || scheme.provider), core: core.length >= 4 ? core : words(rawTitle), level };
+}
+
+export function canonicalSchemeKey(scheme) {
+  const { provider, core, level } = schemeIdentity(scheme);
+  return `${provider}|${core}|${level}`;
 }
 
 export function deduplicateSchemes(cards) {

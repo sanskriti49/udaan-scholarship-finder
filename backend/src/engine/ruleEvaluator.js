@@ -60,7 +60,7 @@ export function formatRequirement(field, operator, target) {
 			return `Marks ${{ LT: "<", LTE: "≤", GTE: "≥", EQ: "=" }[operator] || operator} ${target}%`;
 		case "educationLevel": {
 			const levels = Array.isArray(target) ? target.join(" or ") : target;
-			return `${levels} degree required`;
+			return `For ${levels} students`;
 		}
 		case "gender":
 			return `Restricted to ${target} candidates only`;

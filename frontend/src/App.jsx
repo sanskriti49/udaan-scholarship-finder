@@ -18,7 +18,6 @@ const Support = lazy(() => import("./pages/Support"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Login = lazy(() => import("./pages/Login"));
 const Resources = lazy(() => import("./pages/Resources"));
-const EligibilityPage = lazy(() => import("./pages/Eligibility"));
 const Scholarships = lazy(() => import("./pages/Scholarships"));
 const Scanner = lazy(() => import("./scanner/Scanner"));
 const ApplicationGuide = lazy(() => import("./pages/ApplicationGuide"));
@@ -100,7 +99,7 @@ const router = createBrowserRouter([
 		children: [
 			{ path: "/", element: <HomePage /> },
 			{ path: "support", element: withSuspense(Support) },
-			{ path: "eligibility", element: withSuspense(EligibilityPage) },
+			{ path: "eligibility", element: <Navigate to="/navigator" replace /> },
 			{ path: "scholarships", element: withSuspense(Scholarships) },
 			{ path: "navigator/*", element: withSuspense(Navigator) },
 			{ path: "scanner", element: withSuspense(Scanner) },

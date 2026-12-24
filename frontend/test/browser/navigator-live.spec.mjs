@@ -10,7 +10,7 @@ test('the running Navigator UI reaches the real API without a false offline bann
   page.on('request', req => { if (new URL(req.url()).pathname.startsWith('/api/navigator') && req.method() !== 'GET' && req.method() !== 'OPTIONS') writes.push(req.method()); });
   page.on('pageerror', error => errors.push(error.message));
   const readiness = page.waitForResponse(response => new URL(response.url()).pathname === '/api/navigator/status');
-  await page.goto(`${base}/navigator`);
+  await page.goto(`${base}/navigator/ask`);
   const response = await readiness;
   expect(response.status()).toBe(200);
   expect((await response.json()).available).toBe(true);

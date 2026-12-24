@@ -1,0 +1,107 @@
+.rs-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-end;
+	gap: 12px;
+	border-bottom: 2px solid var(--ink);
+}
+.rs-head > div {
+	padding-bottom: 10px;
+}
+.rs-head p {
+	color: var(--muted);
+	font-size: 0.85rem;
+}
+.rs-head > span {
+	line-height: 0;
+}
+.rs-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.rs-item {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 18px;
+	padding: 16px 0;
+	border-bottom: 1px solid var(--line);
+}
+.rs-count {
+	display: grid;
+	flex-shrink: 0;
+	width: 60px;
+	text-align: center;
+}
+.rs-count strong {
+	font-size: 2rem;
+	line-height: 1;
+}
+.rs-count span,
+.rs-body p,
+.rs-meta {
+	font-size: 0.8rem;
+	color: var(--muted);
+}
+.rs-body {
+	flex: 1;
+	min-width: 0;
+	display: grid;
+	gap: 3px;
+}
+.rs .rs-open {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-weight: 700;
+	text-align: left;
+	color: var(--ink);
+	cursor: pointer;
+}
+/* Stretches the title button so the whole row opens the search. */
+.rs-open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.rs-item:hover .rs-open {
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+.rs-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+.rs-tag {
+	font-weight: 700;
+}
+.rs-tag.is-yes {
+	color: #2f6b3f;
+}
+.rs-tag.is-maybe {
+	color: #85610a;
+}
+.rs-delete {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	place-content: center;
+	width: 36px;
+	height: 36px;
+	border: 0;
+	border-radius: 8px;
+	background: none;
+	color: var(--muted);
+	cursor: pointer;
+}
+.rs-delete:hover {
+	background: #f7e3da;
+	color: #8b3f2b;
+}
+.rs-arrow {
+	flex-shrink: 0;
+	color: var(--deep);
+}

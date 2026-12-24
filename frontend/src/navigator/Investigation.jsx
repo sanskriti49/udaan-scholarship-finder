@@ -74,7 +74,8 @@ function eventTitle(event, workflow) {
 }
 
 function eventDetail(event) {
-	if (event.type === "model_retrying") return "Retrying after a temporary connection issue";
+	if (event.type === "model_retrying")
+		return "Retrying after a temporary connection issue";
 	if (event.type.endsWith("started")) return "Started";
 	if (event.type.endsWith("failed")) return "Could not complete";
 	if (event.tool === "findGuidelinePassages" && event.resultCount != null)
@@ -143,10 +144,15 @@ function Clarification({ run, research }) {
 				ref={dialogRef}
 				tabIndex={-1}
 			>
-				<span className="nvi-clarify-icon" aria-hidden="true"><Compass size={25} /></span>
+				<span className="nvi-clarify-icon" aria-hidden="true">
+					<Compass size={25} />
+				</span>
 				<h2 id="nvi-clarify-title">A quick detail before we continue</h2>
 				<form className="nv-clarification" autoComplete="off" onSubmit={submit}>
-					<p className="nvi-clarify-help">Skip any you prefer to leave unknown. We’ll flag what still needs checking.</p>
+					<p className="nvi-clarify-help">
+						Skip any you prefer to leave unknown. We’ll flag what still needs
+						checking.
+					</p>
 					<div className="nv-field-grid">
 						{run.clarification.fields.map((field) => {
 							const definition = FIELDS[field],
@@ -240,7 +246,11 @@ export default function Investigation({ research, signedIn, query }) {
 		return () => clearInterval(timer);
 	}, []);
 	useEffect(() => {
-		if (run?.runId && run.runId === recoveryRun.current && run.status === "completed") {
+		if (
+			run?.runId &&
+			run.runId === recoveryRun.current &&
+			run.status === "completed"
+		) {
 			recoveryRun.current = null;
 			navigate(`/navigator/plan?run=${run.runId}`);
 		}
@@ -269,15 +279,26 @@ export default function Investigation({ research, signedIn, query }) {
 			"PROVIDER_RESPONSE_INVALID",
 			"PROVIDER_AUTH",
 			"PROVIDER_REQUEST_REJECTED",
-		].concat(run.usage.modelCalls >= run.limits.maxModelCalls ? ["PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"] : []).includes(run.error?.code) &&
+		]
+			.concat(
+				run.usage.modelCalls >= run.limits.maxModelCalls
+					? ["PROVIDER_TIMEOUT", "PROVIDER_UNAVAILABLE"]
+					: [],
+			)
+			.includes(run.error?.code) &&
 		run.usage.modelCalls > 0 &&
 		run.usage.toolCalls === 0;
 	const retryable =
 		run &&
 		!interpretationStopped &&
-			!["MODEL_LIMIT", "TOOL_LIMIT", "CONTEXT_LIMIT", "MODEL_CHANGED", "CHECKPOINT_INCOMPATIBLE", "CHECKPOINT_INVALID"].includes(
-			run.error?.code,
-		) &&
+		![
+			"MODEL_LIMIT",
+			"TOOL_LIMIT",
+			"CONTEXT_LIMIT",
+			"MODEL_CHANGED",
+			"CHECKPOINT_INCOMPATIBLE",
+			"CHECKPOINT_INVALID",
+		].includes(run.error?.code) &&
 		!["queued", "running", "completed", "cancelled", "awaiting_input"].includes(
 			run.status,
 		);
@@ -307,7 +328,7 @@ export default function Investigation({ research, signedIn, query }) {
 			const brief = run.goal,
 				cancelled = await research.cancel();
 			if (cancelled?.status === "cancelled")
-				navigate("/navigator", { state: { brief } });
+				navigate("/navigator/ask", { state: { brief } });
 		} finally {
 			setReviewing(false);
 		}
@@ -333,95 +354,99 @@ export default function Investigation({ research, signedIn, query }) {
 		}
 	}
 
-	const headline = run?.status === "queued"
-		? "Research is queued"
-		: activity.working
-		? activity.mood === "rules" ? "Checking what fits" : activity.mood === "read" ? "Reading the guidelines" : activity.mood === "planning" ? "Understanding your question" : "Finding scholarships"
-		: run?.status === "completed"
-			? run.plan.answer?.status === "partial"
-				? "Findings ready. A few checks remain."
-				: run.plan.entries.length
-					? "Your findings are ready"
-					: "No supported matches yet"
-			: run?.status === "cancelled"
-				? "Research cancelled"
-				: run?.status === "quota_exhausted"
-					? "Research paused."
-					: run?.status === "awaiting_input"
-						? "Waiting for your details."
-						: "Progress saved.";
+	const headline =
+		run?.status === "queued"
+			? "Research is queued"
+			: activity.working
+				? activity.mood === "rules"
+					? "Checking what fits"
+					: activity.mood === "read"
+						? "Reading the guidelines"
+						: activity.mood === "planning"
+							? "Understanding your question"
+							: "Finding scholarships"
+				: run?.status === "completed"
+					? run.plan.answer?.status === "partial"
+						? "Findings ready. A few checks remain."
+						: run.plan.entries.length
+							? "Your findings are ready"
+							: "No supported matches yet"
+					: run?.status === "cancelled"
+						? "Research cancelled"
+						: run?.status === "quota_exhausted"
+							? "Research paused."
+							: run?.status === "awaiting_input"
+								? "Waiting for your details."
+								: "Progress saved.";
 	const summary = preparingNotes
 		? "Preparing notes from the saved excerpts and recorded rules."
 		: ["queued", "running"].includes(run?.status)
 			? "You can leave this page and return to your saved investigation later."
-		: activity.working
-			? ""
-			: run?.status === "completed"
-				? run.plan.answer?.status === "partial"
-					? "Open your findings to see what fits and what still needs checking."
-					: run.plan.entries.length
-						? "Review the supporting passages and unresolved conditions before applying."
-						: "No sufficiently supported shortlist could be prepared from the recorded catalogue. That does not mean no scholarship exists."
-				: run?.status === "cancelled"
-					? "Research has stopped and its temporary eligibility inputs have been cleared."
-					: quotaNotice && !canUseEvidence
-						? "AI research paused before usable excerpts were saved. You can prepare catalogue notes without AI."
-						: run?.error?.message || "";
+			: activity.working
+				? ""
+				: run?.status === "completed"
+					? run.plan.answer?.status === "partial"
+						? "Open your findings to see what fits and what still needs checking."
+						: run.plan.entries.length
+							? "Review the supporting passages and unresolved conditions before applying."
+							: "No sufficiently supported shortlist could be prepared from the recorded catalogue. That does not mean no scholarship exists."
+					: run?.status === "cancelled"
+						? "Research has stopped and its temporary eligibility inputs have been cleared."
+						: quotaNotice && !canUseEvidence
+							? "AI research paused before usable excerpts were saved. You can prepare catalogue notes without AI."
+							: run?.error?.message || "";
 
 	return (
 		<>
+			{run && (
 			<header
 				className={`nvi-mission${interpretationStopped ? " is-stopped" : ""}${phase?.tone === "live" ? " is-live" : ""}`}
 			>
 				<div className="nvi-mission-main">
 					<Link
 						className="nvi-back"
-						to="/navigator"
+						to="/navigator/ask"
 						aria-label="Your research desk"
 					>
 						<Undo2 size={16} aria-hidden="true" />
 					</Link>
 					<div className="nvi-mission-text">
-						<span className="nvd-kicker"><Compass size={15} aria-hidden="true" /> FOLLOWING THE CLUES</span>
-						<h1>{run ? <>“{run.goal}”</> : "Research"}</h1>
-						{run && (
-							<div className="nvi-mission-meta">
-								<span className={`nvi-phase is-${phase.tone}`}>
-									<i aria-hidden="true" />
-									{phase.label}
-								</span>
-								<span className="nv-state" role="status">
-									<span
-										className={`nv-state-dot ${busy || ["queued", "running"].includes(run.status) ? "" : "nv-dot-paused"}`}
-									/>
-									{preparingNotes
-										? "Preparing collected evidence…"
-										: busy
-											? "Saving your request…"
-											: interpretationStopped
-												? "Question saved · research not started"
-												: quotaNotice?.label || STATES[run.status]}
-								</span>
-							</div>
-						)}
+						<h1>“{run.goal}”</h1>
+						<div className="nvi-mission-meta">
+							<span className={`nvi-phase is-${phase.tone}`}>
+								<i aria-hidden="true" />
+								{phase.label}
+							</span>
+							<span className="nv-state" role="status">
+								<span
+									className={`nv-state-dot ${busy || ["queued", "running"].includes(run.status) ? "" : "nv-dot-paused"}`}
+								/>
+								{preparingNotes
+									? "Preparing collected evidence…"
+									: busy
+										? "Saving your request…"
+										: interpretationStopped
+											? "Question saved · research not started"
+											: quotaNotice?.label || STATES[run.status]}
+							</span>
+						</div>
 					</div>
 				</div>
-				{run && (
-					<div className="nvi-controls">
-						{!["completed", "cancelled"].includes(run.status) && (
-							<button
-								type="button"
-								className="nvi-ghost is-danger"
-								aria-label="Cancel research"
-								onClick={research.cancel}
-							>
-								<Square size={12} aria-hidden="true" />
-								Cancel
-							</button>
-						)}
-					</div>
-				)}
+				<div className="nvi-controls">
+					{!["completed", "cancelled"].includes(run.status) && (
+						<button
+							type="button"
+							className="nvi-ghost is-danger"
+							aria-label="Cancel research"
+							onClick={research.cancel}
+						>
+							<Square size={12} aria-hidden="true" />
+							Cancel
+						</button>
+					)}
+				</div>
 			</header>
+			)}
 			{!run ? (
 				<div className="nv-empty">
 					<SceneStage mood="empty" />
@@ -435,7 +460,9 @@ export default function Investigation({ research, signedIn, query }) {
 					<Link
 						className="nv-button"
 						to={
-							signedIn ? "/navigator" : authDestination("/login", "/navigator")
+							signedIn
+								? "/navigator/ask"
+								: authDestination("/login", "/navigator/ask")
 						}
 					>
 						{signedIn ? "Open the research desk" : "Sign in to research"}
@@ -504,8 +531,16 @@ export default function Investigation({ research, signedIn, query }) {
 														<time dateTime={retryAt}>{retryTime}</time>
 													</p>
 												)}
-												<p>Your progress is saved. Continue when the allowance is available.</p>
-												{retryTime && remaining <= 0 && <p>The retry time has passed. You can choose to continue.</p>}
+												<p>
+													Your progress is saved. Continue when the allowance is
+													available.
+												</p>
+												{retryTime && remaining <= 0 && (
+													<p>
+														The retry time has passed. You can choose to
+														continue.
+													</p>
+												)}
 											</div>
 										)}
 										{!quotaNotice && remaining > 0 && (
@@ -562,7 +597,9 @@ export default function Investigation({ research, signedIn, query }) {
 												</button>
 											)}
 											{!busy &&
-												["queued", "running", "interrupted"].includes(run.status) && (
+												["queued", "running", "interrupted"].includes(
+													run.status,
+												) && (
 													<button
 														className="nv-text-link"
 														type="button"
@@ -578,9 +615,41 @@ export default function Investigation({ research, signedIn, query }) {
 											)}
 										</div>
 										<dl className="nvi-snapshot" aria-label="Research progress">
-											<div><dt>Actions finished</dt><dd>{run.events.filter(event => event.type === "tool_completed").length}</dd></div>
-											<div><dt>Source excerpts</dt><dd>{Math.max(run.collectedPassageCount ?? 0, new Set(run.plan?.entries.flatMap(entry => entry.citations.map(citation => citation.id)) ?? []).size)}</dd></div>
-											<div><dt>Eligibility checks</dt><dd>{run.events.filter(event => event.type === "tool_completed" && event.tool === "evaluateMatches").length}</dd></div>
+											<div>
+												<dt>Actions finished</dt>
+												<dd>
+													{
+														run.events.filter(
+															(event) => event.type === "tool_completed",
+														).length
+													}
+												</dd>
+											</div>
+											<div>
+												<dt>Source excerpts</dt>
+												<dd>
+													{Math.max(
+														run.collectedPassageCount ?? 0,
+														new Set(
+															run.plan?.entries.flatMap((entry) =>
+																entry.citations.map((citation) => citation.id),
+															) ?? [],
+														).size,
+													)}
+												</dd>
+											</div>
+											<div>
+												<dt>Eligibility checks</dt>
+												<dd>
+													{
+														run.events.filter(
+															(event) =>
+																event.type === "tool_completed" &&
+																event.tool === "evaluateMatches",
+														).length
+													}
+												</dd>
+											</div>
 										</dl>
 									</div>
 								)}
@@ -634,7 +703,9 @@ export default function Investigation({ research, signedIn, query }) {
 																	? "Done"
 																	: tone === "failed"
 																		? "Failed"
-																	: isLive ? "Running" : "Started"}
+																		: isLive
+																			? "Running"
+																			: "Started"}
 															</span>
 															<span className="nvi-event-time">
 																{eventStamp(event)}

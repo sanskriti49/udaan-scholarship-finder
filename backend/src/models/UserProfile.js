@@ -40,6 +40,10 @@ const profileSchema = new mongoose.Schema(
 		cgpa: Number,
 		percentage: Number,
 		hasDisability: { type: Boolean, default: null },
+		studyYear: { type: Number, min: 1, max: 7 },
+		isMinority: { type: Boolean, default: null },
+		communities: { type: [String], default: undefined },
+		circumstances: { type: [String], default: undefined },
 		documentsHeld: {
 			type: [String],
 			default: [],
@@ -49,8 +53,9 @@ const profileSchema = new mongoose.Schema(
 );
 
 profileSchema.pre("save", function () {
-	if (this.income && !this.familyIncome) this.familyIncome = this.income;
-	if (this.familyIncome && !this.income) this.income = this.familyIncome;
+	// An income of 0 is a real answer, so only a missing value is filled in.
+	this.familyIncome ??= this.income;
+	this.income ??= this.familyIncome;
 	if (this.courseStream && !this.stream) this.stream = this.courseStream;
 	if (this.caste_category && !this.casteCategory)
 		this.casteCategory = this.caste_category;

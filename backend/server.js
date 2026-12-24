@@ -28,6 +28,7 @@ import { browserHealth, checkBrowserHealth } from "./src/pipeline/core/browserHe
 import { enabledSources } from "./src/pipeline/sources.js";
 import SourceState from "./src/models/SourceState.js";
 import Scholarship from "./src/models/Scholarship.js";
+import { createDiscoveryRouter } from "./src/agents/discovery/http.js";
 import { createNavigatorRouter } from "./src/agents/navigator/http.js";
 import { initializeNavigator } from "./src/agents/navigator/runtime.js";
 import { createNavigatorReadiness } from './src/agents/navigator/readiness.js';
@@ -119,6 +120,7 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/verify", verifyRoutes);
 app.use("/api/user/profile", profileRoutes);
 app.use("/api/bookmarks", bookmarkRoutes);
+app.use("/api/navigator/discovery", createDiscoveryRouter());
 app.use("/api/navigator", createNavigatorRouter({ getRuntime: navigatorReadiness.getRuntime, getReadiness: navigatorReadiness.status }));
 
 app.use(['/auth', '/scholarships', '/notifications', '/verify', '/user/profile', '/bookmarks'], databaseGate());

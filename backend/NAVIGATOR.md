@@ -1,5 +1,7 @@
 # Udaan Navigator — implementation increments
 
+This file covers question research at `/navigator/ask`. The scholarship search at `/navigator` is described in [DISCOVERY.md](DISCOVERY.md).
+
 ## Opt-in hybrid retrieval
 
 1. The existing intent step builds a validated search plan. Exact named targets use the existing identity lookup. Opt-in topical discovery uses normalized E5 vectors on candidates scoped by the existing publication and metadata predicates. If the semantic scan is partial or unavailable, the existing lexical and structured search runs.

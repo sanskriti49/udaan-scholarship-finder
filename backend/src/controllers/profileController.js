@@ -42,6 +42,10 @@ export const updateUserProfile = async (req, res) => {
 			"cgpa",
 			"percentage",
 			"hasDisability",
+			"studyYear",
+			"isMinority",
+			"communities",
+			"circumstances",
 			"documentsHeld",
 		];
 
@@ -52,13 +56,20 @@ export const updateUserProfile = async (req, res) => {
 			}
 		}
 
-		if (updatePayload.income && !updatePayload.familyIncome) {
-			updatePayload.familyIncome = updatePayload.income;
-		}
-		if (updatePayload.courseStream && !updatePayload.stream) {
+		// Either spelling updates both, and an income of 0 is a real answer.
+		if (updatePayload.familyIncome === undefined && updatePayload.income !== undefined) updatePayload.familyIncome = updatePayload.income;
+		if (updatePayload.income === undefined && updatePayload.familyIncome !== undefined) updatePayload.income = updatePayload.familyIncome;
+		if (updatePayload.courseStream && updatePayload.stream === undefined) {
 			updatePayload.stream = updatePayload.courseStream;
 		}
-		if (updatePayload.caste_category && !updatePayload.casteCategory) {
+		// The older field accepts a shorter list, and a stale value there would contradict the new course.
+		if (updatePayload.stream && updatePayload.courseStream === undefined) {
+			updatePayload.courseStream = UserProfile.schema.path("courseStream").enumValues.includes(updatePayload.stream) ? updatePayload.stream : "Other";
+		}
+		if (updatePayload.casteCategory && updatePayload.caste_category === undefined) {
+			updatePayload.caste_category = updatePayload.casteCategory;
+		}
+		if (updatePayload.caste_category && updatePayload.casteCategory === undefined) {
 			updatePayload.casteCategory = updatePayload.caste_category;
 		}
 

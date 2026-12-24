@@ -117,7 +117,9 @@ export default (options) => databaseConnection.connect(process.env.MONGO_URI, op
 export function databaseGate({ ready, status = databaseConnection.status } = {}) {
   const connected = ready ?? (() => mongoose.connection.readyState === 1 && status().state === 'ready');
   return (req, res, next) => {
-    if (connected() || req.path === '/health' || req.path.startsWith('/navigator')) return next();
+    // Question research reports its own readiness. Scholarship search only needs the database.
+    const reportsItself = req.path === '/health' || req.path.startsWith('/navigator') && !req.path.startsWith('/navigator/discovery');
+    if (connected() || reportsItself) return next();
     const initializing = status().retryable;
     res.set('Cache-Control', 'no-store');
     if (initializing) res.set('Retry-After', '1');

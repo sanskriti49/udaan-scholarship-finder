@@ -26,7 +26,16 @@ import { studentCondition, studentFindings } from "./studentFindings.js";
 import SourceDrawer from "./SourceDrawer";
 import { AnswerNotice } from "./EvidenceAnswer";
 import FindingsComparison from "./FindingsComparison";
-import { downloadResearchPdf, RESEARCH_NEXT_STEPS as tasks } from './researchPdf';
+import {
+	downloadResearchPdf,
+	RESEARCH_NEXT_STEPS as tasks,
+} from "./researchPdf";
+import {
+	CheeringStudent,
+	ConfusedDetective,
+	CornerPeeker,
+	PaperReader,
+} from "../components/AnimatedIllustrations";
 
 const PREVIEW_LIMIT = 3;
 
@@ -85,7 +94,9 @@ export default function ResearchPlan({ research, query }) {
 	const comparisonRef = useRef(null),
 		compareButtonRef = useRef(null);
 	const summary = plan ? researchSummary(plan) : null;
-	const onlyAlternatives = Boolean(plan?.entries.length) && plan.entries.every(entry => entry.relationship === 'alternative');
+	const onlyAlternatives =
+		Boolean(plan?.entries.length) &&
+		plan.entries.every((entry) => entry.relationship === "alternative");
 	const selected = comparisonIds
 		.map((id) => summary?.entries.find((entry) => entry.schemeId === id))
 		.filter(Boolean);
@@ -115,13 +126,19 @@ export default function ResearchPlan({ research, query }) {
 	async function download() {
 		if (downloading) return;
 		setDownloading(true);
-		setDownloadNote('Putting your PDF notebook together…');
+		setDownloadNote("Putting your PDF notebook together…");
 		try {
 			await downloadResearchPdf(run, checked);
-			setDownloadNote('Your PDF is ready, with findings, open questions and clickable sources.');
+			setDownloadNote(
+				"Your PDF is ready, with findings, open questions and clickable sources.",
+			);
 		} catch {
-			setDownloadNote('Your PDF could not be created. Please try saving it again. Your notes are still here.');
-		} finally { setDownloading(false); }
+			setDownloadNote(
+				"Your PDF could not be created. Please try saving it again. Your notes are still here.",
+			);
+		} finally {
+			setDownloading(false);
+		}
 	}
 	function inspect(entry, citation, proof) {
 		openSource({
@@ -141,10 +158,12 @@ export default function ResearchPlan({ research, query }) {
 		summary?.entries.filter(
 			(entry) =>
 				(filter === "all" ||
-				(filter === "excluded"
-					? ["excluded", "concern"].includes(findingGroup(entry))
-					: findingGroup(entry) === filter)) &&
-				`${entry.title} ${entry.organization || ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
+					(filter === "excluded"
+						? ["excluded", "concern"].includes(findingGroup(entry))
+						: findingGroup(entry) === filter)) &&
+				`${entry.title} ${entry.organization || ""}`
+					.toLocaleLowerCase()
+					.includes(search.trim().toLocaleLowerCase()),
 		) ?? [];
 	const sourceButton = (entry, proof, index = 0) => {
 		const citation = entry.citations.find((c) => c.id === proof.evidenceId);
@@ -196,7 +215,8 @@ export default function ResearchPlan({ research, query }) {
 		targets.length > 0 || gaps.length > 0 || Boolean(plan?.answer);
 	const notes = plan
 		? [
-				plan.preparation === "catalogue" && plan.aiAssistance === "not_requested" &&
+				plan.preparation === "catalogue" &&
+					plan.aiAssistance === "not_requested" &&
 					"Catalogue notes prepared without AI assistance. Check the original sources before applying.",
 				plan.preparation === "collected_evidence" &&
 					"Research paused. These notes use collected evidence without another AI call. Some questions may still be unanswered.",
@@ -204,8 +224,16 @@ export default function ResearchPlan({ research, query }) {
 					"Your question needs clarification. These results are not personalised yet.",
 			].filter(Boolean)
 		: [];
-	const openConditions = summary?.entries.reduce((total, entry) => total +
-		(entry.answer ? entry.answer.conditions.filter(item => item.status === "unknown").length : entry.matching.unknownCount), 0) ?? 0;
+	const openConditions =
+		summary?.entries.reduce(
+			(total, entry) =>
+				total +
+				(entry.answer
+					? entry.answer.conditions.filter((item) => item.status === "unknown")
+							.length
+					: entry.matching.unknownCount),
+			0,
+		) ?? 0;
 
 	const asked = plan?.intent
 		? plan.intent.requirements?.length
@@ -220,20 +248,44 @@ export default function ResearchPlan({ research, query }) {
 		<>
 			<header className="rp-head">
 				<div className="rp-head-text">
-					<span className="nvd-kicker"><BookOpen size={15} aria-hidden="true" /> YOUR SCHOLARSHIP NOTEBOOK</span>
-					<h1>
-						Your findings
-					</h1>
+					<span className="nvd-kicker">
+						<BookOpen size={14} aria-hidden="true" /> YOUR SCHOLARSHIP NOTEBOOK
+					</span>
+					<h1>Your findings</h1>
 					{plan && (
-						<p className="rp-question">
-							<span>“{run.goal}”</span>
-							<Link to="/navigator" state={{ brief: run.goal }}>
+						<div className="rp-question">
+							<p>“{run.goal}”</p>
+							<Link to="/navigator/ask" state={{ brief: run.goal }}>
 								Edit question <ArrowUpRight size={14} />
 							</Link>
-						</p>
+						</div>
+					)}
+					{plan && (
+						<nav
+							className="rp-shortcuts"
+							aria-label="Jump to findings sections"
+						>
+							<a href="#nv-saved-findings">
+								<Search size={14} aria-hidden="true" /> Explore findings{" "}
+								<ArrowRight size={13} aria-hidden="true" />
+							</a>
+							<a href="#research-next-steps">
+								<ListChecks size={14} aria-hidden="true" /> Your next steps{" "}
+								<ArrowRight size={13} aria-hidden="true" />
+							</a>
+						</nav>
 					)}
 				</div>
 				<div className="rp-head-side">
+					{plan && (
+						<div className="rp-head-art" aria-hidden="true">
+							{summary.counts.promising > 0 ? (
+								<CheeringStudent size={92} />
+							) : (
+								<PaperReader size={108} />
+							)}
+						</div>
+					)}
 					{plan && (
 						<button
 							className="nv-button nv-button-paper"
@@ -241,10 +293,19 @@ export default function ResearchPlan({ research, query }) {
 							type="button"
 							disabled={downloading}
 							aria-busy={downloading}
-							aria-label={downloading ? 'Making your PDF…' : 'Save notes'}
+							aria-label={downloading ? "Making your PDF…" : "Save notes"}
 						>
-							{downloading ? <LoaderCircle size={16} className="nv-pdf-spinner" /> : <Download size={16} />} {downloading ? 'Making your PDF…' : 'Save notes'}
-							{!downloading && <span className="rp-pdf-tag" aria-hidden="true">PDF</span>}
+							{downloading ? (
+								<LoaderCircle size={16} className="nv-pdf-spinner" />
+							) : (
+								<Download size={16} />
+							)}{" "}
+							{downloading ? "Making your PDF…" : "Save notes"}
+							{!downloading && (
+								<span className="rp-pdf-tag" aria-hidden="true">
+									PDF
+								</span>
+							)}
 						</button>
 					)}
 				</div>
@@ -252,15 +313,85 @@ export default function ResearchPlan({ research, query }) {
 			<p className="rp-save-note" role="status">
 				{downloadNote}
 			</p>
-			{plan && <nav className="rp-shortcuts" aria-label="Jump to findings sections"><a href="#nv-saved-findings"><Search size={15} aria-hidden="true" /> Explore findings <ArrowRight size={14} aria-hidden="true" /></a><a href="#research-next-steps"><ListChecks size={15} aria-hidden="true" /> Your next steps <ArrowRight size={14} aria-hidden="true" /></a></nav>}
-			{plan && <dl className="rp-metrics" aria-label="Research summary">
-				<div><dt><BookOpen size={17} /> Scholarships reviewed</dt><dd>{summary.entries.length}</dd></div>
-				<div className="is-supported"><dt><Check size={17} /> Matching condition findings</dt><dd>{summary.supportedFindingsCount ?? summary.retainedCount ?? summary.counts.promising}</dd></div>
-				<div className="is-unknown"><dt><CircleHelp size={17} /> Conditions to check</dt><dd>{openConditions}</dd></div>
-			</dl>}
+			{plan && (
+				<section className="rp-ledger" aria-label="Research summary">
+					<dl className="rp-metrics">
+						<div>
+							<dt>
+								<BookOpen size={15} aria-hidden="true" /> Scholarships reviewed
+							</dt>
+							<dd>{summary.entries.length}</dd>
+						</div>
+						<div className="is-supported">
+							<dt>
+								<Check size={15} aria-hidden="true" /> Matching findings
+							</dt>
+							<dd>
+								{summary.supportedFindingsCount ??
+									summary.retainedCount ??
+									summary.counts.promising}
+							</dd>
+						</div>
+						<div className="is-unknown">
+							<dt>
+								<CircleHelp size={15} aria-hidden="true" /> Conditions to check
+							</dt>
+							<dd>{openConditions}</dd>
+						</div>
+					</dl>
+					{plan.entries.length > 0 && (
+						<div className="rp-balance">
+							<div className="rp-spread" aria-hidden="true">
+								{summary.counts.promising > 0 && (
+									<i
+										data-group="promising"
+										style={{ flexGrow: summary.counts.promising }}
+									/>
+								)}
+								{summary.counts.unconfirmed > 0 && (
+									<i
+										data-group="unconfirmed"
+										style={{ flexGrow: summary.counts.unconfirmed }}
+									/>
+								)}
+								{summary.counts.excluded + summary.counts.concern > 0 && (
+									<i
+										data-group="excluded"
+										style={{
+											flexGrow:
+												summary.counts.excluded + summary.counts.concern,
+										}}
+									/>
+								)}
+							</div>
+							<p className="rp-balance-key">
+								{summary.counts.promising > 0 && (
+									<span className="is-promising">
+										{summary.counts.promising} supported
+									</span>
+								)}
+								{summary.counts.unconfirmed > 0 && (
+									<span className="is-unconfirmed">
+										{summary.counts.unconfirmed} still to check
+									</span>
+								)}
+								{summary.counts.excluded + summary.counts.concern > 0 && (
+									<span className="is-excluded">
+										{summary.counts.excluded + summary.counts.concern} excluded
+									</span>
+								)}
+							</p>
+						</div>
+					)}
+				</section>
+			)}
 
 			{!plan ? (
-				<section className="nv-empty" aria-busy={research.loading} aria-label="Findings availability">
+				<section
+					className="nv-empty"
+					aria-busy={research.loading}
+					aria-label="Findings availability"
+				>
 					<BookOpen size={36} />
 					<h2>
 						{research.loading
@@ -268,9 +399,15 @@ export default function ResearchPlan({ research, query }) {
 							: "Your findings will appear here."}
 					</h2>
 					{!research.loading && <p>Ask a question to get started.</p>}
-					{!research.loading && <Link className="nv-button" to={run ? `/navigator/investigation${query}` : '/navigator'}>
-						{run ? 'Open saved research' : 'Ask a question'} <ArrowRight size={16} />
-					</Link>}
+					{!research.loading && (
+						<Link
+							className="nv-button"
+							to={run ? `/navigator/investigation${query}` : "/navigator/ask"}
+						>
+							{run ? "Open saved research" : "Ask a question"}{" "}
+							<ArrowRight size={16} />
+						</Link>
+					)}
 				</section>
 			) : (
 				<>
@@ -297,7 +434,7 @@ export default function ResearchPlan({ research, query }) {
 								</p>
 								<Link
 									className="nv-text-link"
-									to="/navigator"
+									to="/navigator/ask"
 									state={{ brief: run.goal }}
 								>
 									Clarify your question <ArrowRight size={15} />
@@ -309,57 +446,39 @@ export default function ResearchPlan({ research, query }) {
 							className={`rp-verdict ${summary.counts.promising ? "is-good" : "is-open"}`}
 							aria-label="Your research takeaway"
 						>
-							<span className="rp-verdict-mark">
+							<span className="rp-verdict-avatar" aria-hidden="true">
 								{summary.counts.promising ? (
-									<Check size={24} />
+									<CheeringStudent size={66} />
 								) : (
-									<CircleHelp size={24} />
+									<ConfusedDetective size={72} />
 								)}
 							</span>
-							<div>
+							<div className="rp-verdict-copy">
 								<h2>{summary.heading}</h2>
 								<p>{summary.message}</p>
 								{summary.nextField && (
-									<p className="rp-verdict-next">
-										<strong>Still needed:</strong> {summary.nextField}{" "}
+									<div className="rp-verdict-next">
+										<span>
+											<strong>Still needed:</strong> {summary.nextField}
+										</span>
 										<Link
-											to="/navigator"
+											className="rp-verdict-cta"
+											to="/navigator/ask"
 											state={{ brief: run.goal, focusDetails: true }}
 										>
 											Add a detail <ArrowRight size={14} />
 										</Link>
-									</p>
-								)}
-								{plan.entries.length > 0 && (
-									<div className="rp-spread" aria-hidden="true">
-										{summary.counts.promising > 0 && (
-											<i
-												data-group="promising"
-												style={{ flexGrow: summary.counts.promising }}
-											/>
-										)}
-										{summary.counts.unconfirmed > 0 && (
-											<i
-												data-group="unconfirmed"
-												style={{ flexGrow: summary.counts.unconfirmed }}
-											/>
-										)}
-										{summary.counts.excluded + summary.counts.concern > 0 && (
-											<i
-												data-group="excluded"
-												style={{
-													flexGrow:
-														summary.counts.excluded + summary.counts.concern,
-												}}
-											/>
-										)}
 									</div>
 								)}
 							</div>
 						</section>
 					)}
 					{hasPanel && (
-						<details className="rp-panel" id="research-open-questions" open={needsAttention > 0 && !onlyAlternatives}>
+						<details
+							className="rp-panel"
+							id="research-open-questions"
+							open={needsAttention > 0 && !onlyAlternatives}
+						>
 							<summary>
 								Open questions and notes
 								{needsAttention + gaps.length > 0 && (
@@ -436,7 +555,24 @@ export default function ResearchPlan({ research, query }) {
 					)}
 					{plan.entries.length > 0 && (
 						<>
-							<div className="rp-section-heading"><h2>{onlyAlternatives ? 'Related scholarships to explore' : 'Scholarships'} <span>{summary.entries.length}</span></h2><label className="rp-search"><Search size={16} aria-hidden="true" /><input type="search" aria-label="Search scholarship findings" placeholder="Search scholarships" value={search} onChange={event => setSearch(event.target.value)} /></label></div>
+							<div className="rp-section-heading">
+								<h2>
+									{onlyAlternatives
+										? "Related scholarships to explore"
+										: "Scholarships"}{" "}
+									<span>{summary.entries.length}</span>
+								</h2>
+								<label className="rp-search">
+									<Search size={16} aria-hidden="true" />
+									<input
+										type="search"
+										aria-label="Search scholarship findings"
+										placeholder="Search scholarships"
+										value={search}
+										onChange={(event) => setSearch(event.target.value)}
+									/>
+								</label>
+							</div>
 							<nav
 								className="rp-filters"
 								aria-label="Filter scholarship findings"
@@ -486,9 +622,12 @@ export default function ResearchPlan({ research, query }) {
 										No options in this group. Try another filter.
 									</p>
 								)}
-								{filtered.map((entry) => {
+								{filtered.map((entry, idx) => {
 									const group = findingGroup(entry),
-										findings = studentFindings(entry, plan.intent?.requirements),
+										findings = studentFindings(
+											entry,
+											plan.intent?.requirements,
+										),
 										mismatch = candidateStatus(entry) === "excluded";
 									const firstReason = entry.qualification?.reasons[0];
 									const isSelected = selected.some(
@@ -504,137 +643,197 @@ export default function ResearchPlan({ research, query }) {
 											className={`rp-card is-${group}`}
 											data-finding-group={group}
 										>
-											<span className="rp-tab">{group === 'promising' ? <Check size={14} /> : group === 'excluded' ? <X size={14} /> : <CircleHelp size={14} />}{groupLabel[group]}</span>
-											<header className="rp-card-head">
-												<div>
-													<h2>{entry.title}</h2>
-													{entry.relationship === 'alternative' && <p className="rp-alternative">Alternative programme · separate conditions apply</p>}
-													{entry.organization && (
-														<p className="rp-issuer">{entry.organization}</p>
-													)}
-												</div>
-												<button
-													className="rp-compare"
-													type="button"
-													aria-label={`Compare ${entry.title}`}
-													aria-pressed={isSelected}
-													disabled={selected.length === 3 && !isSelected}
-													title="Compare up to three options using saved findings"
-													onClick={() => toggleComparison(entry.schemeId)}
-												>
-													{isSelected ? (
-														<Check size={14} />
-													) : (
-														<Columns3 size={14} />
-													)}
-													Compare
-												</button>
-											</header>
-
-											{(entry.stale ||
-												entry.sourceChecks?.some(
-													(c) => c.status === "changed",
-												)) && (
-												<p className="rp-freshness">
-													This guidance may have changed. Check the current
-													official conditions.
-												</p>
-											)}
-
-											{(entry.answer?.scopeNotice || entry.answer?.conditions.some(c => c.basis === 'source_interpretation')) && <p className="nv-caveat rp-scope">{entry.answer.scopeNotice || 'These findings interpret recorded guidance. Confirm current-year applicability and your full eligibility with the scholarship provider.'}</p>}
-											{mismatch ? (
-												<p className="rp-blocker">
-													<X size={17} />
-													{firstReason ||
-														"A required condition does not match the information used for this search."}
-												</p>
-											) : findings.hasFindings ? (
-												<div
-													className="rp-findings"
-													role="region"
-													aria-label="Answers from source evidence"
-												>
-													{preview.map((item) => (
-														<div
-															className={`rp-finding is-${item.status}`}
-															key={item.requirementId}
-														>
-															<span
-																className="rp-finding-icon"
-																aria-hidden="true"
-															>
-																{item.status === "supported" ? (
-																	<Check size={15} />
-																) : item.status === "contradicted" ? (
-																	<X size={15} />
-																) : (
-																	<CircleHelp size={15} />
-																)}
-															</span>
-															<div>
-																<p className="rp-finding-title">
-																	<strong>{requirementName(item)}</strong>
-																	<span>
-																		{stateWord[item.status] ??
-																			stateWord.unknown}
-																	</span>
+											<div className="rp-card-grid">
+												<div className="rp-card-summary">
+													<div className="rp-card-kicker">
+														<span className="rp-index" aria-hidden="true">
+															{String(idx + 1).padStart(2, "0")}
+														</span>
+														<span className="rp-tab">
+															{group === "promising" ? (
+																<Check size={13} />
+															) : group === "excluded" ? (
+																<X size={13} />
+															) : (
+																<CircleHelp size={13} />
+															)}
+															{groupLabel[group]}
+														</span>
+													</div>
+													<header className="rp-card-head">
+														<div>
+															<h2>{entry.title}</h2>
+															{entry.relationship === "alternative" && (
+																<p className="rp-alternative">
+																	Alternative programme · separate conditions
+																	apply
 																</p>
-																<p className="rp-finding-text">
-																	{item.explanation}
+															)}
+															{entry.organization && (
+																<p className="rp-issuer">
+																	{entry.organization}
 																</p>
-																{item.evidence.length > 0 && (
-																	<div className="rp-proofs">
-																		{item.evidence.map((proof, index) =>
-																			sourceButton(entry, proof, index),
-																		)}
-																	</div>
-																)}
-															</div>
+															)}
 														</div>
-													))}
-													{hiddenCount > 0 && (
-														<p className="rp-hidden-count">
-															{hiddenCount} more{" "}
-															{hiddenCount === 1 ? "finding" : "findings"} in
-															the details below.
+													</header>
+
+													{(entry.stale ||
+														entry.sourceChecks?.some(
+															(c) => c.status === "changed",
+														)) && (
+														<p className="rp-freshness">
+															This guidance may have changed. Check the current
+															official conditions.
 														</p>
 													)}
+
+													{(entry.answer?.scopeNotice ||
+														entry.answer?.conditions.some(
+															(c) => c.basis === "source_interpretation",
+														)) && (
+														<p className="nv-caveat rp-scope">
+															{entry.answer.scopeNotice ||
+																"These findings interpret recorded guidance. Confirm current-year applicability and your full eligibility with the scholarship provider."}
+														</p>
+													)}
+
+													{findings.unanswered.length > 0 && (
+														<p className="rp-open">
+															<CircleHelp size={15} />
+															<span>
+																Still open:{" "}
+																{findings.unanswered
+																	.slice(0, 2)
+																	.map(requirementName)
+																	.join(", ")}
+																{findings.unanswered.length > 2
+																	? ` and ${findings.unanswered.length - 2} more`
+																	: ""}
+															</span>
+														</p>
+													)}
+
+													<div className="rp-card-actions">
+														{!mismatch &&
+															group !== "concern" &&
+															safeSourceUrl(entry.applicationLink) && (
+																<a
+																	className="rp-provider"
+																	href={safeSourceUrl(entry.applicationLink)}
+																	target="_blank"
+																	rel="noopener noreferrer"
+																>
+																	Official application page{" "}
+																	<ArrowUpRight size={15} />
+																</a>
+															)}
+														<button
+															className="rp-compare"
+															type="button"
+															aria-label={`Compare ${entry.title}`}
+															aria-pressed={isSelected}
+															disabled={selected.length === 3 && !isSelected}
+															title="Compare up to three options using saved findings"
+															onClick={() => toggleComparison(entry.schemeId)}
+														>
+															{isSelected ? (
+																<Check size={14} />
+															) : (
+																<Columns3 size={14} />
+															)}
+															{isSelected ? "Added" : "Compare"}
+														</button>
+													</div>
 												</div>
-											) : (
-												<p className="rp-unknown">
-													We still need evidence to check this option.
-												</p>
-											)}
 
-											{findings.unanswered.length > 0 && (
-												<p className="rp-open">
-													<CircleHelp size={15} />
-													<span>
-														Still open:{" "}
-														{findings.unanswered
-															.slice(0, 2)
-															.map(requirementName)
-															.join(", ")}
-														{findings.unanswered.length > 2
-															? ` and ${findings.unanswered.length - 2} more`
-															: ""}
-													</span>
-												</p>
-											)}
-
-											{!mismatch &&
-												group !== "concern" &&
-												safeSourceUrl(entry.applicationLink) && (
-													<a
-														className="rp-provider"
-														href={safeSourceUrl(entry.applicationLink)}
-														target="_blank"
-														rel="noopener noreferrer"
-													>
-														Visit official application page{" "}
-														<ArrowUpRight size={15} />
-													</a>
-												)}
+												<div className="rp-card-evidence">
+													<p className="rp-evidence-label">
+														{mismatch
+															? "Conflict found"
+															: findings.hasFindings
+																? `Evidence checked (${findings.visible.length})`
+																: "Evidence status"}
+													</p>
+													{mismatch ? (
+														<p className="rp-blocker">
+															<X size={17} />
+															{firstReason ||
+																"A required condition does not match the information used for this search."}
+														</p>
+													) : findings.hasFindings ? (
+														<div
+															className="rp-findings"
+															role="region"
+															aria-label="Answers from source evidence"
+														>
+															{preview.map((item) => (
+																<div
+																	className={`rp-finding is-${item.status}`}
+																	key={item.requirementId}
+																>
+																	<span
+																		className="rp-finding-icon"
+																		aria-hidden="true"
+																	>
+																		{item.status === "supported" ? (
+																			<Check size={14} />
+																		) : item.status === "contradicted" ? (
+																			<X size={14} />
+																		) : (
+																			<CircleHelp size={14} />
+																		)}
+																	</span>
+																	<div>
+																		<p className="rp-finding-title">
+																			<strong>{requirementName(item)}</strong>
+																			<span>
+																				{stateWord[item.status] ??
+																					stateWord.unknown}
+																			</span>
+																		</p>
+																		<p className="rp-finding-text">
+																			{item.explanation}
+																		</p>
+																		{item.evidence.length > 0 && (
+																			<div className="rp-proofs">
+																				{item.evidence.map((proof, index) =>
+																					sourceButton(entry, proof, index),
+																				)}
+																			</div>
+																		)}
+																	</div>
+																</div>
+															))}
+															{hiddenCount > 0 && (
+																<p className="rp-hidden-count">
+																	+{hiddenCount} more{" "}
+																	{hiddenCount === 1 ? "finding" : "findings"}{" "}
+																	in the details below.
+																</p>
+															)}
+														</div>
+													) : (
+														<div className="rp-unknown-box">
+															<div
+																className="rp-unknown-avatar"
+																aria-hidden="true"
+															>
+																<CornerPeeker size={44} />
+															</div>
+															<div>
+																<strong>
+																	Still waiting on clear wording
+																</strong>
+																<p className="rp-unknown">
+																	We still need evidence to check this option.
+																	Open the saved passages below to read the
+																	official text directly.
+																</p>
+															</div>
+														</div>
+													)}
+												</div>
+											</div>
 
 											<details className="rp-more">
 												<summary>
@@ -715,9 +914,11 @@ export default function ResearchPlan({ research, query }) {
 																			Source {i + 1}
 																			<small>
 																				{host(citation.evidence.url)}
-																				{citation.evidence.locator ? `, ${citation.evidence.locator}` : citation.evidence.page
-																					? `, page ${citation.evidence.page}`
-																					: ""}
+																				{citation.evidence.locator
+																					? `, ${citation.evidence.locator}`
+																					: citation.evidence.page
+																						? `, page ${citation.evidence.page}`
+																						: ""}
 																			</small>
 																		</span>
 																		<ArrowUpRight size={14} />
@@ -804,7 +1005,9 @@ export default function ResearchPlan({ research, query }) {
 									</button>
 								))}
 							</div>
-							{selected.length === 1 && <small>Choose one more to compare.</small>}
+							{selected.length === 1 && (
+								<small>Choose one more to compare.</small>
+							)}
 							<button
 								type="button"
 								ref={compareButtonRef}
@@ -819,11 +1022,15 @@ export default function ResearchPlan({ research, query }) {
 						</section>
 					)}
 					<section
-						className="rp-checklist" id="research-next-steps"
+						className="rp-checklist"
+						id="research-next-steps"
 						aria-label="Optional application checklist"
 					>
 						<div className="rp-checklist-head">
-							<h2 className="rp-sub"><ListChecks size={21} aria-hidden="true" /> Application checklist</h2>
+							<h2 className="rp-sub">
+								<ListChecks size={21} aria-hidden="true" /> Application
+								checklist
+							</h2>
 							<span>
 								{checked.length} of {tasks.length} done
 							</span>
@@ -863,18 +1070,23 @@ export default function ResearchPlan({ research, query }) {
 							))}
 						</ul>
 						<p className="rp-checklist-note">
-							Personal reminders only. Ticking a box does not verify
-							eligibility or submit an application.
+							Personal reminders only. Ticking a box does not verify eligibility
+							or submit an application.
 						</p>
 					</section>
 					<section className="rp-refine">
-						<p>
-							<strong>Want to narrow it down?</strong> Add a detail and we’ll
-							check again.
-						</p>
+						<div className="rp-refine-copy">
+							<span className="rp-refine-art" aria-hidden="true">
+								<CornerPeeker size={42} />
+							</span>
+							<p>
+								<strong>Want to narrow it down?</strong> Add a detail and we’ll
+								check again.
+							</p>
+						</div>
 						<Link
 							className="nv-button"
-							to="/navigator"
+							to="/navigator/ask"
 							state={{ brief: run.goal }}
 						>
 							Refine your question <ArrowRight size={16} />

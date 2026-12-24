@@ -179,7 +179,7 @@ workerTests('built browser continues a saved run through the real API, MongoDB a
 			await route.fulfill({ response });
 		});
 		const page = await context.newPage();
-		await page.goto(base + '/navigator');
+		await page.goto(base + '/navigator/ask');
 		await page.getByLabel('Your research question').fill(request().goal);
 		await page.getByRole('button', { name: 'Start research', exact: true }).click();
 		await page.waitForURL('**/navigator/investigation?run=*');

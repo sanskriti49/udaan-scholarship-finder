@@ -27,7 +27,6 @@ import "./navigation.css";
 
 const MAIN_LINKS = [
 	{ label: "Scholarships", path: "/scholarships" },
-	{ label: "Eligibility", path: "/eligibility" },
 	{ label: "Navigator", path: "/navigator", isAgent: true },
 ];
 const TOOL_ICONS = [ScanLine, ClipboardCheck, ShieldCheck, BookOpen];

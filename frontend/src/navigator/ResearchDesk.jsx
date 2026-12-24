@@ -227,9 +227,6 @@ export default function ResearchDesk({ draft, setDraft, research, signedIn }) {
 			<div className="nvd-expedition">
 				<header className="nvd-head">
 					<div className="nvd-hero-brand">
-						<span className="nvd-kicker">
-							<Compass size={16} aria-hidden="true" /> YOUR SCHOLARSHIP SIDEKICK
-						</span>
 						<h1>
 							Big dreams.
 							<br />
@@ -237,8 +234,8 @@ export default function ResearchDesk({ draft, setDraft, research, signedIn }) {
 						</h1>
 						<p className="nvd-intro">
 							Scholarship questions, tangled rules, where to start?
-							<br className="nvd-desktop-break" /> Let’s work through it together,
-							one source at a time.
+							<br className="nvd-desktop-break" /> Let’s work through it
+							together, one source at a time.
 						</p>
 					</div>
 				</header>
@@ -410,7 +407,7 @@ export default function ResearchDesk({ draft, setDraft, research, signedIn }) {
 								) : (
 									<Link
 										className="nv-button nvd-submit"
-										to={authDestination("/login", "/navigator")}
+										to={authDestination("/login", "/navigator/ask")}
 									>
 										Sign in to research{" "}
 										<ArrowRight size={18} aria-hidden="true" />

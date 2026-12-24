@@ -119,6 +119,14 @@ test('extractRulesFromEvidence extracts UP income, caste and domicile strictly f
   for (const q of provenanceQuotes) assert.ok(q.sourceUrl && q.quote);
 });
 
+test('extractRulesFromEvidence never turns a relaxation, a preference or an alternative into a restriction', () => {
+  const fields = (...quotes) => extractRulesFromEvidence(quotes.map(quote => ({ field: 'eligibility', quote, url: 'https://example.gov.in' })), 'k').rules.map(rule => rule.field);
+  assert.deepEqual(fields('Relaxation of 5% marks is given to SC and ST candidates.'), []);
+  assert.deepEqual(fields('The applicant should belong to SC category.', 'OR', 'The applicant should belong to a family with income up to Rs. 1 lakh.'), []);
+  assert.deepEqual(fields('Family income should not exceed Rs. 2 lakh.', 'Family income should not exceed Rs. 3 lakh.'), []);
+  assert.equal(extractRulesFromEvidence([{ field: 'eligibility', quote: 'Family income should not exceed Rs. 2 lakh, certified by an officer not below the rank of Tehsildar.', url: 'https://example.gov.in' }], 'k').rules[0].operator, 'LTE');
+});
+
 test('inferredScopeFromTitle distinguishes school, diploma/ITI, PG and PhD cleanly', () => {
   assert.equal(inferredScopeFromTitle('Pre Matric Class 9-10'), 'School');
   assert.equal(inferredScopeFromTitle('AICTE Post-Doctoral Fellowship 2024-25'), 'PhD');

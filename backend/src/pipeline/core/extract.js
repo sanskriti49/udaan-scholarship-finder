@@ -1,3 +1,5 @@
+import { readClauses } from "../../engine/eligibilityText.js";
+
 
 const RUPEE = String.raw`(?:Rs\.?|₹|INR)`;
 const NUMBER = String.raw`([0-9][0-9,]*(?:\.[0-9]+)?)`;
@@ -140,145 +142,48 @@ export function disabilityFromTitle(title) {
 	return /specially\s+abled|with\s+disabilities|disabilit/i.test(title);
 }
 
-const CASTE_PATTERNS = [
-	{ re: /\b(?:other\s+backwards?\s+class(?:es)?|obc)\b/i, value: "OBC" },
-	{ re: /\b(?:scheduled\s+caste(?:s)?|\bsc\b)\b/i, value: "SC" },
-	{ re: /\b(?:scheduled\s+tribe(?:s)?|\bst\b)\b/i, value: "ST" },
-	{ re: /\b(?:economically\s+weaker\s+section(?:s)?|\bews\b)\b/i, value: "EWS" },
-];
-
-const DOMICILE_STATES = [
-	["uttar pradesh", "UP"],
-	["maharashtra", "Maharashtra"],
-	["karnataka", "Karnataka"],
-	["west bengal", "West Bengal"],
-	["bihar", "Bihar"],
-	["rajasthan", "Rajasthan"],
-	["madhya pradesh", "Madhya Pradesh"],
-	["tamil nadu", "Tamil Nadu"],
-	["telangana", "Telangana"],
-	["andhra pradesh", "Andhra Pradesh"],
-	["kerala", "Kerala"],
-	["gujarat", "Gujarat"],
-	["odisha", "Odisha"],
-	["punjab", "Punjab"],
-	["haryana", "Haryana"],
-	["jharkhand", "Jharkhand"],
-	["chhattisgarh", "Chhattisgarh"],
-	["uttarakhand", "Uttarakhand"],
-	["himachal pradesh", "Himachal Pradesh"],
-	["assam", "Assam"],
-	["delhi", "Delhi"],
-];
-
+/**
+ * Converts cited eligibility clauses into structured rules.
+ *
+ * Clauses are read by the same parser the Navigator uses. A clause becomes a rule only when it
+ * is a plain requirement: mentions of a category in a relaxation, alternatives joined by "or",
+ * limits that apply to one course level and limits that sources disagree on are left for the
+ * evidence view instead of turning into a restriction.
+ */
 export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme") {
-	const rules = [];
-	const quotes = [];
-	const seen = new Set();
-	const add = (rule, ev) => {
-		if (seen.has(rule.id)) return;
-		seen.add(rule.id);
-		rules.push({ ...rule, isMandatory: true, evidenceSnapshotId: ev.snapshotId ?? null });
-		quotes.push({
-			ruleId: rule.id,
-			sourceUrl: ev.url ?? null,
-			quote: ev.quote,
-			clause: ev.locator ?? null,
-			page: ev.page ?? null,
-			snapshotId: ev.snapshotId ?? null,
-			verifiedAt: ev.fetchedAt ?? null,
-		});
-	};
-
-	const eligItems = (fieldEvidence || []).filter(
-		(e) => e && (e.field === "eligibility" || e.field === "eligibility.exclusions") && typeof e.quote === "string" && e.quote.trim(),
-	);
-
-	for (const ev of eligItems) {
-		const text = ev.quote.replace(/\s+/g, " ").trim();
-
-		const incMatch = text.match(/(?:upto|up\s+to|not\s+(?:be\s+)?more\s+than|not\s+exceed(?:ing)?|below|less\s+than\s+or\s+equal\s+to|less\s+than)\s*(?:Rs\.?|₹|INR)\s*([0-9][0-9,]*(?:\.[0-9]+)?)\s*(lakhs?|lacs?)?/i);
-		if (incMatch && /income/i.test(text)) {
-			const base = parseIndianNumber(incMatch[1]);
-			if (base !== null && base > 0) {
-				const max = incMatch[2] ? Math.round(base * 100000) : base;
-				const operator = /below|less\s+than(?!\s+or\s+equal)/i.test(text) ? "LT" : "LTE";
-				const inr = `₹${max.toLocaleString("en-IN")}`;
-				add(
-					{
-						id: `${schemeKey}#ev_income`,
-						field: "familyIncome",
-						operator,
-						targetValue: max,
-						description: operator === "LT" ? `Annual family income must be below ${inr}` : `Annual family income must not exceed ${inr}`,
-						failMessage: `Family income exceeds the official limit of ${inr}`,
-					},
-					ev,
-				);
-			}
-		}
-
-		const matchedCats = CASTE_PATTERNS.filter((p) => p.re.test(text)).map((p) => p.value);
-		if (matchedCats.length) {
-			add(
-				{
-					id: `${schemeKey}#ev_caste`,
-					field: "casteCategory",
-					operator: "IN",
-					targetValue: [...new Set(matchedCats)],
-					description: `Eligible categories stated in source: ${[...new Set(matchedCats)].join(", ")}`,
-				},
-				ev,
-			);
-		}
-
-		if (/\b(?:native|domicile|permanent\s+resident|resident)\b/i.test(text)) {
-			const lower = text.toLowerCase();
-			for (const [needle, code] of DOMICILE_STATES) {
-				if (lower.includes(needle)) {
-					add(
-						{
-							id: `${schemeKey}#ev_state`,
-							field: "state",
-							operator: "EQ",
-							targetValue: code,
-							description: `${code} domicile/residency required as stated in source`,
-						},
-						ev,
-					);
-					break;
-				}
-			}
-		}
-
-		if (/\b(?:specially\s+abled|persons?\s+with\s+disabilit|disability\s+of\s+not\s+less\s+than)\b/i.test(text)) {
-			add(
-				{
-					id: `${schemeKey}#ev_disability`,
-					field: "hasDisability",
-					operator: "BOOLEAN_MATCH",
-					targetValue: true,
-					description: "Documented disability status required as stated in source",
-				},
-				ev,
-			);
-		}
-
-		if (/\b(?:girl\s+students?\s+only|female\s+(?:students?|candidates?)\s+only|only\s+for\s+(?:girls|female))\b/i.test(text)) {
-			add(
-				{
-					id: `${schemeKey}#ev_gender`,
-					field: "gender",
-					operator: "EQ",
-					targetValue: "Female",
-					description: "Restricted to female candidates as stated in source",
-				},
-				ev,
-			);
+	const cited = (fieldEvidence || []).filter((e) => e && (e.field === "eligibility" || e.field === "eligibility.exclusions") && typeof e.quote === "string" && e.quote.trim());
+	const clauses = readClauses(cited.map((reference) => ({ quote: reference.quote, reference })));
+	const inr = (value) => `₹${value.toLocaleString("en-IN")}`;
+	const loosened = new Set(clauses.flatMap((clause) => clause.read?.loosens ?? []));
+	const found = new Map();
+	for (const { kind, read, alternative, scope, reference } of clauses) {
+		if (kind !== "requirement" || alternative || scope || reference.field !== "eligibility") continue;
+		for (const criterion of read.criteria) {
+			if (loosened.has(criterion.field) || criterion.communities?.length) continue;
+			found.set(criterion.field, [...(found.get(criterion.field) ?? []), { criterion, reference }]);
 		}
 	}
-
-	return { rules, provenanceQuotes: quotes };
+	const describe = {
+		familyIncome: ({ operator, value }) => ({ operator, targetValue: value,
+			description: operator === "LT" ? `Annual family income must be below ${inr(value)}` : `Annual family income must not exceed ${inr(value)}`,
+			failMessage: `Family income exceeds the official limit of ${inr(value)}` }),
+		casteCategory: ({ value }) => ({ operator: "IN", targetValue: value, description: `Eligible categories stated in source: ${value.join(", ")}` }),
+		state: ({ value }) => value.length === 1 ? { operator: "EQ", targetValue: value[0] === "Uttar Pradesh" ? "UP" : value[0], description: `${value[0]} domicile/residency required as stated in source` } : null,
+		hasDisability: ({ value }) => value ? { operator: "BOOLEAN_MATCH", targetValue: true, description: "Documented disability status required as stated in source" } : null,
+		gender: ({ value }) => value === "Female" ? { operator: "EQ", targetValue: "Female", description: "Restricted to female candidates as stated in source" } : null,
+	};
+	const rules = [], provenanceQuotes = [];
+	for (const [field, matches] of found) {
+		const variants = new Set(matches.map(({ criterion }) => JSON.stringify([criterion.operator, criterion.value])));
+		const [{ criterion, reference }] = matches;
+		if (variants.size > 1 || !describe[field] || (field === "familyIncome" && !["LT", "LTE"].includes(criterion.operator))) continue;
+		const rule = describe[field](criterion);
+		if (!rule) continue;
+		const id = `${schemeKey}#clause_${field}`;
+		rules.push({ id, field, ...rule, isMandatory: true, evidenceSnapshotId: reference.snapshotId ?? null });
+		provenanceQuotes.push({ ruleId: id, sourceUrl: reference.url ?? null, quote: reference.quote, clause: reference.locator ?? null, page: reference.page ?? null, snapshotId: reference.snapshotId ?? null, verifiedAt: reference.fetchedAt ?? null });
+	}
+	return { rules, provenanceQuotes };
 }
 
 export function casteGroupsFromTitle(title) {

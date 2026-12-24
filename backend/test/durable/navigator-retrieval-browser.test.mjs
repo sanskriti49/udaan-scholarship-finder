@@ -92,7 +92,7 @@ test('built frontend drives real HTTP and MongoDB with retrieval enabled, disabl
         await route.fulfill({ response: await route.fetch({ url: base + url.pathname + url.search }) });
       });
       const page = await context.newPage();
-      await page.goto(base + '/navigator');
+      await page.goto(base + '/navigator/ask');
       await page.getByLabel('Your research question').fill(mode === 'empty' ? 'How can I repair a bicycle?' : 'Research scholarship family income restrictions');
       await page.getByRole('button', { name: 'Start research', exact: true }).click();
       await page.waitForURL('**/navigator/investigation?run=*');

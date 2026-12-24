@@ -45,7 +45,7 @@ export function AnswerNotice({ answer }) {
   return <section className="nv-status-note" aria-label="Evidence answer status">
     <strong>{answer.status === 'answered' ? 'What the available evidence says' : answer.acceptedAssessments > 0 ? 'Partial findings — questions remain' : 'The key questions are still open'}</strong>
     <p>{reasonText ?? answer.message}</p>
-    {answer.status === 'partial' && <p><a href="#nv-saved-findings">Review the saved findings and sources</a>{' · '}<Link to="/navigator">Revise your question</Link>. Neither action automatically starts AI research.</p>}
+    {answer.status === 'partial' && <p><a href="#nv-saved-findings">Review the saved findings and sources</a>{' · '}<Link to="/navigator/ask">Revise your question</Link>. Neither action automatically starts AI research.</p>}
     {(answer.diagnostics?.length > 0 || answer.cacheHit) && <details><summary>Technical validation details</summary>{answer.cacheHit && <p>A saved explanation was reused after checking that the question, conditions and cited sources still match.</p>}<ul>{answer.diagnostics?.map((d, i) => <li key={i}><code>{d.code}</code>{d.requirementId ? ` · ${d.requirementId}` : ''}{d.index != null ? ` · assessment ${d.index + 1}` : ''}</li>)}</ul></details>}
   </section>;
 }
