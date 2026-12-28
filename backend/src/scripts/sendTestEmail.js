@@ -70,7 +70,9 @@ async function run() {
 
 	const rendered = emailService.renderTemplate(templateType, mockData);
 	const previewHtmlPath = path.resolve(__dirname, "../../email_preview.html");
-	fs.writeFileSync(previewHtmlPath, rendered.html, "utf8");
+	// Attached pictures only show inside a mail app, so the preview carries them in the page.
+	const previewHtml = emailService.attachmentsFor(rendered.images).reduce((html, { cid, path: file }) => html.replaceAll(`cid:${cid}`, `data:image/png;base64,${fs.readFileSync(file).toString("base64")}`), rendered.html);
+	fs.writeFileSync(previewHtmlPath, previewHtml, "utf8");
 	console.log(`✓ Offline HTML preview generated:`);
 	console.log(`  File: ${previewHtmlPath}`);
 	console.log(`  (You can double-click and open this file in Chrome/Edge to see the email design!)\n`);

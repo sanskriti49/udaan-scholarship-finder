@@ -91,6 +91,7 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 		scholarshipTitle: scholarship.title,
 		deadline: scholarship.deadline,
 		amount: scholarship.amount?.value,
+		amountPeriod: scholarship.amount?.period,
 		evidence: {
 			eligibilityReason:
 				"Scheduled deadline countdown for your saved or matched opportunity",

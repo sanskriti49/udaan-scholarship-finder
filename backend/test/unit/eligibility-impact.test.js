@@ -51,7 +51,7 @@ test("eligibility email includes both sources and escapes profile/source content
 	const impact = explainEligibilityImpact({ familyIncome: 280000 }, version("a", [income(250000)]), version("b", [income(300000)]));
 	impact.changes[0].newEvidence.quote = "<img onerror='bad'>";
 	const html = eligibilityEmailContent({ title: "Example <scheme>", message: "Synthetic", data: impact });
-	assert.match(html, /Previous source/); assert.match(html, /Updated source/);
+	assert.match(html, /Earlier wording/); assert.match(html, /New wording/);
 	assert.match(html, /&lt;img/); assert.doesNotMatch(html, /<img/);
 	impact.changes[0].newEvidence.url = "javascript:bad()";
 	assert.doesNotMatch(eligibilityEmailContent({ data: impact }), /javascript:/);

@@ -230,6 +230,7 @@ class NotificationService {
 								scholarshipTitle: scholarship.title,
 								deadline: scholarship.deadline,
 								amount: scholarship.amount?.value,
+								amountPeriod: scholarship.amount?.period,
 								evidence: {
 									matchScore: evaluation.matchConfidence,
 									passedRulesSummary: evaluation.passedRules.map(
@@ -262,6 +263,7 @@ class NotificationService {
 								scholarshipTitle: scholarship.title,
 								deadline: scholarship.deadline,
 								amount: scholarship.amount?.value,
+								amountPeriod: scholarship.amount?.period,
 								evidence: {
 									matchScore: evaluation.readinessScore,
 									passedRulesSummary: evaluation.passedRules.map(
@@ -306,6 +308,7 @@ class NotificationService {
 					scholarshipTitle: scholarship.title,
 					deadline: scholarship.deadline,
 					amount: scholarship.amount?.value,
+					amountPeriod: scholarship.amount?.period,
 					link: `/scholarships`,
 					dedupKey: `deadline_change:${bm.user}:${scholarship._id}:${deadlineDateStr}`,
 				}),
@@ -391,6 +394,7 @@ class NotificationService {
 						scholarshipTitle: scholarship.title,
 						deadline: scholarship.deadline,
 						amount: scholarship.amount?.value,
+						amountPeriod: scholarship.amount?.period,
 						evidence: {
 							eligibilityReason:
 								"You have bookmarked or matched the criteria for this scheme",
@@ -497,6 +501,7 @@ class NotificationService {
 									title: s.title,
 									organization: s.organization,
 									amount: s.amount?.value,
+									amountPeriod: s.amount?.period,
 									deadline: s.deadline,
 									readinessScore: evalResult.readinessScore || 80,
 								});
@@ -507,6 +512,7 @@ class NotificationService {
 								title: s.title,
 								organization: s.organization,
 								amount: s.amount?.value,
+								amountPeriod: s.amount?.period,
 								deadline: s.deadline,
 								readinessScore: 75,
 							});
@@ -522,7 +528,7 @@ class NotificationService {
 							title: "Your Monday Scholarship Digest",
 							message: `We found ${topPicks.length} active opportunities tailored to your profile this week.`,
 							priority: "low",
-							data: { topScholarships: topPicks, week: weekIdentifier },
+							data: { topScholarships: topPicks, personalized: Boolean(profile), week: weekIdentifier },
 							link: "/scholarships",
 							dedupKey,
 						});
@@ -553,8 +559,8 @@ class NotificationService {
 	async sendTestNotification(userId) {
 		return await this.createNotification(userId, {
 			type: "SYSTEM",
-			title: "Udaan Alert System: Active & Verified",
-			message: "Your notification and deadline alert preferences are verified and working properly.",
+			title: "Your Udaan alerts are working.",
+			message: "This is only a test, so there’s nothing to do. We’ll write when a last date is close or something new fits you, based on the alerts you’ve turned on.",
 			priority: "low",
 			link: "/scholarships",
 			dedupKey: `system:test:${userId}:${Date.now()}`,
