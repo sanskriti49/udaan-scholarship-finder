@@ -3,9 +3,17 @@ import { schemas } from "../../src/scanner/extract.js";
 import { readFile } from "node:fs/promises";
 import { deflateSync } from "node:zlib";
 
+const manualEntry = (page) => page.getByRole("button", { name: "No file? Type the details yourself", exact: true });
+const checkPaper = (page) => page.getByRole("button", { name: "Check this paper", exact: true }).click();
+const startAgain = (page) => page.getByRole("button", { name: "Start again", exact: true }).click();
+const paperType = (page, type) => page.getByRole("radio", { name: new RegExp(`^${schemas[type].label}`) });
+const formName = (page) => page.getByLabel("Name you’ll write on your form", { exact: true });
+const keptNames = (page) => page.getByRole("region", { name: "Names we’re comparing", exact: true });
+const finding = (page, name) => page.getByRole("heading", { name, exact: true });
+
 async function chooseDocumentType(page, type) {
-  await page.getByLabel("Document type", { exact: true }).selectOption(type);
-  await expect(page.locator(".scanner-workspace-top > span")).toHaveText(schemas[type].label);
+  await paperType(page, type).check();
+  await expect(page).toHaveURL(new RegExp(`type=${type}`));
 }
 
 async function open(page) {
@@ -84,28 +92,29 @@ test("Hindi and mixed-language image OCR fills Hindi fields and exposes all text
   page.on("request", request => requests.push({ url: request.url(), method: request.method(), body: request.postData() }));
   page.on("pageerror", error => errors.push(error.message));
   await open(page);
-  await expect(page.getByLabel("Document language", { exact: true })).toHaveValue("mixed");
+  await expect(page.getByLabel("Language on the paper", { exact: true })).toHaveValue("mixed");
   const buffer = await readFile(new URL("../fixtures/hindi-english-income.png", import.meta.url));
   for (const language of ["mixed", "hin"]) {
-    await page.getByLabel("Document language", { exact: true }).selectOption(language);
+    await page.getByText("Reading options", { exact: true }).click();
+    await page.getByLabel("Language on the paper", { exact: true }).selectOption(language);
     await page.locator("#certificate").setInputFiles({ name: "synthetic-hindi.png", mimeType: "image/png", buffer });
-    await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
-    await expect(page.getByLabel("Issue date", { exact: true })).toHaveValue("2025-01-14");
-    await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("250000");
-    await expect(page.getByLabel("Financial year / applicable period", { exact: true })).toHaveValue("2025-2026");
-    await page.getByText("View all detected text (1 page)", { exact: true }).click();
-    await expect(page.locator(".scanner-read-text pre")).toContainText("अनिल कुमार");
-    await expect(page.locator(".scanner-read-text pre")).toContainText("रमेश कुमार");
-    await page.getByLabel("Name on this document", { exact: true }).fill("अनिल कुमार शर्मा");
-    await expect(page.locator(".scanner-read-text pre")).not.toContainText("शर्मा");
+    await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
+    await expect(page.getByLabel("Date of issue", { exact: true })).toHaveValue("14/01/2025");
+    await expect(page.getByLabel("Family income a year (₹)", { exact: true })).toHaveValue("250000");
+    await expect(page.getByLabel("Which year the income is for", { exact: true })).toHaveValue("2025-2026");
+    await page.getByText("All the text we read", { exact: true }).click();
+    await expect(page.locator(".scan-text pre")).toContainText("अनिल कुमार");
+    await expect(page.locator(".scan-text pre")).toContainText("रमेश कुमार");
+    await page.getByLabel("Name on this paper", { exact: true }).fill("अनिल कुमार शर्मा");
+    await expect(page.locator(".scan-text pre")).not.toContainText("शर्मा");
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    if (language === "mixed") await page.locator(".scanner-workspace").screenshot({ path: testInfo.outputPath("hindi-review.png") });
+    if (language === "mixed") await page.locator(".scan-card").screenshot({ path: testInfo.outputPath("hindi-review.png") });
     await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
-    await page.getByRole("button", { name: "Reset check" }).click();
-    await expect(page.locator(".scanner-read-text")).toHaveCount(0);
+    await startAgain(page);
+    await expect(page.locator(".scan-text")).toHaveCount(0);
   }
   expect(requests.every(request => request.method === "GET" && !request.body && new URL(request.url).hostname === "localhost")).toBe(true);
   expect(requests.some(request => request.url.endsWith("hin.traineddata.gz"))).toBe(true);
@@ -147,14 +156,15 @@ test("PDF page-image reading recovers Hindi hidden by an incomplete English text
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ]);
   await page.locator("#certificate").setInputFiles({ name: "synthetic-hybrid.pdf", mimeType: "application/pdf", buffer: hybrid });
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("");
-  await page.getByText("View all detected text (1 page)", { exact: true }).click();
-  await expect(page.locator(".scanner-read-text pre")).toContainText("incomplete text layer");
-  await page.getByRole("button", { name: "Reset check" }).click();
-  await page.getByRole("checkbox", { name: "Read PDF page images instead of embedded text" }).check();
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("");
+  await page.getByText("All the text we read", { exact: true }).click();
+  await expect(page.locator(".scan-text pre")).toContainText("incomplete text layer");
+  await startAgain(page);
+  await page.getByText("Reading options", { exact: true }).click();
+  await page.getByRole("checkbox", { name: /^Read the PDF as a picture/ }).check();
   await page.locator("#certificate").setInputFiles({ name: "synthetic-hybrid.pdf", mimeType: "application/pdf", buffer: hybrid });
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
-  await expect(page.getByLabel("Annual family income (INR)", { exact: true }), await page.locator(".scanner-read-text pre").textContent()).toHaveValue("250000");
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
+  await expect(page.getByLabel("Family income a year (₹)", { exact: true }), await page.locator(".scan-text pre").textContent()).toHaveValue("250000");
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
 });
 test("manual review, edit, evidence and reset at mobile width", async ({
@@ -162,25 +172,21 @@ test("manual review, edit, evidence and reset at mobile width", async ({
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  await page.getByRole("button", { name: "Enter details manually" }).click();
+  await manualEntry(page).click();
   await page
-    .getByLabel("Annual family income (INR)", { exact: true })
+    .getByLabel("Family income a year (₹)", { exact: true })
     .fill("250000");
-  await page.getByLabel("Issue date", { exact: true }).fill("2030-01-01");
-  await page.getByRole("button", { name: "Review next steps" }).click();
-  await expect(
-    page.getByText("Scholarship-specific compliance: Not verified"),
-  ).toBeVisible();
-  await expect(
-    page.getByText("The issue date is in the future."),
-  ).toBeVisible();
+  await page.getByLabel("Date of issue", { exact: true }).fill("2030-01-01");
+  await checkPaper(page);
+  await expect(page.getByText(/Only the scholarship office can accept a paper\.$/)).toBeVisible();
+  await expect(finding(page, "The date of issue is in the future")).toBeVisible();
   await page.screenshot({
     path: "test-results/scanner-mobile.png",
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Reset check" }).click();
+  await startAgain(page);
   await expect(
-    page.getByRole("button", { name: "Enter details manually" }),
+    manualEntry(page),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -188,17 +194,13 @@ test("manual review, edit, evidence and reset at mobile width", async ({
     ),
   ).toBeTruthy();
   await chooseDocumentType(page, "bonafide");
-  await page.getByRole("button", { name: "Enter details manually" }).click();
+  await manualEntry(page).click();
   await page
-    .getByLabel("Institution name", { exact: true })
+    .getByLabel("School or college", { exact: true })
     .fill("Synthetic College");
-  await page.getByRole("button", { name: "Review next steps" }).click();
-  await page.locator(".scanner-recorded > summary").click();
-  await expect(
-    page.getByText(
-      "Optional detail not recorded. Check the original and the scheme’s requirements.",
-    ).first(),
-  ).toBeVisible();
+  await checkPaper(page);
+  await expect(finding(page, "4 details are not filled in")).toBeVisible();
+  await expect(page.getByText("Name on this paper, Academic year, Semester or year of study, Date of issue", { exact: true })).toBeVisible();
 });
 test("searchable PDF uses native text; corrections retain evidence; privacy", async ({
   page,
@@ -218,18 +220,16 @@ test("searchable PDF uses native text; corrections retain evidence; privacy", as
     ),
   });
   await expect(
-    page.getByLabel("Annual family income (INR)", { exact: true }),
+    page.getByLabel("Family income a year (₹)", { exact: true }),
   ).toHaveValue("250000");
-  await expect(page.getByLabel("Issue date", { exact: true })).toHaveValue(
-    "2025-01-14",
-  );
+  await expect(page.getByLabel("Date of issue", { exact: true })).toHaveValue("14/01/2025");
   await page
-    .getByLabel("Annual family income (INR)", { exact: true })
+    .getByLabel("Family income a year (₹)", { exact: true })
     .fill("200000");
   await page
-    .locator(".scanner-field")
+    .locator(".scan-field")
     .filter({
-      has: page.getByLabel("Annual family income (INR)", { exact: true }),
+      has: page.getByLabel("Family income a year (₹)", { exact: true }),
     })
     .locator("summary")
     .click();
@@ -280,15 +280,13 @@ test("real local English image OCR and asset isolation", async ({ page }) => {
     buffer: Buffer.from(data, "base64"),
   });
   await expect(
-    page.getByLabel("Annual family income (INR)", { exact: true }),
+    page.getByLabel("Family income a year (₹)", { exact: true }),
   ).toHaveValue("250000", { timeout: 100000 });
-  await expect(page.getByLabel("Issue date", { exact: true }), await page.locator(".scanner-read-text pre").textContent()).toHaveValue(
-    "2025-01-14",
-  );
+  await expect(page.getByLabel("Date of issue", { exact: true }), await page.locator(".scan-text pre").textContent()).toHaveValue("14/01/2025");
   expect(
     urls.filter((url) => new URL(url).hostname !== "localhost"),
   ).toEqual([]);
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("Anil Kumar");
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("Anil Kumar");
   expect(
     await page.evaluate(async () => (await indexedDB.databases()).length),
   ).toBe(0);
@@ -302,87 +300,91 @@ test("private auditor compares successive real PDFs without uploading or persist
   await page.clock.setSystemTime(new Date("2026-10-22T10:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open(page);
-  await page.getByLabel("Name on your application (optional, local only)", { exact: true }).fill("Anil Kumar Sharma");
+  await expect(keptNames(page)).toHaveCount(0);
   await chooseDocumentType(page, "identity");
   await page.locator("#certificate").setInputFiles({ name: "private-id-sentinel.pdf", mimeType: "application/pdf", buffer: pdf("AADHAAR\nApplicant name: A. Kumar Sharma\nThis synthetic document contains no real identity information.") });
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("A. Kumar Sharma");
-  await expect(page.getByText("Initials and expanded names differ", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Keep reviewed name for comparison", exact: true }).click();
-  await expect(page.getByText("1 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("A. Kumar Sharma");
+  await checkPaper(page);
+  await formName(page).fill("Anil Kumar Sharma");
+  await expect(finding(page, "One uses an initial")).toBeVisible();
+  await page.getByRole("button", { name: "Check another paper", exact: true }).click();
+  await expect(keptNames(page).getByRole("listitem")).toHaveText(["Your formAnil Kumar Sharma", "ID, marksheet or bank paperA. Kumar Sharma"]);
   await chooseDocumentType(page, "income");
   await page.locator("#certificate").setInputFiles({ name: "private-income-sentinel.pdf", mimeType: "application/pdf", buffer: pdf("INCOME CERTIFICATE\nName: Anil Sharma\nIssue date: 31/03/2025\nAnnual family income: Rs. 180000\nFinancial year: 2024-25\nTehsildar") });
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("Anil Sharma");
-  await expect(page.getByText("Issued before the current financial year", { exact: true })).toBeVisible();
-  await expect(page.getByText("A middle name part is missing", { exact: true })).toBeVisible();
-  await expect(page.getByText("Compared with ID / Marksheet / Bank Document", { exact: true })).toBeVisible();
-  await page.getByLabel("Name on this document", { exact: true }).fill("Vikram Mehta");
-  await expect(page.getByText("Names differ substantially", { exact: true })).toHaveCount(2);
-  await page.getByRole("button", { name: "Review next steps", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Download review", exact: true })).toBeEnabled();
-  await page.locator(".scanner-audit").screenshot({ path: testInfo.outputPath("scanner-auditor-desktop.png"), animations: "disabled" });
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("Anil Sharma");
+  await checkPaper(page);
+  await expect(finding(page, "Issued before this financial year")).toBeVisible();
+  await expect(finding(page, "A middle name is missing")).toBeVisible();
+  await expect(page.locator(".scan-compare > li").filter({ hasText: "ID, marksheet or bank paper" })).toContainText("A. Kumar Sharma");
+  await page.getByRole("button", { name: "Change details", exact: true }).click();
+  await page.getByLabel("Name on this paper", { exact: true }).fill("Vikram Mehta");
+  await checkPaper(page);
+  await expect(finding(page, "These names don’t match")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Save these notes", exact: true })).toBeEnabled();
+  await page.locator(".scan-result").screenshot({ path: testInfo.outputPath("scanner-auditor-desktop.png"), animations: "disabled" });
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
   await page.setViewportSize({ width: 390, height: 1000 });
-  await page.locator(".scanner-audit").screenshot({ path: testInfo.outputPath("scanner-auditor-mobile.png"), animations: "disabled" });
+  await page.locator(".scan-result").screenshot({ path: testInfo.outputPath("scanner-auditor-mobile.png"), animations: "disabled" });
   expect(requests.every(request => request.method === "GET" && !request.body)).toBe(true);
   expect(JSON.stringify(requests)).not.toMatch(/private-id-sentinel|private-income-sentinel|Anil%20|Vikram%20|Anil Kumar|Vikram Mehta/);
   expect(await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, db: (await indexedDB.databases()).length }))).toEqual({ local: 0, session: 0, db: 0 });
   expect(JSON.stringify(await page.evaluate(() => history.state))).not.toMatch(/Anil|Vikram|180000/);
-  await page.getByRole("button", { name: "Reset check", exact: true }).click();
-  await expect(page.getByLabel("Name on your application (optional, local only)", { exact: true })).toHaveValue("");
-  await expect(page.getByText("0 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
+  await startAgain(page);
+  await expect(manualEntry(page)).toBeVisible();
+  await expect(keptNames(page)).toHaveCount(0);
+  await manualEntry(page).click();
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("");
   expect(errors).toEqual([]);
 });
 
-test("application desk offers explicit local name reuse, accessible disclosures and responsive comparisons", async ({ page }, testInfo) => {
+test("name check offers explicit local reuse, accessible disclosures and responsive comparisons", async ({ page }, testInfo) => {
   const requests = [];
   page.on("request", request => requests.push({ url: request.url(), method: request.method(), body: request.postData() }));
   await page.clock.setSystemTime(new Date("2026-10-22T10:00:00Z"));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await open(page);
-  await page.getByRole("link", { name: "Start document review", exact: true }).click();
-  await expect(page.locator("#document-workbench")).toBeFocused();
-  await page.locator(".scanner-private-set").screenshot({ path: testInfo.outputPath("application-desk-empty.png"), animations: "disabled" });
-  const reference = page.getByLabel("Name on your application (optional, local only)", { exact: true });
-  await reference.fill("Anil Kumar Sharma");
-  await page.getByRole("button", { name: "Enter details manually", exact: true }).click();
-  const name = page.getByLabel("Name on this document", { exact: true });
-  await name.fill("Anil Sharma");
-  await page.getByLabel("Issue date", { exact: true }).fill("2025-03-31");
-  await expect(page.locator(".scanner-compared-names mark")).toHaveText(["Kumar"]);
-  await expect(page.locator(".scanner-compared-names > div p")).toHaveText(["Anil Sharma", "Anil Kumar Sharma"]);
-  await expect(page.locator(".audit-review-scene")).toHaveAttribute("aria-hidden", "true");
-  await page.locator(".audit-review-scene").scrollIntoViewIfNeeded();
+  const choice = page.locator(".scan-types label").first();
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(page.locator(".audit-scene-paper")).toHaveCSS("animation-name", "audit-paper-float");
+  await expect(choice).not.toHaveCSS("transition-property", "none");
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".audit-scene-paper")).toHaveCSS("animation-name", "none");
-  await expect(page.locator(".audit-scene-sweep")).not.toBeVisible();
-  await expect(page.locator(".scanner-compared-names mark")).toHaveCSS("animation-name", "none");
-  await expect(page.getByText("A middle name part is missing", { exact: true })).toBeVisible();
+  await expect(choice).toHaveCSS("transition-property", "none");
   await page.emulateMedia({ reducedMotion: "no-preference" });
-  const explanation = page.locator(".audit-finding .audit-explanation").first();
-  await explanation.locator("summary").focus();
-  await page.keyboard.press("Enter");
-  await expect(explanation).toHaveJSProperty("open", true);
-  await expect(explanation).toContainText("This alone does not mean the certificate has expired.");
-  await page.keyboard.press("Space");
-  await expect(explanation).toHaveJSProperty("open", false);
-  await page.getByRole("button", { name: "Keep reviewed name for comparison", exact: true }).click();
-  const use = page.getByRole("button", { name: "Use Anil Sharma for application name", exact: true });
-  await expect(use).toHaveAttribute("aria-pressed", "false");
-  await page.locator(".scanner-private-set").screenshot({ path: testInfo.outputPath("application-desk-desktop.png"), animations: "disabled" });
+  await manualEntry(page).click();
+  await expect(page.locator("#review-title")).toBeFocused();
+  await page.getByLabel("Name on this paper", { exact: true }).fill("Anil Sharma");
+  await page.getByLabel("Date of issue", { exact: true }).fill("2025-03-31");
+  await checkPaper(page);
+  await expect(page.locator("#results-title")).toBeFocused();
+  await expect(page.locator(".scan-list > li").filter({ has: finding(page, "Issued before this financial year") })).toContainText("That does not mean it has expired.");
+  const reference = formName(page), marks = page.locator(".scan-compare mark");
+  const use = page.getByRole("button", { name: "Use “Anil Sharma”", exact: true });
+  await expect(reference).toHaveValue("");
+  await expect(use).toBeVisible();
+  await reference.fill("Anil Kumar Sharma");
+  await expect(finding(page, "A middle name is missing")).toBeVisible();
+  await expect(marks).toHaveText(["Kumar"]);
+  await expect(page.locator(".scan-compare > li > div p")).toHaveText(["Anil Sharma", "Anil Kumar Sharma"]);
+  const names = page.locator(".scan-names");
+  await names.screenshot({ path: testInfo.outputPath("name-check-desktop.png"), animations: "disabled" });
   await use.click();
   await expect(reference).toHaveValue("Anil Sharma");
-  await expect(use).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByText("Same recorded spelling", { exact: true })).toBeVisible();
-  await expect(page.locator(".scanner-compared-names mark")).toHaveCount(0);
-  await reference.fill("Anil Kumar Sharma");
+  await expect(use).toHaveCount(0);
+  await expect(finding(page, "Same spelling")).toBeVisible();
+  await expect(marks).toHaveCount(0);
+  const everything = page.locator("details").filter({ has: page.locator("summary", { hasText: "Everything on this paper" }) });
+  await everything.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(everything).toHaveJSProperty("open", true);
+  await expect(everything).toContainText("Anil Sharma");
+  await page.keyboard.press("Space");
+  await expect(everything).toHaveJSProperty("open", false);
   await page.setViewportSize({ width: 390, height: 1000 });
-  await page.locator(".scanner-private-set").screenshot({ path: testInfo.outputPath("application-desk-mobile.png"), animations: "disabled" });
-  await name.fill("Anil ".repeat(38).trim());
+  await reference.fill("Anil Kumar Sharma");
+  await names.screenshot({ path: testInfo.outputPath("name-check-mobile.png"), animations: "disabled" });
+  await reference.fill("Anil".repeat(48));
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -390,46 +392,53 @@ test("application desk offers explicit local name reuse, accessible disclosures 
   expect(requests.every(request => request.method === "GET" && !request.body)).toBe(true);
   expect(JSON.stringify(requests)).not.toMatch(/Anil|Sharma/);
   expect(await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, db: (await indexedDB.databases()).length }))).toEqual({ local: 0, session: 0, db: 0 });
-  await page.getByRole("button", { name: "Forget comparison names", exact: true }).click();
-  await expect(reference).toHaveValue("");
-  await expect(page.getByText("0 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
-  await expect(name).not.toHaveValue("");
+  await page.getByRole("button", { name: "Check another paper", exact: true }).click();
+  await expect(keptNames(page).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "Forget Anil Sharma from Income certificate", exact: true }).click();
+  await expect(keptNames(page).getByRole("listitem")).toHaveCount(1);
+  await page.getByRole("button", { name: "Forget all names", exact: true }).click();
+  await expect(keptNames(page)).toHaveCount(0);
 });
 
 test("comparison names survive an explicit next-document action and clear on reload and leaving", async ({ page }) => {
   await open(page);
   await chooseDocumentType(page, "identity");
-  await page.getByLabel("Name on your application (optional, local only)", { exact: true }).fill("Pooja Sharma");
-  await page.getByRole("button", { name: "Enter details manually", exact: true }).click();
-  await page.getByLabel("Name on this document", { exact: true }).fill("Puja Sharma");
-  await expect(page.getByText("Possible spelling variation", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Keep reviewed name for comparison", exact: true }).click();
-  await page.getByRole("button", { name: "Review another document", exact: true }).click();
-  await expect(page.getByText("1 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
+  await manualEntry(page).click();
+  await page.getByLabel("Name on this paper", { exact: true }).fill("Puja Sharma");
+  await checkPaper(page);
+  await formName(page).fill("Pooja Sharma");
+  await expect(finding(page, "The spelling is slightly different")).toBeVisible();
+  await page.getByRole("button", { name: "Check another paper", exact: true }).click();
+  await expect(keptNames(page).getByRole("listitem")).toHaveText(["Your formPooja Sharma", "ID, marksheet or bank paperPuja Sharma"]);
   await page.reload();
-  await expect(page.getByText("0 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Name on your application (optional, local only)", { exact: true })).toHaveValue("");
-  await page.getByLabel("Name on your application (optional, local only)", { exact: true }).fill("Private Declaration");
-  await page.getByRole("button", { name: "Enter details manually", exact: true }).click();
-  await page.getByLabel("Name on this document", { exact: true }).fill("Private Holder");
-  await page.getByRole("button", { name: "Keep reviewed name for comparison", exact: true }).click();
-  await page.getByRole("button", { name: "Review next steps", exact: true }).click();
+  await expect(manualEntry(page)).toBeVisible();
+  await expect(keptNames(page)).toHaveCount(0);
+  await manualEntry(page).click();
+  await page.getByLabel("Name on this paper", { exact: true }).fill("Private Holder");
+  await checkPaper(page);
+  await expect(formName(page)).toHaveValue("");
+  await formName(page).fill("Private Declaration");
   await page.locator('a[href="/scholarships"]').first().click();
   await page.waitForURL("**/scholarships");
+  await expect(page.locator(".scan")).toHaveCount(0);
   await page.goBack();
-  await expect(page.getByText("0 of 6 reviewed names kept in this tab", { exact: true })).toBeVisible();
-  await expect(page.getByLabel("Name on your application (optional, local only)", { exact: true })).toHaveValue("");
+  await expect(manualEntry(page)).toBeVisible();
+  await expect(keptNames(page)).toHaveCount(0);
+  await manualEntry(page).click();
+  await page.getByLabel("Name on this paper", { exact: true }).fill("Someone Else");
+  await checkPaper(page);
+  await expect(formName(page)).toHaveValue("");
+  await expect(page.locator(".scan-compare")).toHaveCount(0);
 });
 
 test("FY and format observations share India's calendar at the April boundary", async ({ page }) => {
   await page.clock.setSystemTime(new Date("2026-03-31T18:30:00Z"));
   await open(page);
-  await page.getByRole("button", { name: "Enter details manually", exact: true }).click();
-  await page.getByLabel("Issue date", { exact: true }).fill("2026-04-01");
-  await expect(page.getByText("Issued during the current financial year", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Review next steps", exact: true }).click();
-  await expect(page.getByText("The issue date is in the future.", { exact: true })).toHaveCount(0);
-  await expect(page.getByText("Issued during the current financial year", { exact: true })).toBeVisible();
+  await manualEntry(page).click();
+  await page.getByLabel("Date of issue", { exact: true }).fill("2026-04-01");
+  await checkPaper(page);
+  await expect(finding(page, "Issued this financial year")).toBeVisible();
+  await expect(finding(page, "The date of issue is in the future")).toHaveCount(0);
 });
 test("corrupt/unsupported/over-page-limit files and cancellation never leave stale results", async ({
   page,
@@ -440,13 +449,13 @@ test("corrupt/unsupported/over-page-limit files and cancellation never leave sta
     mimeType: "application/pdf",
     buffer: Buffer.from("not a pdf"),
   });
-  await expect(page.getByRole("alert")).toContainText("File content");
+  await expect(page.getByRole("alert")).toContainText("can’t be opened");
   await page.locator("#certificate").setInputFiles({
     name: "synthetic.pdf",
     mimeType: "application/pdf",
     buffer: Buffer.from("%PDF-1.7 broken"),
   });
-  await expect(page.getByRole("alert")).toContainText("Could not read");
+  await expect(page.getByRole("alert")).toContainText("couldn’t read this file");
   await page.locator("#certificate").setInputFiles({
     name: "synthetic.pdf",
     mimeType: "application/pdf",
@@ -469,34 +478,34 @@ test("corrupt/unsupported/over-page-limit files and cancellation never leave sta
     buffer: Buffer.from(png, "base64"),
   });
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(1);
-  await page.getByRole("button", { name: "Cancel processing" }).click();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
-  await page.getByRole("button", { name: "Enter details manually" }).click();
-  await page.getByLabel("Issue date", { exact: true }).fill("2025-01-14");
-  await expect(page.getByLabel("Issue date", { exact: true })).toHaveValue(
-    "2025-01-14",
-  );
+  await manualEntry(page).click();
+  await page.getByLabel("Date of issue", { exact: true }).fill("2025-01-14");
+  await expect(page.getByLabel("Date of issue", { exact: true })).toHaveValue("2025-01-14");
+  await startAgain(page);
   await chooseDocumentType(page, "bonafide");
-  await expect(
-    page.getByRole("button", { name: "Enter details manually" }),
-  ).toBeVisible();
+  await manualEntry(page).click();
+  await expect(page.getByLabel("School or college", { exact: true })).toHaveValue("");
+  await expect(page.getByLabel("Date of issue", { exact: true })).toHaveValue("");
 });
 
 test("an immediate upload after a type change belongs to the new workflow", async ({ page }) => {
   await open(page);
-  await page.getByLabel("Document type", { exact: true }).selectOption("bonafide");
+  await paperType(page, "bonafide").check();
   await page.locator("#certificate").setInputFiles({
     name: "immediate-bonafide.pdf", mimeType: "application/pdf",
     buffer: pdf("BONAFIDE CERTIFICATE\nInstitution: Synthetic Engineering College\nAcademic session: 2025-26\nSemester: 3\nPrincipal"),
   });
-  await expect(page.getByLabel("Institution name", { exact: true })).toHaveValue("Synthetic Engineering College");
-  await page.getByLabel("Document type", { exact: true }).selectOption("income");
+  await expect(page.getByLabel("School or college", { exact: true })).toHaveValue("Synthetic Engineering College");
+  await startAgain(page);
+  await paperType(page, "income").check();
   await page.locator("#certificate").setInputFiles({
     name: "immediate-income.pdf", mimeType: "application/pdf",
     buffer: pdf("INCOME CERTIFICATE\nAnnual family income: Rs. 180000\nDate of Issue: 14/01/2025\nFinancial year: 2024-25\nTehsildar"),
   });
-  await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("180000");
-  await expect(page.getByLabel("Institution name", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Family income a year (₹)", { exact: true })).toHaveValue("180000");
+  await expect(page.getByLabel("School or college", { exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
 });
 
@@ -542,13 +551,13 @@ test("scanned PDF and JPEG bonafide use real OCR; failed OCR cleans up", async (
   ]) {
     await test.step(`Real OCR: ${file.mimeType}`, async () => {
       await page.locator("#certificate").setInputFiles(file);
-      await expect(page.locator("#review-title, .scanner-error").first()).toBeVisible({ timeout: 90000 });
-      await expect(page.locator(".scanner-error"), `${file.mimeType} should reach review without a scan error`).toHaveCount(0);
-      await expect(page.getByLabel("Institution name", { exact: true })).toHaveValue("Synthetic Engineering College");
-      await expect(page.getByLabel("Academic year / session", { exact: true })).toHaveValue("2025-2026");
+      await expect(page.locator("#review-title, .scan-error").first()).toBeVisible({ timeout: 90000 });
+      await expect(page.locator(".scan-error"), `${file.mimeType} should reach review without a scan error`).toHaveCount(0);
+      await expect(page.getByLabel("School or college", { exact: true })).toHaveValue("Synthetic Engineering College");
+      await expect(page.getByLabel("Academic year", { exact: true })).toHaveValue("2025-2026");
       await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
-      await page.getByRole("button", { name: "Reset check" }).click();
-      await expect(page.locator("#input-title")).toBeVisible();
+      await startAgain(page);
+      await expect(manualEntry(page)).toBeVisible();
     });
   }
   await page.route("**/scanner-assets/eng.traineddata.gz", (route) =>
@@ -561,7 +570,7 @@ test("scanned PDF and JPEG bonafide use real OCR; failed OCR cleans up", async (
       mimeType: "image/jpeg",
       buffer: jpeg,
     });
-  await expect(page.getByRole("alert")).toContainText("Could not read", {
+  await expect(page.getByRole("alert")).toContainText("couldn’t read this file", {
     timeout: 15000,
   });
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
@@ -591,13 +600,13 @@ test("drag-and-drop, oversized dimensions and empty text provide safe review", a
     return dt;
   }, syntheticPdf);
   await page
-    .locator(".scanner-drop")
+    .locator(".scan-drop")
     .dispatchEvent("drop", { dataTransfer: transfer });
   await expect(
-    page.getByLabel("Institution name", { exact: true }),
+    page.getByLabel("School or college", { exact: true }),
   ).toHaveValue("Sample College");
   await transfer.dispose();
-  await page.getByRole("button", { name: "Reset check" }).click();
+  await startAgain(page);
   const huge = Buffer.alloc(24);
   Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(huge);
   huge.writeUInt32BE(100000, 16);
@@ -617,11 +626,11 @@ test("drag-and-drop, oversized dimensions and empty text provide safe review", a
       mimeType: "application/pdf",
       buffer: pdf(""),
     });
-  await expect(page.getByRole("alert")).toContainText("No readable text", {
+  await expect(page.getByRole("alert")).toContainText("couldn’t find any readable text", {
     timeout: 90000,
   });
   await expect(
-    page.getByLabel("Institution name", { exact: true }),
+    page.getByLabel("School or college", { exact: true }),
   ).toHaveValue("");
 });
 
@@ -659,18 +668,18 @@ test("shadowed tinted certificate image OCR enhances readability and renders pag
     buffer: Buffer.from(shadowedPng, "base64"),
   });
   await expect(page.locator("#review-title")).toBeVisible({ timeout: 90000 });
-  await expect(page.locator(".scanner-read-text")).toHaveAttribute("open", "");
-  await expect(page.locator(".scanner-read-text pre")).toBeVisible();
-  await expect(page.locator(".scanner-page-preview canvas")).toBeVisible();
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("Anil Kumar");
-  await expect(page.getByLabel("Issue date", { exact: true })).toHaveValue("2025-01-14");
-  await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("250000");
-  await expect(page.getByLabel("Financial year / applicable period", { exact: true })).toHaveValue("2025-2026");
-  await page.locator(".scanner-workspace").screenshot({ path: testInfo.outputPath("shadowed-review.png") });
-  await page.getByRole("button", { name: "Zoom", exact: true }).click();
-  await expect(page.locator(".scanner-page-preview")).toHaveClass(/is-expanded/);
+  await page.getByText("All the text we read", { exact: true }).click();
+  await expect(page.locator(".scan-text pre")).toBeVisible();
+  await expect(page.locator(".scan-preview canvas")).toBeVisible();
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("Anil Kumar");
+  await expect(page.getByLabel("Date of issue", { exact: true })).toHaveValue("14/01/2025");
+  await expect(page.getByLabel("Family income a year (₹)", { exact: true })).toHaveValue("250000");
+  await expect(page.getByLabel("Which year the income is for", { exact: true })).toHaveValue("2025-2026");
+  await page.locator(".scan-card").screenshot({ path: testInfo.outputPath("shadowed-review.png") });
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(page.locator(".scan-preview")).toHaveClass(/is-large/);
   await page.getByRole("button", { name: "Fit", exact: true }).click();
-  await expect(page.locator(".scanner-page-preview")).not.toHaveClass(/is-expanded/);
+  await expect(page.locator(".scan-preview")).not.toHaveClass(/is-large/);
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
   expect(errors).toEqual([]);
 });
@@ -709,9 +718,10 @@ test("one-click OCR re-read from review recovers hybrid PDF without re-uploading
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
   ]);
   await page.locator("#certificate").setInputFiles({ name: "hybrid-rescan.pdf", mimeType: "application/pdf", buffer: hybrid });
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("");
-  await page.getByRole("button", { name: /Text incomplete\? Re-read with OCR/ }).click();
-  await expect(page.getByLabel("Name on this document", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
-  await expect(page.getByLabel("Annual family income (INR)", { exact: true })).toHaveValue("250000");
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("");
+  await page.getByText("Something missing or wrong?", { exact: true }).click();
+  await page.getByRole("button", { name: "Read the PDF as a picture", exact: true }).click();
+  await expect(page.getByLabel("Name on this paper", { exact: true })).toHaveValue("अनिल कुमार", { timeout: 90000 });
+  await expect(page.getByLabel("Family income a year (₹)", { exact: true })).toHaveValue("250000");
   await expect.poll(() => page.evaluate(() => window.__activeWorkers)).toBe(0);
 });
