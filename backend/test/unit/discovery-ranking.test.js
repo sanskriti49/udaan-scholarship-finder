@@ -11,8 +11,8 @@ test("compatibility outranks stronger keywords; mismatches remain visible and ex
 	assert.deepEqual(ids(rank()), ["up", "national", "incomplete", "mh", "school", "national-sc"]);
 	const mh = rank().data.find(item => item._id === "mh");
 	assert.equal(mh.discovery.status, "known_mismatch");
-	assert.match(mh.discovery.reasons[0], /domicile.*Maharashtra/);
-	assert.match(rank().data[0].discovery.reasons[0], /education level/);
+	assert.match(mh.discovery.reasons[0], /home state.*Maharashtra/);
+	assert.match(rank().data[0].discovery.reasons[0], /level of study/);
 	assert.ok(!("matchConfidence" in mh.discovery));
 });
 
@@ -21,7 +21,7 @@ test("national scope and display categories do not bypass or create eligibility 
 	assert.equal(rank([national]).data[0].discovery.status, "known_mismatch");
 	const regional = { _id: "regional", state: "Maharashtra", category: "SC / ST / OBC" };
 	assert.equal(rank([regional]).data[0].discovery.status, "needs_verification");
-	assert.doesNotMatch(rank([regional]).data[0].discovery.reasons.join(" "), /domicile.*requirement/);
+	assert.doesNotMatch(rank([regional]).data[0].discovery.reasons.join(" "), /home state.*doesn’t match/);
 });
 
 test("missing income and category stay unknown; explicit excess income fails", () => {
@@ -29,7 +29,7 @@ test("missing income and category stay unknown; explicit excess income fails", (
 		const item = { rules: [condition(field, targetValue, operator)] };
 		const missing = rank([item], {}).data[0];
 		assert.equal(missing.discovery.status, "needs_verification");
-		assert.match(missing.discovery.reasons.join(" "), /information is missing/);
+		assert.match(missing.discovery.reasons.join(" "), /We still need your/);
 	}
 	assert.equal(rank([{ rules: [condition("familyIncome", 300000, "LTE")] }], { familyIncome: 400000 }).data[0].discovery.status, "known_mismatch");
 });
@@ -37,7 +37,7 @@ test("missing income and category stay unknown; explicit excess income fails", (
 test("OR uses root status, including unknown siblings; NOT and conditional routes keep engine semantics", () => {
 	const route = { ruleTree: { type: "OR", children: [condition("state", "MH"), condition("stream", "Engineering")] } };
 	assert.equal(rank([route]).data[0].discovery.status, "potentially_eligible");
-	assert.doesNotMatch(rank([route]).data[0].discovery.reasons.join(" "), /domicile.*does not/);
+	assert.doesNotMatch(rank([route]).data[0].discovery.reasons.join(" "), /home state.*doesn’t match/);
 	assert.equal(rank([route], { state: "UP" }).data[0].discovery.status, "needs_verification");
 	const not = { ruleTree: { type: "NOT", child: condition("state", "MH") } };
 	assert.equal(rank([not]).data[0].discovery.status, "potentially_eligible");
@@ -83,7 +83,7 @@ test("verified fresh cycles win ties; unknown, stale and historical cycles are h
 	];
 	assert.equal(ids(rank(items))[0], "fresh");
 	assert.equal(ids(rank(items)).at(-1), "closed");
-	for (const id of ["unknown", "stale"]) assert.ok(rank(items).data.find(item => item._id === id).discovery.reasons.includes("Application dates need verification."));
+	for (const id of ["unknown", "stale"]) assert.ok(rank(items).data.find(item => item._id === id).discovery.reasons.includes("Check the dates on the official website."));
 	const active = rank(items, student, { status: "active", limit: 2 });
 	assert.equal(active.total, 3); assert.equal(active.totalPages, 2); assert.equal(active.data.length, 2);
 	assert.equal(rank(items, student, { status: "closed" }).total, 1);
@@ -122,4 +122,21 @@ test("legacy status remains consistent with the existing public status helper", 
 	const result = rank([legacy], {}, { status: "closed" });
 	assert.equal(result.total, 1);
 	assert.equal(result.data[0].statusReason, "Archived");
+});
+
+test("each condition is compared one by one, and what rules a scheme out comes first", () => {
+	const mismatch = rank().data.find(item => item._id === "mh").discovery.checks;
+	assert.equal(mismatch[0].field, "state"); assert.equal(mismatch[0].status, "unmet"); assert.match(mismatch[0].label, /Maharashtra/);
+	assert.ok(rank().data[0].discovery.checks.every(item => item.status === "met"));
+	const partial = rank([scholarships.find(item => item._id === "national")], { educationLevel: "UG", percentage: 80 }).data[0].discovery.checks;
+	assert.deepEqual(partial.map(item => [item.field, item.status]), [["familyIncome", "ask"], ["percentage", "met"]]);
+	assert.deepEqual(rank(scholarships, {}).data[0].discovery.checks, []);
+});
+
+test("a title that points to other students keeps a scheme from looking like a fit", () => {
+	const national = scholarships.find(item => item._id === "national");
+	const catalogue = level => ({ entry: () => ({ record: { criteria: { coverage: "conditions_read", confirm: [], notes: [], criteria: [{ field: "educationLevel", value: [level], label: `Studying at ${level} level`, basis: "title", indicative: true }] } } }), familyKey: () => null, present: item => item });
+	const other = rank([national], student, { catalogue: catalogue("Class 10") }).data[0].discovery;
+	assert.equal(other.status, "needs_verification"); assert.equal(other.checks[0].status, "unlikely");
+	assert.equal(rank([national], student, { catalogue: catalogue("UG") }).data[0].discovery.status, "potentially_eligible");
 });

@@ -103,7 +103,7 @@ export default function AddToCalendarButton({
 					aria-orientation="vertical"
 				>
 					<div className="px-3 py-2 border-b border-dashed border-emerald-950/15 mb-1">
-						<p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-950/60">
+						<p className="text-xs font-extrabold uppercase tracking-wider text-emerald-950/60">
 							Lock-Screen Alarms
 						</p>
 						<p className="text-xs text-emerald-950/80 font-medium">
@@ -120,7 +120,7 @@ export default function AddToCalendarButton({
 						<ExternalLink size={14} className="text-emerald-700 shrink-0" />
 						<div className="min-w-0">
 							<span className="block">Google Calendar</span>
-							<span className="block text-[10px] font-normal text-emerald-950/60">
+							<span className="block text-xs font-normal text-emerald-950/60">
 								Opens pre-filled web event
 							</span>
 						</div>
@@ -139,7 +139,7 @@ export default function AddToCalendarButton({
 						)}
 						<div className="min-w-0">
 							<span className="block">Apple / Outlook / iCal</span>
-							<span className="block text-[10px] font-normal text-emerald-950/60">
+							<span className="block text-xs font-normal text-emerald-950/60">
 								Standard .ics with phone alarms
 							</span>
 						</div>

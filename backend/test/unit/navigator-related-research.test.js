@@ -75,7 +75,7 @@ test('explicit fallback reads related policy after reconstruction without closin
   const answered = applyEvidenceAnswer(plan, packet, malicious);
   assert.equal(answered.answer.acceptedAssessments, 0); assert.equal(answered.answer.status, 'partial');
   assert.equal(answered.answer.reason, 'TARGET_UNCONFIRMED'); assert.equal(answered.targets[0].status, 'not_found');
-  assert.match(researchSummary(answered).heading, /other paths/);
+  assert.match(researchSummary(answered).heading, /similar ones/);
 });
 
 test('full adaptive graph performs one bounded fallback and preserves the original missing target across checkpoints', async () => {

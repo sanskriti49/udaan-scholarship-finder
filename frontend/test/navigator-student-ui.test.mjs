@@ -10,7 +10,7 @@ test('plain labels preserve prior qualifications, intended course and location r
   assert.equal(studentCondition({ requirementId: 'c0' }, requirements), 'What you have completed: Class 12');
   assert.equal(studentCondition({ requirementId: 'c1' }, requirements), 'Course: engineering');
   assert.equal(studentCondition({ requirementId: 'c2' }, requirements), 'Where you studied: UP');
-  assert.equal(studentCondition({ requirementId: 'c3' }, requirements), 'Domicile: Punjab');
+  assert.equal(studentCondition({ requirementId: 'c3' }, requirements), 'Home state: Punjab');
   assert.equal(studentCondition({ label: 'Original legacy condition' }), 'Original legacy condition');
 });
 
@@ -58,6 +58,6 @@ test('network and startup errors explain recovery without showing credentials or
   for (const code of ['DATABASE_INITIALIZING', 'DATABASE_UNAVAILABLE', 'NAVIGATOR_INITIALIZING', 'NAVIGATOR_INITIALIZATION_FAILED']) {
     const message = navigatorErrorMessage(error(code)); assert.doesNotMatch(message, /PRIVATE|ESERVFAIL|indexes|stack/);
   }
-  assert.match(navigatorErrorMessage({ message: 'Network Error' }), /cannot reach Udaan/);
-  assert.match(navigatorErrorMessage({ code: 'ECONNABORTED' }), /Check saved progress/);
+  assert.match(navigatorErrorMessage({ message: 'Network Error' }), /can’t reach Udaan/);
+  assert.match(navigatorErrorMessage({ code: 'ECONNABORTED' }), /Check for updates/);
 });

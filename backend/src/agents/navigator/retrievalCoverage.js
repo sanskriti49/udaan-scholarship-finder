@@ -8,7 +8,7 @@ import { canonicalCategories } from './researchTargets.js';
 const metadata = { educationLevel: 'level', state: 'state', academicYear: 'currentCycle.academicYear', applicationType: 'currentCycle.applicationType' };
 const canonicalGenders = ['Female', 'Male', 'Other'];
 const knownLevels = ['Class 10', 'Class 12', 'Diploma', 'UG', 'PG', 'PhD'];
-const knownStates = [...new Set([...Object.keys(STATE_ALIASES), ...Object.values(STATE_ALIASES), 'all india'])];
+export const knownStates = [...new Set([...Object.keys(STATE_ALIASES), ...Object.values(STATE_ALIASES), 'all india'])];
 const values = value => Array.isArray(value) ? value : [value];
 const normalize = (field, value) => field === 'state' ? normalizeState(value) : String(value).normalize('NFKC').trim().toLowerCase();
 const fieldLabels = { educationLevel: 'Education level', state: 'Scheme region', incomeCeiling: 'Annual family income', studyYear: 'Study year', academicYear: 'Academic year', applicationType: 'Application type', category: 'Category', religion: 'Religion', gender: 'Gender', stream: 'Course subject', other: 'Funding need' };
@@ -17,7 +17,7 @@ const ruleFields = { category: 'casteCategory', gender: 'gender', stream: 'strea
 export function needsEligibilityClarification(plan) {
   const questions = (plan?.requirements ?? []).filter(item => item.field === 'question');
   if (!questions.length) return true;
-  const personal = /\b(?:(?:am|would|will|could) i (?:be )?eligible|(?:do|would|will|could) i qualify|can i (?:apply|qualify|(?:get|receive) (?:this |the )?(?:scholarship|award|funding))|(?:do|would) i meet|my eligibility|whether i (?:am eligible|qualify))\b/iu;
+  const personal = /\b(?:(?:am|would|will|could) i (?:be )?eligible|i(?:['’]?m| am) eligible|i can (?:apply|get)|(?:do|would|will|could) i qualify|can i (?:apply|qualify|(?:get|receive) (?:this |the )?(?:scholarship|award|funding))|(?:do|would) i meet|my eligibility|whether i (?:am eligible|qualify))\b/iu;
   return !questions.every(item => {
     const text = `${item.text} ${item.source?.quote ?? ''}`;
     if (personal.test(text)) return false;
@@ -146,8 +146,8 @@ export function classifyRequirement(scheme, item) {
     const checkedRules = [...new Set(results.flatMap(result => (status === 'match' ? result.passedRules : result.failedRules).filter(rule => rule.field === field).map(rule => rule.required || rule.description)).filter(Boolean))].slice(0, 3);
     return { id: item.id, label: item.label, stage: item.stage, status, reason: 'recorded_rules', evidenceIds: [],
       ...(status !== 'unknown' && checkedRules.length && checkedRules.every(text => text.length <= 1000) ? { ruleRequirements: checkedRules } : {}),
-      ...(status === 'mismatch' ? { explanation: `${item.label}. Recorded requirements: ${checkedRules.join('; ')}`.slice(0, 2400) }
-        : status === 'match' && checkedRules.length ? { explanation: `This condition meets the recorded requirement: ${checkedRules.join('; ')}`.slice(0, 2400) } : {}) };
+      ...(status === 'mismatch' ? { explanation: `${item.label}. The rule says: ${checkedRules.join('; ')}`.slice(0, 2400) }
+        : status === 'match' && checkedRules.length ? { explanation: `You meet this rule: ${checkedRules.join('; ')}`.slice(0, 2400) } : {}) };
   }
   let actual = path?.split('.').reduce((value, key) => value?.[key], scheme);
   if (typeof actual !== 'string') actual = null;
@@ -161,12 +161,12 @@ export function classifyRequirement(scheme, item) {
   const observed = normalize(item.field, actual);
   const included = targets.includes(observed) || (item.field === 'applicationType' && targets.includes('both'));
   const matches = item.operator === 'exclude' ? !included : included;
-  return { id: item.id, label: item.label, stage: item.stage, status: matches ? 'match' : 'mismatch', reason: 'recorded_metadata', evidenceIds: [], ...(!matches ? { explanation: `${item.label}. This scheme records: ${actual}.` } : {}) };
+  return { id: item.id, label: item.label, stage: item.stage, status: matches ? 'match' : 'mismatch', reason: 'recorded_metadata', evidenceIds: [], ...(!matches ? { explanation: `${item.label}. This scheme says: ${actual}.` } : {}) };
 }
 
 export function assessRetrieval(scheme, plan, passages = []) {
   const conditions = plan.requirements.map(item => {
-    const condition = classifyRequirement(scheme, item);
+    const condition = { ...classifyRequirement(scheme, item), ...(item.origin ? { origin: item.origin } : {}) };
     if (condition.status !== 'unknown') return condition;
     const query = item.field === 'question' ? item.text : values(item.value).join(' ');
     const terms = queryTerms(query);

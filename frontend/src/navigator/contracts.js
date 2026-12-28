@@ -1,26 +1,30 @@
 export const FIELDS = {
 	educationLevel: { label: "Education level", options: ["Class 10", "Class 12", "Diploma", "UG", "PG", "PhD"] },
-	state: { label: "Domicile state" }, familyIncome: { label: "Annual family income (₹)", max: Number.MAX_SAFE_INTEGER },
-	percentage: { label: "Previous result (%)", max: 100 }, cgpa: { label: "CGPA", max: 10 },
-	stream: { label: "Course / stream" }, gender: { label: "Gender", options: ["Male", "Female", "Other"] },
+	state: { label: "Home state" }, familyIncome: { label: "Family income a year (₹)", max: Number.MAX_SAFE_INTEGER },
+	percentage: { label: "Last exam marks (%)", max: 100 }, cgpa: { label: "CGPA", max: 10 },
+	stream: { label: "Course" }, gender: { label: "Gender", options: ["Male", "Female", "Other"] },
 	casteCategory: { label: "Category", options: ["General", "SC", "ST", "OBC", "EWS"] },
-	hasDisability: { label: "Disability status", options: [["true", "Yes"], ["false", "No"]] },
+	hasDisability: { label: "Disability", options: [["true", "Yes"], ["false", "No"]] },
+	studyYear: { label: "Year of study", max: 7 },
+	isMinority: { label: "Minority community", options: [["true", "Yes"], ["false", "No"]] },
 };
+const FIELD_COUNT = Object.keys(FIELDS).length;
 export const PROMPTS = [
+	{ label: "What am I eligible for?", goal: "Help me find scholarships I'm eligible for." },
 	{ label: "Help with hostel costs", goal: "Find scholarships that could help with tuition and hostel costs." },
-	{ label: "Understand the fine print", goal: "Help me find scholarship guidelines and the conditions I should check." },
-	{ label: "Build an application plan", goal: "Help me make a scholarship shortlist and work out what to prepare next." },
+	{ label: "What documents will I need?", goal: "Which documents do scholarships for students like me usually ask for?" },
+	{ label: "Explain the conditions", goal: "Help me find scholarship guidelines and the conditions I should check." },
 ];
 export const validRunId = id => typeof id === "string" && /^[a-f\d]{8}-[a-f\d]{4}-[1-8][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(id);
 export function researchQuotaNotice(run) {
 	if (run?.status !== "quota_exhausted") return null;
 	if (run.error?.code === "QUOTA_EXHAUSTED") return {
-		label: "Today’s research allowance is used up",
-		message: "Udaan’s shared daily research allowance has been used. Your progress is saved. Starting another question does not reset this allowance.",
+		label: "Today’s limit has been reached",
+		message: "Udaan can answer a limited number of questions each day, shared by everyone. Your progress is saved. Asking a new question won’t reset the limit.",
 	};
 	if (run.error?.code === "PROVIDER_QUOTA") return {
-		label: "Research needs a short pause",
-		message: "The AI service has temporarily reached its allowance. Your progress is saved. Continue after the time shown, or use the sources already collected.",
+		label: "The AI service is busy",
+		message: "It has reached its limit for now. Your progress is saved, so you can continue shortly.",
 	};
 	return null;
 }
@@ -43,8 +47,8 @@ const validRetrieval = value => value && ['match', 'mismatch', 'unknown'].includ
 	&& new Set(value.conditions.map(item => item.id)).size === value.conditions.length
 	&& value.status === (value.conditions.some(item => item.status === 'mismatch') ? 'mismatch' : !value.conditions.length || value.conditions.some(item => item.status === 'unknown') ? 'unknown' : 'match');
 export const providerLabel = provider => ({ groq: 'Groq', gemini: 'Google Gemini' })[provider] ?? 'the configured AI service';
-export const retrievalLabel = status => ({ match: 'Requested conditions match our records', mismatch: 'Does not fit your request', unknown: 'Important details still need checking' })[status];
-export const qualificationLabel = status => ({ supported: 'Promising candidate', needs_verification: 'Needs verification', excluded: 'Not suitable for this request' })[status];
+export const retrievalLabel = status => ({ match: 'Matches what you asked for', mismatch: 'Doesn’t match what you asked for', unknown: 'Some details still need checking' })[status];
+export const qualificationLabel = status => ({ supported: 'Looks promising', needs_verification: 'Needs checking', excluded: 'Doesn’t fit' })[status];
 export const candidateStatus = entry => entry.matching?.status === 'failed' ? 'excluded' : entry.qualification?.status ?? 'needs_verification';
 const validQualification = value => value && ['supported', 'needs_verification', 'excluded'].includes(value.status)
     && ['supported', 'unresolved', 'reasons'].every(key => Array.isArray(value[key]) && value[key].length <= 32 && value[key].every(text => string(text, 3000)))
@@ -55,15 +59,29 @@ export function safeSourceUrl(value) {
 }
 
 const SOURCE_REASONS = {
-	same_bytes: "Source bytes unchanged. Current applicability still needs review.",
-	different_bytes: "Source content changed. Recorded conditions and dates need review.",
-	unregistered_source: "Not checked: this snapshot has no enabled, registered official source.",
-	unsupported_snapshot: "Not checked: this capture cannot be compared with a static download.",
-	blocked: "Could not check: source access or redirect was blocked.",
-	timeout: "Could not check: the source exceeded the time limit.",
-	fetch_failed: "Could not check: the source did not return a comparable document.",
+	same_bytes: "The official page hasn’t changed since we saved it.",
+	different_bytes: "The official page has changed since we saved it. Check the conditions and dates there.",
+	unregistered_source: "We couldn’t check this page again, as it isn’t one we can reload.",
+	unsupported_snapshot: "We couldn’t check this page again, as it can’t be compared automatically.",
+	blocked: "We couldn’t check this page again, as the website didn’t let us in.",
+	timeout: "We couldn’t check this page again, as the website took too long.",
+	fetch_failed: "We couldn’t check this page again, as the website didn’t send a readable page.",
 };
-export const sourceCheckText = check => check ? SOURCE_REASONS[check.reason] : "Not performed by this investigation";
+export const sourceCheckText = check => check ? SOURCE_REASONS[check.reason] : "Not checked again for this question";
+const fieldList = value => Array.isArray(value) && value.length <= FIELD_COUNT && value.every(field => Object.hasOwn(FIELDS, field));
+const SOURCES = ['saved', 'entered', 'question', 'answered'];
+/** Which of the applicant's details a run used, and where each came from. Never their values. */
+const validApplicant = value => value && typeof value.sources === 'object' && value.sources !== null
+	&& Object.entries(value.sources).every(([field, source]) => Object.hasOwn(FIELDS, field) && SOURCES.includes(source))
+	&& Array.isArray(value.conflicts) && value.conflicts.length <= 2 * FIELD_COUNT && value.conflicts.every(item => Object.hasOwn(FIELDS, item.field) && SOURCES.includes(item.used) && SOURCES.includes(item.over))
+	&& fieldList(value.assumed ?? []) && fieldList(value.outdated ?? []) && fieldList(value.missing ?? []) && fieldList(value.ignored ?? []) && (value.savedAt == null || date(value.savedAt));
+const PHASES = ['open', 'upcoming', 'announced', 'undated', 'closed', 'previous'];
+/** Which round a scheme is in, what it asks for and where to apply. Each part is optional, as older saved answers have none. */
+const validCycle = cycle => cycle == null || (PHASES.includes(cycle.phase) && nullableString(cycle.session) && string(cycle.currentSession, 20) && string(cycle.notice, 1000));
+const validCriteria = list => list == null || (Array.isArray(list) && list.length <= 14 && list.every(item => string(item.requirement, 400) && string(item.field, 40) && ['passed', 'failed', 'unknown'].includes(item.status) && nullableString(item.reason)));
+const validLink = link => link == null || (string(link.url, 2048) && ['apply', 'portal'].includes(link.kind) && typeof link.official === 'boolean' && nullableString(link.host));
+const validFacts = entry => validCycle(entry.cycle) && validCriteria(entry.criteria) && validLink(entry.applyLink) && (entry.benefit == null || (string(entry.benefit.text, 300) && nullableString(entry.benefit.basis) && nullableString(entry.benefit.frequency)))
+	&& (entry.verifiedFrom == null || (nullableString(entry.verifiedFrom.url) && (entry.verifiedFrom.checkedAt == null || date(entry.verifiedFrom.checkedAt))));
 const validSourceCheck = check => check && /^[a-f\d]{24}$/i.test(check.snapshotId) && safeSourceUrl(check.url) && date(check.checkedAt)
 	&& Object.hasOwn(SOURCE_REASONS, check.reason) && check.status === (check.reason === "same_bytes" ? "unchanged" : check.reason === "different_bytes" ? "changed" : "unavailable");
 
@@ -77,8 +95,8 @@ export function selectedProfile(values, fields = Object.keys(FIELDS)) {
 			const number = Number(value);
 			if (!Number.isFinite(number) || number < 0 || number > FIELDS[key].max) throw new Error(`Review ${FIELDS[key].label.toLowerCase()}.`);
 			result[key] = number;
-		} else if (key === "hasDisability") {
-			if (![true, false, "true", "false"].includes(value)) throw new Error("Review disability status.");
+		} else if (["hasDisability", "isMinority"].includes(key)) {
+			if (![true, false, "true", "false"].includes(value)) throw new Error(`Review ${FIELDS[key].label.toLowerCase()}.`);
 			result[key] = value === true || value === "true";
 		} else {
 			if (!string(value, 200)) throw new Error(`Review ${FIELDS[key].label.toLowerCase()}.`);
@@ -100,10 +118,11 @@ export function parseRun(value) {
 	if (r.catalogueNoAI != null && typeof r.catalogueNoAI !== "boolean") invalid();
 	if (r.clarification != null && (r.clarification.kind !== "clarification" || !Array.isArray(r.clarification.fields) || !r.clarification.fields.length || r.clarification.fields.length > 3 || r.clarification.fields.some(field => !Object.hasOwn(FIELDS, field)))) invalid();
 	if (r.error != null && (!string(r.error.code, 80) || !string(r.error.message) || (r.error.retryAt != null && !date(r.error.retryAt)))) invalid();
+	if (r.applicant != null && !validApplicant(r.applicant)) invalid();
 	if (r.plan != null) {
 		const p = r.plan;
 		if (p.alternativesSearched != null && typeof p.alternativesSearched !== 'boolean') invalid();
-		if (Array.isArray(p.research?.gaps) && p.research.gaps.some(gap => gap.missingFields != null && (!Array.isArray(gap.missingFields) || gap.missingFields.length > 9 || gap.missingFields.some(field => !Object.hasOwn(FIELDS, field))))) invalid();
+		if (Array.isArray(p.research?.gaps) && p.research.gaps.some(gap => gap.missingFields != null && (!Array.isArray(gap.missingFields) || gap.missingFields.length > FIELD_COUNT || gap.missingFields.some(field => !Object.hasOwn(FIELDS, field))))) invalid();
 		if (p.research != null && (p.research.version !== 1 || !['source_coverage_gap', 'available_actions_exhausted', 'budget_exhausted', 'model_stopped'].includes(p.research.stopReason)
 			|| !integer(p.research.decisions) || p.research.decisions > 2 || !Array.isArray(p.research.actions) || p.research.actions.length > 12 || p.research.actions.some(action => !string(action.tool, 80) || !string(action.status, 50) || (action.schemeId != null && !/^[a-f\d]{24}$/.test(action.schemeId)) || (action.resultCount != null && (!integer(action.resultCount) || action.resultCount > 4)))
 			|| !Array.isArray(p.research.gaps) || p.research.gaps.length > 8 || p.research.gaps.some(gap => (gap.schemeId != null && !/^[a-f\d]{24}$/.test(gap.schemeId)) || !string(gap.title) || !string(gap.message) || typeof gap.attemptedOfficialSource !== 'boolean' || !['missing_source', 'incomplete_source', 'outdated_source', 'interpretation_needed', 'uncertain_identity', 'conflicting_source', 'unreliable_extraction', 'unexamined', 'catalogue_coverage', 'missing_student'].includes(gap.kind) || !Array.isArray(gap.requirementIds) || gap.requirementIds.length > 19 || gap.requirementIds.some(id => !/^(?:c\d|c1[01]|q[0-5]|t0)$/.test(id))))) invalid();
@@ -129,7 +148,13 @@ export function parseRun(value) {
 		if (p.answer?.version === 2 && p.answer.status === 'answered'
 			&& (!p.entries.length || p.answer.diagnostics.length || p.answer.rejectedAssessments
 				|| p.entries.some(e => e.answer?.conditions?.some(c => c.status === 'unknown')))) invalid();
+		if (p.leads != null && (!Array.isArray(p.leads) || p.leads.length > 4 || p.leads.some(lead => !/^[a-f\d]{24}$/.test(lead.schemeId) || !string(lead.title) || !nullableString(lead.organization) || !nullableString(lead.region) || (lead.deadline != null && !date(lead.deadline)) || !lead.cycle || !validFacts(lead)))) invalid();
+		if (p.selection != null && typeof p.selection.currentOnly !== 'boolean') invalid();
 		for (const e of p.entries) {
+			if (!validFacts(e)) invalid();
+			if (e.benefit != null && (!string(e.benefit.text, 300) || !nullableString(e.benefit.basis))) invalid();
+			if (e.documents != null && (!Array.isArray(e.documents) || e.documents.length > 15 || e.documents.some(item => !string(item.name, 200) || typeof item.required !== 'boolean' || typeof item.cited !== 'boolean'))) invalid();
+			if (!nullableString(e.guidelinesLink)) invalid();
 			if (e.relationship != null && (e.relationship !== 'alternative' || !Array.isArray(e.alternativeFor) || !e.alternativeFor.length || e.alternativeFor.length > 12 || e.alternativeFor.some(id => !p.targets?.some(target => target.id === id)) || e.targetIds?.length)) invalid();
 			if (e.alternativeFor != null && e.relationship !== 'alternative') invalid();
 			if (e.region != null && !string(e.region, 200)) invalid();
@@ -163,30 +188,39 @@ export function parseRun(value) {
 	return { runId: r.runId, revision: r.revision, goal: r.goal, status: r.status, createdAt: r.createdAt, expiresAt: r.expiresAt,
 		...(r.provider ? { provider: r.provider, model: r.model } : {}),
 		limits: r.limits, usage: r.usage, events: r.events, clarification: r.clarification, plan: r.plan, error: r.error,
-		collectedPassageCount: r.collectedPassageCount ?? 0, workflow: r.workflow ?? "legacy", catalogueNoAI: r.catalogueNoAI ?? false };
+		collectedPassageCount: r.collectedPassageCount ?? 0, workflow: r.workflow ?? "legacy", applicant: r.applicant ?? r.plan?.applicant ?? null, catalogueNoAI: r.catalogueNoAI ?? false };
 }
 
+const STATUS_WORDS = { match: 'fits', supported: 'fits', mismatch: 'doesn’t fit', contradicted: 'doesn’t fit', unknown: 'to check' };
+const TARGET_WORDS = { reviewed: 'we read its rules, see below', not_found: 'we don’t have this scheme on record', excluded: 'one of its rules doesn’t match what you told us', needs_evidence: 'we couldn’t check its rules this time' };
+const dayText = value => new Date(value).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+
+/** The whole answer as plain lines, which the PDF then lays out. */
 export function planText(run) {
-	return ["UDAAN NAVIGATOR — RESEARCH NOTES", `Question: ${run.goal}`, `Prepared: ${run.plan.generatedAt}`, run.plan.caveat,
-		...(run.plan.answer ? [run.plan.answer.message] : []),
-		...(run.plan.preparation === "collected_evidence" ? ["Preparation: collected evidence and deterministic rule checks; no further AI call. AI investigation did not finish."] : []),
-		...(run.plan.preparation === "catalogue" ? [`Preparation: catalogue search, stored source retrieval and recorded rule checks. AI search planning: ${run.plan.aiAssistance === "search_planning" ? "used" : "not used"}.`] : []),
-		"Coverage: Udaan's stored catalogue and source snapshots. Check current official instructions.",
-		...(run.plan.research ? ['Research findings and remaining gaps', ...run.plan.research.gaps.map(gap => `${gap.title}: ${gap.message}`), ...(run.plan.research.stopReason === 'budget_exhausted' ? ['The research allowance was reached; some conditions remain unexamined.'] : [])] : []),
-		...(run.plan.intent ? [`Request interpretation: ${run.plan.intent.status}${run.plan.intent.reason ? ` (${run.plan.intent.reason})` : ""}.`,
-			...(run.plan.intent.requirements ?? []).map(item => `Requested: ${item.label}`),
-			...(run.plan.intent.requirements?.length ? [] : run.plan.intent.constraints.map(text => `Requested condition: ${text}`)), ...run.plan.intent.questions.map(text => `Research question: ${text}`),
-			...(run.plan.intent.requirements?.length ? [] : run.plan.intent.unresolved.map(text => `Condition not resolved by catalogue filters: ${text}`)), ...run.plan.intent.ambiguities.map(text => `Clarification needed: ${text}`)] : []),
-		...(run.plan.targets ?? []).map(target => `Requested scheme: ${target.name}; ${target.status === 'reviewed' ? 'investigated; full eligibility not confirmed' : target.status === 'not_found' ? 'not located in the saved catalogue' : target.status === 'excluded' ? 'recorded restriction found; see the specific scheme/version below' : 'further evidence needed'}`),
-		...(run.plan.coverage ? ["These checks use recorded conditions. Related excerpts alone do not confirm eligibility.",
-			...[...run.plan.coverage.reviewed, ...run.plan.coverage.excluded].flatMap(item => [`${item.title}: ${item.qualification?.status === "excluded" ? qualificationLabel("excluded") : retrievalLabel(item.status)}; ${item.examined ? 'excerpts examined' : 'excerpts not examined'}`,
-				...(item.qualification?.reasons ?? []).map(reason => `Not suitable: ${reason}`), ...item.conditions.map(condition => `- ${condition.label}: ${condition.status}${condition.evidenceIds.length ? '; related excerpts located, applicability unverified' : ''}`)]),
-			...run.plan.coverage.deferred.map(item => `Not examined within this run's allowance: ${item.title}`)] : []),
-		...run.plan.entries.flatMap(entry => ["", entry.title, ...(entry.relationship === 'alternative' ? ["Alternative programme: separate from the requested scheme; its policy does not answer the original named-scheme question."] : []), qualificationLabel(candidateStatus(entry)), ...(entry.qualification?.supported ?? []).map(text => `Supported by records: ${text}`), ...(entry.qualification?.unresolved ?? []).map(text => `Still to check: ${text}`), ...(entry.qualification?.reasons ?? []).map(text => `Not suitable: ${text}`), `Recorded cycle: ${entry.academicYear ?? "Unknown"}`, `Recorded deadline: ${entry.deadline ?? "Unknown"}`,
-			`Recorded rule check: ${entry.matching.status}; official eligibility not confirmed.`, entry.statusReason,
-			...(entry.answer ? [entry.answer.limitation, ...entry.answer.conditions.flatMap(c => [`${c.label}: ${c.status} (${c.basis}). ${c.explanation}`, ...c.evidence.map(proof => `Quote: ${proof.quote}\nSource: ${entry.citations.find(c => c.id === proof.evidenceId).evidence.url}`)])] : []),
-			...(entry.sourceChecks?.length ? entry.sourceChecks.map(check => `Official source check (${check.checkedAt}): ${sourceCheckText(check)} Source: ${check.url}`) : ["Official source check: Not performed by this investigation."]),
+	const { plan } = run, intent = plan.intent, detailed = intent?.requirements?.length > 0;
+	return ["UDAAN NAVIGATOR: YOUR ANSWER", `Question: ${run.goal}`, `Prepared: ${plan.generatedAt}`, plan.caveat,
+		...(plan.answer ? [plan.answer.message] : []),
+		...(plan.preparation === "collected_evidence" ? ["We stopped early, so this is a partial answer from what we’d already read. No more AI was used."] : []),
+		...(plan.preparation === "catalogue" ? [plan.aiAssistance === "search_planning" ? "AI helped us understand your question. The results come from the rules we have on record." : "This was put together without AI, from the rules we have on record."] : []),
+		"Everything here comes from official text we’ve saved. Check the official website for the current rules.",
+		...(plan.research?.gaps.length || plan.research?.stopReason === 'budget_exhausted' ? ['What we couldn’t confirm', ...plan.research.gaps.map(gap => `${gap.title}: ${gap.message}`), ...(plan.research.stopReason === 'budget_exhausted' ? ['We reached the limit for one question, so some conditions weren’t checked.'] : [])] : []),
+		...(intent ? [...(intent.status === 'unavailable' ? ['We weren’t sure what you meant, so these results aren’t matched to your question yet.'] : []),
+			...(intent.requirements ?? []).map(item => `You asked about: ${item.label}`),
+			...(detailed ? [] : intent.constraints.map(text => `You asked about: ${text}`)), ...intent.questions.map(text => `You wanted to know: ${text}`),
+			...(detailed ? [] : intent.unresolved.map(text => `Still to check: ${text}`)), ...intent.ambiguities.map(text => `Please clear up: ${text}`)] : []),
+		...(plan.targets ?? []).map(target => `Scheme you asked about: ${target.name} (${TARGET_WORDS[target.status]})`),
+		...(plan.coverage ? ['What we checked',
+			...[...plan.coverage.reviewed, ...plan.coverage.excluded].flatMap(item => [`${item.title}: ${item.qualification?.status === "excluded" ? qualificationLabel("excluded") : retrievalLabel(item.status)}`,
+				...(item.qualification?.reasons ?? []).map(reason => `Doesn’t fit: ${reason}`), ...item.conditions.map(condition => `- ${condition.label}: ${STATUS_WORDS[condition.status]}`)]),
+			...plan.coverage.deferred.map(item => `${item.title}: we didn’t get to this one`)] : []),
+		...plan.entries.flatMap(entry => ["", entry.title, ...(entry.relationship === 'alternative' ? ["This is a different scheme from the one you asked about. It has its own conditions."] : []), qualificationLabel(candidateStatus(entry)),
+			`You could get: ${entry.benefit?.text ?? "Not stated. Check the official page."}${entry.benefit?.frequency ? ` (paid: ${entry.benefit.frequency.toLowerCase()})` : ""}`, ...(entry.cycle ? [`This year’s round: ${entry.cycle.notice}`] : []), ...(entry.criteria?.length ? ["Eligibility conditions:", ...entry.criteria.map(item => `- ${item.requirement} (${{ passed: "you fit", failed: "you don’t fit", unknown: "to check" }[item.status]})`)] : []), `Last date to apply: ${entry.deadline ? dayText(entry.deadline) : "Not announced. Check the official page."}`, `Academic session: ${entry.cycle?.session ?? entry.academicYear ?? "Not recorded"}`,
+			...(entry.qualification?.supported ?? []).map(text => `Fits: ${text}`), ...(entry.qualification?.unresolved ?? []).map(text => `Still to check: ${text}`), ...(entry.qualification?.reasons ?? []).map(text => `Doesn’t fit: ${text}`), entry.statusReason,
+			...(entry.answer ? [entry.answer.limitation, ...entry.answer.conditions.flatMap(c => [`${c.label}: ${STATUS_WORDS[c.status]}. ${c.explanation}`, ...c.evidence.map(proof => `Quote: ${proof.quote}\nSource: ${entry.citations.find(c => c.id === proof.evidenceId).evidence.url}`)])] : []),
+			...(entry.documents?.length ? [`Documents to keep ready: ${entry.documents.map(item => item.required ? item.name : `${item.name} (if it applies)`).join(', ')}`] : []),
+			...(safeSourceUrl(entry.applicationLink) ? ["Where to apply:", `Source: ${safeSourceUrl(entry.applicationLink)}`] : []),
+			...(entry.sourceChecks ?? []).map(check => `${sourceCheckText(check)} Checked on ${dayText(check.checkedAt)}: ${check.url}`),
 			...entry.citations.map(c => `Source: ${c.evidence.url}${c.evidence.locator ? ` (${c.evidence.locator})` : c.evidence.page ? ` (page ${c.evidence.page})` : ""}\nQuote: ${c.evidence.quote}`),
-			...entry.nextSteps.map(step => `- ${step}`)]), ...(run.plan.entries.length ? [] : ["No sufficiently supported shortlist could be prepared."]),
-		...(run.plan.answer?.reason ? ['', 'Technical validation details', run.plan.answer.reason, ...(run.plan.answer.diagnostics ?? []).map(d => `${d.code}${d.requirementId ? ` (${d.requirementId})` : ''}`)] : [])].join("\n");
+			...entry.nextSteps.map(step => `- ${step}`), "Only the scholarship provider can confirm you’re eligible."]), ...(plan.leads?.length ? ["", "Also listed for this year", ...plan.leads.map(lead => `${lead.title}: ${lead.cycle.notice}${lead.applyLink ? ` Source: ${lead.applyLink.url}` : ""}`)] : []), ...(plan.entries.length ? [] : ["We couldn’t find a scholarship that clearly fits this question."]),
+		...(plan.answer?.reason ? ['', 'Technical details', plan.answer.reason, ...(plan.answer.diagnostics ?? []).map(d => `${d.code}${d.requirementId ? ` (${d.requirementId})` : ''}`)] : [])].join("\n");
 }

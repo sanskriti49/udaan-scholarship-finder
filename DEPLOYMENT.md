@@ -94,7 +94,7 @@ Under the **Environment** tab, add:
 - `NODE_ENV`: `production`
 - `FRONTEND_URL`: Your Vercel frontend URL (e.g. `https://udaan.vercel.app`)
 - `MONGO_URI`: Your MongoDB Atlas connection string (e.g. `mongodb+srv://user:pass@cluster.mongodb.net/udaan`)
-- `MONGO_STARTUP_ATTEMPTS`: Optional; defaults to `8`, allowed integer range `1`–`12`. Usually leave this unset.
+- `MONGO_STARTUP_ATTEMPTS`: Optional; defaults to `12`, allowed integer range `1`–`12`. Usually leave this unset.
 - `JWT_SECRET`: A secure 32+ character secret key
 - `REDIS_URL`: The Redis connection URL from Step 1
 - `CACHE_TTL_SECONDS`: `1800`
@@ -112,7 +112,7 @@ Under the **Environment** tab, add:
 ### Step 5: Deploy Service
 Click **Create Web Service**. Render will install dependencies, connect to MongoDB and Redis, and start the API with BullMQ and crawlers.
 
-Database startup now shares one finite recovery window across all callers: three quick attempts followed by slower backoff, at most eight connection attempts by default, and at most 30 seconds between recovery steps. Each connection attempt has an eight-second wall deadline. With default settings the recovery window is bounded by roughly 161 seconds plus connection cleanup overhead. A timed-out connection must settle and be disposed before another attempt starts; a stuck attempt consumes recovery steps without opening overlapping connections. Authentication errors, invalid configuration and failed cleanup stop recovery promptly.
+Database startup now shares one finite recovery window across all callers: about six attempts in the first 15 seconds followed by slower backoff, at most twelve connection attempts by default, and at most 30 seconds between recovery steps. Each connection attempt has an eight-second wall deadline. With default settings the recovery window is bounded by roughly 161 seconds plus connection cleanup overhead. A timed-out connection must settle and be disposed before another attempt starts; a stuck attempt consumes recovery steps without opening overlapping connections. Authentication errors, invalid configuration and failed cleanup stop recovery promptly.
 
 During recovery, health reports the safe failure category, connection-attempt count and next retry time. It bypasses application throttling, authentication and Redis/database queries and sends `Cache-Control: no-store`. Once MongoDB connects, the existing bootstrap, workers and Navigator initialization run once. No HTTP request retries startup, inference or application writes. After successful startup the database driver handles ordinary connection loss/reconnection. If the finite startup budget is exhausted, the service remains unavailable; Render HTTP health checks provide process-level restart recovery. For local development, correct the reported issue and restart the backend if its budget is exhausted. No finite retry policy can make invalid credentials or a prolonged external outage available.
 

@@ -101,10 +101,12 @@ export const DISCOVERY_LABELS = {
 	140: { ...KA, lv: ['Class 10'], dis: true }, 141: { ...KA, lv: ['Class 10'], sp: 'child of construction worker' },
 	142: { ...KA, lv: ['Class 10'], sp: 'Sainik school' }, 143: { ...KA, sp: 'several school programmes' }, 144: { ...KA, lv: ['Class 10'], sp: 'Sanskrit student' },
 	145: { st: ['West Bengal'], lv: POST, inc: ['LTE', 2.5 * L] }, 146: { st: ['Bihar'], lv: POST, cs: ['OBC'], csx: ['EBC'] },
-	147: { lv: HIGHER }, 148: { lv: ['UG', 'PG', 'PhD'] }, 149: { sm: ['Management', 'Computer Applications'], lv: ['UG'], g: 'Female', inc: ['LTE', 8 * L] }, 150: { lv: ['PhD'] },
+	147: { lv: HIGHER, sm: ['Science'] }, 148: { lv: ['UG', 'PG', 'PhD'] }, 149: { sm: ['Management', 'Computer Applications'], lv: ['UG'], g: 'Female', inc: ['LTE', 8 * L] }, 150: { lv: ['PhD'] },
 	151: { sm: ['Engineering'], lv: ['Diploma', 'UG'], inc: ['LTE', 8 * L] }, 152: { sp: 'orphan / Covid / martyr / critically ill parent' },
 	153: { sm: ['Engineering', 'Architecture', 'Pharmacy'], lv: ['PG'] }, 154: { lv: ['PhD'] }, 155: { st: JKL }, 156: { lv: ['Diploma', 'UG'], g: 'Female' }, 157: { lv: ['Diploma', 'UG'], dis: true },
-	158: { cs: ['SC', 'ST'] }, 159: { cs: ['OBC'] }, 160: { cs: ['General'] },
+	// Corrected from the full official descriptions; the first version of these four read only the titles.
+	158: { cs: ['SC', 'ST'], inc: ['LT', 4.5 * L], sm: ['Engineering', 'Medical', 'Management', 'Science'] }, 159: { cs: ['OBC'], inc: ['LT', 2 * L], sm: ['Engineering', 'Medical', 'Management', 'Science'] },
+	160: { cs: ['General'], inc: ['LT', 2 * L], sm: ['Engineering', 'Medical', 'Management', 'Science'] },
 	161: { lv: ['UG'], inc: ['LT', 15 * L], mk: 60 }, 162: { lv: ['PG'] }, 163: { inc: ['LTE', 2.5 * L] }, 164: { sm: ['Engineering', 'Design'], lv: ['PG'] },
 	165: { ...UP, lv: ['Class 10'], cs: ['OBC'], inc: ['LTE', 2 * L] }, 166: { ...UP, lv: ['Class 10'], cs: ['SC', 'ST'] },
 };

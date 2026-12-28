@@ -73,7 +73,7 @@ function compare(criterion, applicant) {
 
 const BASIS = {
 	recorded_rule: 'Official source, structured by Udaan', eligibility_text: 'Official eligibility wording', title: 'Official scheme title', description: 'Official description',
-	organization: 'Administering department', catalogue: 'State scheme listing',
+	organization: 'Administering department', catalogue: 'Official listing',
 };
 
 function checkCriterion(criterion, applicant) {
@@ -92,6 +92,11 @@ function checkCriterion(criterion, applicant) {
 function checkConfirmation(item, applicant) {
 	const base = { field: item.kind === 'circumstance' ? 'circumstances' : 'eligibility', name: item.kind === 'circumstance' ? FIELD_LABELS.circumstances : FIELD_LABELS.eligibility,
 		kind: item.kind, requirement: item.label, basis: item.basis, basisLabel: BASIS[item.basis], evidence: item.evidence ?? null, yours: null };
+	if (item.kind === 'studies_outside_state') {
+		const { studyState, state } = applicant;
+		if (!present(studyState) || !present(state)) return { ...base, name: 'Where you study', status: 'unknown', missing: 'applicant' };
+		return { ...base, name: 'Where you study', status: studyState === state ? 'failed' : 'passed', yours: `Studying in ${studyState}` };
+	}
 	if (item.kind !== 'circumstance') return { ...base, status: 'unknown', missing: 'provider' };
 	const own = applicant.circumstances ?? [];
 	const matched = item.anyOf.find(key => own.includes(key));

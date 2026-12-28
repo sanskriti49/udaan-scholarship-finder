@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Confetti, PageStyles, Stamp } from "../components/PageKit";
+import { loadPapers, savePapers } from "../utils/paperChecklist";
 import StudentDoodles from "../components/StudentDoodles";
 
 const focusRing =
@@ -24,56 +25,52 @@ const ROADMAP_STEPS = [
 	{
 		step: "01",
 		title: "Find and shortlist scholarships",
-		category: "Discovery",
+		category: "Find",
 		description:
-			"Target the highest-probability opportunities for your state, category and degree, without drowning in 200 tabs.",
-		time: "4 min read",
+			"Find the ones that fit your state, category and course, and note their deadlines.",
 		path: "/how-to-apply#discovery",
 		linkLabel: "Learn how to shortlist",
 		tips: [
 			"Filter by your state, category and course first. Ignore the rest.",
 			"Shortlist 5 to 8 schemes and put each deadline in your phone's calendar.",
-			"Read eligibility from the official circular, never from a forwarded message.",
+			"Check who can apply on the official notice, never in a forwarded message.",
 		],
 	},
 	{
 		step: "02",
 		title: "Prepare your documents",
-		category: "Paperwork",
+		category: "Prepare",
 		description:
-			"Certificates, issuing officers, bonafide letters and bank Aadhaar seeding, all in the checklist further down this page.",
-		time: "5 min read",
+			"Collect your certificates, marksheets and bank details. The checklist further down shows each one.",
 		target: "checklist",
 		linkLabel: "Open document checklist",
 		tips: [
 			"Start the income and caste certificates first. They take the longest.",
-			"Scan every document as PDF or JPEG under 2 MB.",
-			"Check that your bank account is Aadhaar-seeded and the name matches your ID.",
+			"Save a clear PDF or photo of each paper. Check the portal’s size limit.",
+			"Ask your bank if your account is linked to Aadhaar for payments, and check the name matches your ID.",
 		],
 	},
 	{
 		step: "03",
 		title: "Write a personal statement, if required",
-		category: "Statement",
+		category: "Write",
 		description:
-			"Check whether your scholarship asks for a statement. If it does, use the narrative blueprint and STAR framework to tell your story. Otherwise, mark this step as not required.",
-		time: "6 min read",
+			"Some scholarships ask you to write about yourself. If yours does, our guide shows you how. If it doesn’t, mark this step as not needed.",
 		path: "/application-guide",
 		linkLabel: "Read statement guide",
 		optional: true,
 		tips: [
 			"Open with one specific moment, not \u201CI have always been passionate about\u2026\u201D.",
-			"Use STAR: Situation, Task, Action, Result. Put real numbers in the result.",
+			"For each thing you are proud of, say what you did and what changed.",
 			"End with what this scholarship lets you do next.",
 		],
 	},
 	{
 		step: "04",
 		title: "Verify and submit without errors",
-		category: "Final submit",
+		category: "Send",
 		description:
-			"Double-check file sizes, bank account status and names, then save the official acknowledgement receipt.",
-		time: "3 min read",
+			"Check your files, names and bank details one last time. Then save the receipt.",
 		path: "/how-to-apply#submission",
 		linkLabel: "See submission checks",
 		tips: [
@@ -88,49 +85,64 @@ const ROADMAP_STEPS = [
 // `short` = the label printed on the sheet in the folder.
 const DOCUMENTS = [
 	{
-		name: "Aadhaar Card (Identity & DOB)",
+		id: "aadhaar",
+		name: "Aadhaar card",
 		short: "Aadhaar",
 		slow: false,
 		tip: "Download your e-Aadhaar from the UIDAI portal. The PDF is accepted for most uploads.",
 	},
 	{
-		name: "Income Certificate (Tehsildar/SDM)",
+		id: "income_cert",
+		name: "Income certificate",
 		short: "Income cert.",
 		slow: true,
 		tip: "Apply through your state's e-District portal or the Tehsildar/SDM office. Check which financial year the scheme accepts.",
 	},
 	{
-		name: "Caste / Category Certificate",
+		id: "caste_cert",
+		name: "Caste or category certificate",
 		short: "Caste cert.",
 		slow: true,
-		tip: "Issued by the Tehsildar/SDM office, usually via the same e-District portal. Some schemes want a recent or specific format, so check the circular.",
+		tip: "Issued by the Tehsildar/SDM office, usually via the same e-District portal. Some schemes want a recent or specific format, so check the official notice.",
 	},
 	{
-		name: "Previous Year Academic Mark Sheets",
+		id: "domicile_cert",
+		name: "Domicile (residence) certificate",
+		short: "Domicile",
+		slow: true,
+		tip: "Apply on your state’s e-District portal or at the Tehsildar office. State scholarships often ask for it.",
+	},
+	{
+		id: "marksheet_prev",
+		name: "Last year’s marksheet",
 		short: "Marksheets",
 		slow: false,
-		tip: "Use your last completed year. Merge multi-page results into one PDF so the upload doesn't fail.",
+		tip: "Use your last completed year. If it has several pages, put them in one PDF.",
 	},
 	{
-		name: "College Bonafide Certificate",
+		id: "bonafide_cert",
+		name: "Bonafide certificate",
 		short: "Bonafide",
 		slow: false,
 		tip: "Request it from your college office or admin portal, and ask for the current academic year on it.",
 	},
 	{
-		name: "Bank Passbook (Aadhaar Seeded)",
+		id: "bank_npci_dbt",
+		name: "Bank account linked to Aadhaar",
 		short: "Passbook",
 		slow: true,
-		tip: "Scan the first page with your name, account number and IFSC. Confirm with the bank that the account is Aadhaar-seeded for direct benefit transfer.",
+		tip: "Scan the first page with your name, account number and IFSC. Ask your bank if the account is linked to Aadhaar for direct payments.",
 	},
 	{
-		name: "Passport Size Photographs",
+		id: "photos",
+		name: "Passport-size photo",
 		short: "Photos",
 		slow: false,
 		tip: "Plain background, face clearly visible. Check each portal's file-size limit before you compress.",
 	},
 	{
-		name: "Current Year College Fee Receipt",
+		id: "fee_receipt",
+		name: "Fee receipt and admission letter",
 		short: "Fee receipt",
 		slow: false,
 		tip: "Ask the accounts office for this year's receipt, stamped or signed if the portal asks for it.",
@@ -141,28 +153,28 @@ const PORTALS = [
 	{
 		name: "National Scholarship Portal (NSP)",
 		authority: "Ministry of Electronics & IT / Ministry of Education",
-		desc: "Central sector schemes, post-matric fellowships, and state quota disbursements.",
+		desc: "The main portal for central government scholarships, and many state ones.",
 		url: "https://scholarships.gov.in/All-Scholarships",
 		tag: "Central",
 	},
 	{
 		name: "AICTE Fellowship & Schemes Portal",
 		authority: "All India Council for Technical Education",
-		desc: "Pragati, Saksham, Swanath, and PG GATE engineering stipends.",
+		desc: "Pragati, Saksham and Swanath scholarships, and stipends for GATE students.",
 		url: "https://fellowship.aicte.gov.in/",
 		tag: "Fellowship",
 	},
 	{
 		name: "UGC Student Financial Assistance",
 		authority: "University Grants Commission",
-		desc: "Ishan Uday (NER), Single Girl Child, and university rank holder grants.",
+		desc: "Ishan Uday for the North East, Single Girl Child and rank holder scholarships.",
 		url: "https://www.ugc.gov.in/Home/student_Corner",
 		tag: "Fellowship",
 	},
 	{
 		name: "UP State Scholarship Portal (Dashmottar)",
 		authority: "Social Welfare Department, Uttar Pradesh",
-		desc: "Pre-matric and post-matric fee reimbursement for Uttar Pradesh domicile students.",
+		desc: "School and college fee refunds for students from Uttar Pradesh.",
 		url: "https://scholarship.up.gov.in/",
 		tag: "State",
 	},
@@ -170,19 +182,19 @@ const PORTALS = [
 
 const DOWNLOADS = [
 	{
-		title: "Scholarship Document Checklist 2026",
+		title: "Papers checklist to print",
 		type: "PDF",
-		size: "280 KB",
+		size: "33 KB",
 		href: "/downloads/scholarship-document-checklist-2026.pdf",
 	},
 	{
-		title: "Student Academic Resume & CV Template",
+		title: "CV template for students",
 		type: "DOCX",
 		size: "45 KB",
 		href: "/downloads/student-cv-template.docx",
 	},
 	{
-		title: "Statement of Purpose for Scholarships",
+		title: "Statement of purpose examples",
 		type: "DOCX",
 		size: "15.4 KB",
 		href: "/downloads/sop-sample-drafts.docx",
@@ -197,8 +209,8 @@ const LEVELS = [
 ];
 
 const NAV = [
-	{ id: "roadmap", label: "Roadmap" },
-	{ id: "checklist", label: "Document checklist" },
+	{ id: "roadmap", label: "Four steps" },
+	{ id: "checklist", label: "Papers checklist" },
 	{ id: "portals", label: "Official portals" },
 	{ id: "templates", label: "Templates" },
 ];
@@ -342,7 +354,7 @@ function ApplicationFile({ docs, isReady, compact = false }) {
 	const n = docs.length;
 	const pitch = 380 / n;
 	const w = pitch - 8;
-	const ready = docs.filter((d) => isReady(d.name)).length;
+	const ready = docs.filter((d) => isReady(d.id)).length;
 
 	return (
 		<svg
@@ -367,7 +379,7 @@ function ApplicationFile({ docs, isReady, compact = false }) {
 
 			{/* sheets */}
 			{docs.map((d, i) => {
-				const on = isReady(d.name);
+				const on = isReady(d.id);
 				const x = 20 + i * pitch + 4;
 				const cx = x + w / 2;
 				const lifted = shown && on;
@@ -450,7 +462,7 @@ export default function Resources() {
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [hash]);
-	const [checked, setChecked] = usePersisted("checkedDocs", []);
+	const [papers, setPapers] = useState(loadPapers);
 	const [doneSteps, setDoneSteps] = usePersisted("doneRoadmapSteps", []);
 	const [skippedSteps, setSkippedSteps] = usePersisted(
 		"skippedRoadmapSteps",
@@ -463,8 +475,8 @@ export default function Resources() {
 	const [hideReady, setHideReady] = useState(false);
 	const [burst, setBurst] = useState(0);
 
-	const isReady = (name) => checked.includes(name);
-	const docCount = DOCUMENTS.filter((d) => isReady(d.name)).length;
+	const isReady = (id) => papers[id] === "ready";
+	const docCount = DOCUMENTS.filter((d) => isReady(d.id)).length;
 	const isStepComplete = (step) =>
 		doneSteps.includes(step.step) ||
 		(step.optional && skippedSteps.includes(step.step));
@@ -485,18 +497,20 @@ export default function Resources() {
 	useEffect(() => {
 		if (allDocs && !prev.current.allDocs) {
 			setBurst((b) => b + 1);
-			toast.success("Every document is ready. Nice work.");
+			toast.success("Every paper is ready. Nice work.");
 		} else if (allSteps && !prev.current.allSteps) {
 			setBurst((b) => b + 1);
-			toast.success("Roadmap finished.");
+			toast.success("All four steps done.");
 		}
 		prev.current = { allDocs, allSteps };
 	}, [allDocs, allSteps]);
 
-	const toggleDoc = (name) =>
-		setChecked((list) =>
-			list.includes(name) ? list.filter((n) => n !== name) : [...list, name],
-		);
+	const changePapers = (next) => {
+		setPapers(next);
+		savePapers(next);
+	};
+	const toggleDoc = (id) =>
+		changePapers({ ...papers, [id]: isReady(id) ? "pending" : "ready" });
 
 	const toggleStep = (stepId, idx) => {
 		const wasDone = doneSteps.includes(stepId);
@@ -516,7 +530,7 @@ export default function Resources() {
 	};
 
 	// Deadline awareness: days left, and whether slow documents put it at risk.
-	const slowLeft = DOCUMENTS.filter((d) => d.slow && !isReady(d.name)).length;
+	const slowLeft = DOCUMENTS.filter((d) => d.slow && !isReady(d.id)).length;
 	const today = new Date();
 	today.setHours(0, 0, 0, 0);
 	const daysLeft = deadline
@@ -530,17 +544,17 @@ export default function Resources() {
 		else deadlineNote = `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
 		if (daysLeft >= 0 && daysLeft <= URGENT_DAYS && slowLeft > 0) {
 			urgent = true;
-			deadlineNote += `, and ${slowLeft} slow document${slowLeft === 1 ? " is" : "s are"} still to collect.`;
+			deadlineNote += `, and ${slowLeft} paper${slowLeft === 1 ? "" : "s"} that can take time ${slowLeft === 1 ? "is" : "are"} still to collect.`;
 		}
 	}
 
 	const next = (() => {
-		const slow = DOCUMENTS.find((d) => d.slow && !isReady(d.name));
+		const slow = DOCUMENTS.find((d) => d.slow && !isReady(d.id));
 		if (slow)
-			return { text: `Start early: ${slow.name}`, go: () => goTo("checklist") };
-		const doc = DOCUMENTS.find((d) => !isReady(d.name));
+			return { text: `Get your ${slow.name.replace(/^[A-Z]/, (letter) => letter.toLowerCase())}`, go: () => goTo("checklist") };
+		const doc = DOCUMENTS.find((d) => !isReady(d.id));
 		if (doc)
-			return { text: `Collect: ${doc.name}`, go: () => goTo("checklist") };
+			return { text: `Get your ${doc.name.replace(/^[A-Z](?!adhaar)/, (letter) => letter.toLowerCase())}`, go: () => goTo("checklist") };
 		const stepIdx = ROADMAP_STEPS.findIndex((s) => !isStepComplete(s));
 		if (stepIdx >= 0)
 			return {
@@ -550,27 +564,27 @@ export default function Resources() {
 					goTo("roadmap");
 				},
 			};
-		return { text: "Find schemes that match you", to: "/eligibility" };
+		return { text: "Find scholarships that fit you", to: "/navigator" };
 	})();
 
 	const docGroups = [
 		{
 			key: "slow",
 			title: "Start these first",
-			note: "Issued by a government office or your bank, so they depend on someone else\u2019s turnaround.",
+			note: "These come from a government office or your bank, so they can take time.",
 			color: "#fecdd3",
 			items: DOCUMENTS.filter((d) => d.slow),
 		},
 		{
 			key: "quick",
-			title: "Mostly in your hands",
+			title: "Quick to get",
 			note: "Download it, scan it, or ask your college office.",
 			color: "#bbf7d0",
 			items: DOCUMENTS.filter((d) => !d.slow),
 		},
 	].map((g) => ({
 		...g,
-		items: hideReady ? g.items.filter((d) => !isReady(d.name)) : g.items,
+		items: hideReady ? g.items.filter((d) => !isReady(d.id)) : g.items,
 	}));
 	const nothingShown = docGroups.every((g) => g.items.length === 0);
 
@@ -583,14 +597,14 @@ export default function Resources() {
 			<section className="mx-auto grid max-w-7xl items-center gap-14 px-5 pb-24 pt-12 sm:px-8 md:pt-20 lg:grid-cols-12">
 				<div className="lg:col-span-6">
 					<h1
-						className="font-bricolage-grotesque text-5xl font-medium leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
+						className="font-bricolage-grotesque text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl"
 						style={{ textWrap: "balance" }}
 					>
-						Get your paperwork ready before the deadline does.
+						Everything you need to get ready.
 					</h1>
 					<p className="mt-6 max-w-xl text-base leading-relaxed text-emerald-950/75 sm:text-lg">
-						A four-step roadmap, a document checklist that remembers your
-						progress, templates to download, and links to the official portals.
+						Four steps to follow, a checklist of papers, templates to download
+						and links to the official portals.
 					</p>
 					<nav
 						aria-label="On this page"
@@ -616,7 +630,7 @@ export default function Resources() {
 							key={level.label}
 							slam
 							tilt={-6}
-							className="absolute bottom-[9%] left-[5%] border-emerald-950 bg-yellow-200/95 text-xl text-emerald-950 sm:text-2xl"
+							className="ud-stamp-solid absolute bottom-[9%] left-[5%] border-emerald-950 bg-yellow-200 text-xl text-emerald-950 sm:text-2xl"
 						>
 							{level.label}
 						</Stamp>
@@ -628,13 +642,13 @@ export default function Resources() {
 								<span className="font-semibold text-emerald-950">
 									{docCount} of {DOCUMENTS.length}
 								</span>{" "}
-								documents ready,{" "}
+								papers ready,{" "}
 								<span className="font-semibold text-emerald-950">
 									{stepCount} of {ROADMAP_STEPS.length}
 								</span>{" "}
-								roadmap steps done. Rose-edged sheets take the longest.
+								steps done. Pink sheets take longest to get, so start with those.
 							</p>
-							<p className="mt-4 text-sm text-emerald-950/65">Next up</p>
+							<p className="mt-4 text-sm text-emerald-950/70">Do this next</p>
 							{next.to ? (
 								<Link
 									to={next.to}
@@ -670,7 +684,7 @@ export default function Resources() {
 							</label>
 							<p
 								aria-live="polite"
-								className={`mt-2 text-xs leading-snug ${urgent ? "font-semibold text-rose-700" : "text-emerald-950/75"}`}
+								className={`mt-2 text-sm leading-snug ${urgent ? "font-semibold text-rose-700" : "text-emerald-950/75"}`}
 							>
 								{deadlineNote ?? "Add a date and we\u2019ll count the days."}
 							</p>
@@ -686,8 +700,7 @@ export default function Resources() {
 						Four steps from &ldquo;where do I start?&rdquo; to submitted
 					</h2>
 					<p className="mt-4 max-w-xl text-base leading-relaxed text-emerald-950/75">
-						Open a step to see what to do. Tick it off and it counts toward your
-						readiness. A statement that is not required counts as complete too.
+						Open a step to see what to do, then tick it off.
 					</p>
 
 					<ol className="mt-10 border-t-[1.5px] border-emerald-950">
@@ -726,7 +739,7 @@ export default function Resources() {
 													<Highlight on={done}>{st.title}</Highlight>
 												</span>
 												<span className="mt-1 block text-sm text-emerald-950/60">
-													{st.category}, {st.time}
+													{st.category}
 												</span>
 											</span>
 											<ChevronDown
@@ -735,7 +748,8 @@ export default function Resources() {
 											/>
 										</button>
 
-										<label className="mt-3 inline-flex cursor-pointer items-center gap-2 text-sm font-semibold">
+										<div className="mt-2 flex flex-wrap items-center gap-x-5">
+										<label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
 											<input
 												type="checkbox"
 												checked={checkedStep}
@@ -756,13 +770,14 @@ export default function Resources() {
 												type="button"
 												aria-pressed={Boolean(skipped)}
 												onClick={() => toggleSkippedStep(st.step, idx)}
-												className={`mt-3 ml-4 cursor-pointer text-sm font-semibold underline underline-offset-4 ${focusRing}`}
+												className={`min-h-11 cursor-pointer text-sm font-semibold underline underline-offset-4 ${focusRing}`}
 											>
 												{skipped
-													? "Not required — undo"
-													: "Not required for my scholarship"}
+													? "Not needed. Undo"
+													: "I don’t need this"}
 											</button>
 										)}
+										</div>
 									</div>
 
 									<Collapse
@@ -819,19 +834,23 @@ export default function Resources() {
 				>
 					<div className="lg:sticky lg:top-8 lg:self-start">
 						<h2 className="font-georgia text-4xl leading-[1.05] sm:text-5xl">
-							Document checklist
+							Papers checklist
 						</h2>
 						<p className="mt-4 text-sm leading-relaxed text-emerald-950/70">
-							Tick a document once you have a digital copy ready, as a PDF or
-							JPEG under 2 MB. Ticks are saved on this device.
+							Tick a paper once you have a clear copy on your phone or computer.
+							It also shows as ready on the{" "}
+							<Link to="/documents" className="font-semibold text-emerald-950 underline underline-offset-4">Papers page</Link>.
+							Saved on this device only.
 						</p>
 
 						<div className="mt-8 max-w-[18rem]">
-							<ApplicationFile docs={DOCUMENTS} isReady={isReady} compact />
+							<div className="hidden lg:block">
+								<ApplicationFile docs={DOCUMENTS} isReady={isReady} compact />
+							</div>
 							<p className="mt-3 text-sm font-semibold">
 								{allDocs
-									? "Every document is in the file."
-									: `${docCount} of ${DOCUMENTS.length} in the file, ${DOCUMENTS.length - docCount} to go`}
+									? "Every paper is ready."
+									: `${docCount} of ${DOCUMENTS.length} ready, ${DOCUMENTS.length - docCount} to go`}
 							</p>
 						</div>
 
@@ -842,15 +861,15 @@ export default function Resources() {
 								onClick={() => setHideReady((v) => !v)}
 								className={`cursor-pointer underline underline-offset-4 ${focusRing}`}
 							>
-								{hideReady ? "Show ready documents" : "Hide ready documents"}
+								{hideReady ? "Show papers that are ready" : "Hide papers that are ready"}
 							</button>
 							{docCount > 0 && (
 								<button
 									type="button"
-									onClick={() => setChecked([])}
+									onClick={() => changePapers({})}
 									className={`cursor-pointer text-emerald-950/60 underline underline-offset-4 hover:text-rose-700 ${focusRing}`}
 								>
-									Reset
+									Clear all ticks
 								</button>
 							)}
 						</div>
@@ -858,7 +877,7 @@ export default function Resources() {
 
 					<div className="space-y-12">
 						{nothingShown && (
-							<p className="text-[15px]">Every document is ready.</p>
+							<p className="text-[15px]">Every paper is ready.</p>
 						)}
 						{docGroups.map(
 							(g) =>
@@ -872,7 +891,7 @@ export default function Resources() {
 										<p className="mt-2 text-sm text-emerald-950/65">{g.note}</p>
 										<ul className="mt-4 border-t-[1.5px] border-emerald-950">
 											{g.items.map((d) => {
-												const on = isReady(d.name);
+												const on = isReady(d.id);
 												const tipOpen = openTip === d.name;
 												return (
 													<li
@@ -883,7 +902,7 @@ export default function Resources() {
 															<input
 																type="checkbox"
 																checked={on}
-																onChange={() => toggleDoc(d.name)}
+																onChange={() => toggleDoc(d.id)}
 																className="peer sr-only"
 															/>
 															<span
@@ -934,9 +953,8 @@ export default function Resources() {
 							Official portals
 						</h2>
 						<p className="mt-4 max-w-[56ch] text-sm leading-relaxed text-emerald-950/70">
-							The government sites most central and state schemes run through.
-							Look at how each address ends. If a site asks for a processing fee
-							to apply, close it.
+							Most government scholarships go through these websites. Look at how
+							each address ends. If a site asks for money to apply, close it.
 						</p>
 
 						<ul className="mt-8 border-t-[1.5px] border-emerald-950">
@@ -964,7 +982,7 @@ export default function Resources() {
 									<p className="mt-3 max-w-[58ch] text-[15px] leading-relaxed text-emerald-950/80">
 										{p.desc}
 									</p>
-									<p className="mt-3 flex flex-wrap items-baseline gap-x-3 text-xs text-emerald-950/60">
+									<p className="mt-3 flex flex-wrap items-baseline gap-x-3 text-sm text-emerald-950/70">
 										<span>{p.tag}</span>
 										<span className="font-mono text-sm text-emerald-950">
 											<Host host={p.host} />
@@ -984,8 +1002,7 @@ export default function Resources() {
 							Templates
 						</h2>
 						<p className="mt-4 text-sm leading-relaxed text-emerald-950/70">
-							Start from a formatted CV or statement of purpose instead of a
-							blank page.
+							A checklist to print, and a CV and statement to start from.
 						</p>
 
 						<ul className="mt-8 border-t-[1.5px] border-emerald-950">
@@ -1002,7 +1019,7 @@ export default function Resources() {
 											<span className="block font-semibold leading-snug underline-offset-4 group-hover:underline">
 												{f.title}
 											</span>
-											<span className="mt-0.5 block text-xs text-emerald-950/60">
+											<span className="mt-0.5 block text-sm text-emerald-950/70">
 												{f.type}, {f.size}
 											</span>
 										</span>
@@ -1033,20 +1050,19 @@ export default function Resources() {
 					<div className="max-w-2xl">
 						<h2 className="font-georgia text-4xl leading-[1.05] sm:text-5xl">
 							{readiness >= 60
-								? "You\u2019re nearly set. See which schemes fit you."
-								: "Next, see which schemes fit your profile."}
+								? "You\u2019re nearly ready. See which scholarships fit you."
+								: "Next, see which scholarships fit you."}
 						</h2>
 						<p className="mt-4 text-base leading-relaxed text-emerald-50/80">
-							Answer a few questions and Udaan checks you against the
-							eligibility rules.
+							Tell us a little about yourself and we’ll check the rules for you.
 						</p>
 					</div>
 					<div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3">
 						<Link
-							to="/eligibility"
+							to="/navigator"
 							className={`inline-flex items-center gap-2 rounded-md bg-yellow-300 px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-yellow-200 active:translate-y-px ${focusRing}`}
 						>
-							Check eligibility <ArrowRight size={16} />
+							Find scholarships <ArrowRight size={16} />
 						</Link>
 						<Link
 							to="/scholarships"

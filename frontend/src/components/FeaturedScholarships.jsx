@@ -10,13 +10,15 @@ import {
 } from "lucide-react";
 import { getScholarships } from "../services/scholarshipService";
 import { CategoryMotifIcon } from "./CategoryMotif";
-import { CablesDoctor, DoodleSquiggleArrow } from "./AnimatedIllustrations";
+import WaitingStudent from "./WaitingStudent";
+import { recallList, rememberList } from "../utils/listMemory";
+import { DoodleSquiggleArrow } from "./AnimatedIllustrations";
 import { ScholarshipCard, CardSkeleton, focusRing } from "./ScholarshipKit";
 import { Reveal } from "./MotionKit";
 
 const LENSES = [
 	{ id: "deadline", label: "Closing soon", params: { sort: "deadline" } },
-	{ id: "amount", label: "Biggest grants", params: { sort: "amount_high" } },
+	{ id: "amount", label: "Biggest amounts", params: { sort: "amount_high" } },
 	{
 		id: "updated",
 		label: "Just updated",
@@ -28,7 +30,7 @@ const DOORS = [
 	{
 		category: "Women",
 		title: "Scholarships for women",
-		sub: "Schemes reserved for women",
+		sub: "For girls and women",
 	},
 	{
 		category: "Need based",
@@ -42,7 +44,7 @@ const DOORS = [
 	},
 	{
 		category: "Merit based",
-		title: "MMy hard work deserves a boost",
+		title: "My hard work deserves a boost",
 		sub: "Awards for academic achievement",
 	},
 	{
@@ -53,13 +55,12 @@ const DOORS = [
 	{
 		category: "Government",
 		title: "Explore government scholarships",
-		sub: "Central and state-funded schemes",
+		sub: "From central and state governments",
 	},
 ];
 
 function lensHref(lens) {
 	const q = new URLSearchParams(lens.params);
-	if (q.get("sort") === "deadline") q.delete("sort");
 	const s = q.toString();
 	return s ? `/scholarships?${s}` : "/scholarships";
 }
@@ -85,22 +86,36 @@ export default function FeaturedScholarships() {
 	}, []);
 
 	useEffect(() => {
-		let alive = true;
-		getScholarships({ ...lens.params, limit: 10 })
-			.then(
-				(res) =>
-					alive &&
-					setState({
-						loading: false,
-						error: !res.success,
-						items: res.data || [],
-					}),
-			)
+		const controller = new AbortController(),
+			params = { ...lens.params, limit: 10 },
+			copy = recallList(params);
+		// The last list shows at once on a return visit and is replaced when the new one arrives.
+		const timer = copy
+			? setTimeout(
+					() => setState({ loading: false, error: false, items: copy.data }),
+					0,
+				)
+			: null;
+		getScholarships(params, { signal: controller.signal, patienceMs: 90000 })
+			.then((res) => {
+				if (controller.signal.aborted) return;
+				clearTimeout(timer);
+				rememberList(params, res);
+				setState({
+					loading: false,
+					error: !res.success,
+					items: res.data || [],
+				});
+			})
 			.catch(
-				() => alive && setState({ loading: false, error: true, items: [] }),
+				() =>
+					!controller.signal.aborted &&
+					!copy &&
+					setState({ loading: false, error: true, items: [] }),
 			);
 		return () => {
-			alive = false;
+			clearTimeout(timer);
+			controller.abort();
 		};
 	}, [lens]);
 
@@ -138,7 +153,9 @@ export default function FeaturedScholarships() {
 	};
 
 	const open = (s) =>
-		navigate(`/scholarships?search=${encodeURIComponent(s.title)}`);
+		navigate(
+			`/scholarships?search=${encodeURIComponent(s.listing?.family?.title || s.listing?.title || s.title)}`,
+		);
 	const { loading, error, items } = state;
 
 	return (
@@ -146,10 +163,7 @@ export default function FeaturedScholarships() {
 			<div className="mx-auto max-w-7xl px-5 sm:px-8">
 				<div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
 					<div>
-						<span className="text-xs font-bold uppercase tracking-wider text-emerald-950/60">
-							Live from the scheme tracker
-						</span>
-						<h2 className="mt-1 font-serif text-3xl leading-tight text-emerald-950 sm:text-4xl md:text-5xl">
+						<h2 className="font-serif text-3xl leading-tight text-emerald-950 sm:text-4xl md:text-5xl">
 							What's{" "}
 							<span className="ud-display font-extrabold underline decoration-yellow-300 decoration-4 underline-offset-4">
 								open right now
@@ -159,7 +173,7 @@ export default function FeaturedScholarships() {
 					<div className="flex items-center gap-2">
 						<div
 							role="tablist"
-							aria-label="Sort the shortlist"
+							aria-label="Which scholarships to show"
 							className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-1 md:mx-0 md:px-0"
 						>
 							{LENSES.map((l) => (
@@ -243,18 +257,21 @@ export default function FeaturedScholarships() {
 							))
 						) : error || items.length === 0 ? (
 							<div className="flex w-full items-center gap-5 rounded-2xl border-[1.5px] border-dashed border-emerald-950/30 bg-white/60 p-6">
-								<CablesDoctor size={72} className="shrink-0" />
+								<WaitingStudent
+									size={96}
+									mood={error ? "worried" : "waiting"}
+								/>
 								<div>
 									<p className="ud-display text-xl font-bold">
 										{error
-											? "The tracker is catching its breath."
-											: "Nothing in this shelf right now."}
+											? "We couldn’t load these just now."
+											: "Nothing here right now."}
 									</p>
 									<Link
 										to="/scholarships"
 										className={`mt-2 inline-flex items-center gap-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
 									>
-										Browse every scheme <ArrowRight size={14} />
+										See all scholarships <ArrowRight size={14} />
 									</Link>
 								</div>
 							</div>
@@ -336,7 +353,7 @@ export default function FeaturedScholarships() {
 											<span className="block font-bold leading-snug">
 												{d.title}
 											</span>
-											<span className="block text-xs font-medium text-emerald-950/55">
+											<span className="block text-sm font-medium text-emerald-950/65">
 												{d.sub}
 											</span>
 										</span>
@@ -350,7 +367,7 @@ export default function FeaturedScholarships() {
 						})}
 						<li className="sm:col-span-2">
 							<Link
-								to="/eligibility"
+								to="/navigator"
 								className={`sk-card group flex h-full min-h-[76px] items-center gap-3.5 rounded-2xl border-[1.5px] border-emerald-950 bg-yellow-200 p-4 shadow-[3px_3px_0_0_#022c22] ${focusRing}`}
 							>
 								<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-emerald-950 bg-white transition-transform duration-300 group-hover:rotate-12">
@@ -360,9 +377,8 @@ export default function FeaturedScholarships() {
 									<span className="block font-bold leading-snug">
 										Not sure where you fit? We'll help.
 									</span>
-									<span className="block text-xs font-medium text-emerald-950/70">
-										Tell us a little about yourself, and we'll find scholarships
-										you may qualify for.
+									<span className="block text-sm font-medium text-emerald-950/75">
+										Tell us a little about yourself and we’ll show what fits.
 									</span>
 								</span>
 								<ArrowRight

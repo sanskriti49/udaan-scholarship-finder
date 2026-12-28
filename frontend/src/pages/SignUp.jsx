@@ -110,7 +110,7 @@ function SignUpContent() {
 	const handleSubmit = async (e) => {
 		e.preventDefault();
 		if (form.password !== form.confirmPassword) {
-			toast.error("Passwords do not match");
+			toast.error("These passwords don’t match yet");
 			return;
 		}
 		if (hasTurnstile && !turnstileToken) {
@@ -229,18 +229,18 @@ function SignUpContent() {
 
 					<div className="mt-4 text-center space-y-1">
 						<h2 className="font-georgia text-2xl xl:text-[1.75rem] leading-snug text-white">
-							Keep your next opportunity close.
+							Fill in your details once.
 						</h2>
-						<p className="text-xs xl:text-sm text-mint-100/70 leading-relaxed max-w-xs mx-auto">
-							Save your shortlist, track your applications, and choose the
-							reminders you want to receive.
+						<p className="text-xs xl:text-sm text-mint-100/85 leading-relaxed max-w-xs mx-auto">
+							We use them to show scholarships that fit you, and to remind you
+							before the last date.
 						</p>
 					</div>
 				</div>
 
-				<div className="relative flex items-center justify-center gap-2 text-mint-100/50 text-xs">
+				<div className="relative flex items-center justify-center gap-2 text-mint-100/80 text-xs">
 					<Sparkles size={13} />
-					<span>No subscription fees. No hidden costs. Ever.</span>
+					<span>No agents, no fees.</span>
 				</div>
 			</div>
 
@@ -254,16 +254,18 @@ function SignUpContent() {
 						Create your account
 					</h1>
 					<p className="text-sm text-emerald-950/90 mb-3 sm:mb-4 leading-relaxed">
-						Free forever for students: no subscription fees, no hidden costs.
+						Free for students. Save scholarships and your details so you only fill them in once.
 					</p>
 
 					<AuthReturnNote />
 					<form onSubmit={handleSubmit} className="space-y-2.5 sm:space-y-3">
 						<div className="space-y-0.5">
-							<label className="text-xs font-semibold text-emerald-900/95">
+							<label htmlFor="signup-name" className="text-sm font-semibold text-emerald-900/95">
 								Full name
 							</label>
 							<input
+								id="signup-name"
+								autoComplete="name"
 								type="text"
 								placeholder="Priya Sharma"
 								required
@@ -274,10 +276,12 @@ function SignUpContent() {
 						</div>
 
 						<div className="space-y-0.5">
-							<label className="text-xs font-semibold text-emerald-900/95">
+							<label htmlFor="signup-email" className="text-sm font-semibold text-emerald-900/95">
 								Email address
 							</label>
 							<input
+								id="signup-email"
+								autoComplete="email"
 								type="email"
 								placeholder="priya@example.com"
 								required
@@ -288,11 +292,13 @@ function SignUpContent() {
 						</div>
 
 						<div className="space-y-0.5">
-							<label className="text-xs font-semibold text-emerald-900/95">
+							<label htmlFor="signup-password" className="text-sm font-semibold text-emerald-900/95">
 								Password
 							</label>
 							<div className="relative">
 								<input
+								id="signup-password"
+								autoComplete="new-password"
 									type={showPassword ? "text" : "password"}
 									placeholder="At least 8 characters"
 									required
@@ -305,7 +311,7 @@ function SignUpContent() {
 								<button
 									type="button"
 									onClick={() => setShowPassword((p) => !p)}
-									className="absolute right-3 top-1/2 -translate-y-1/2 text-forest-900/35 hover:text-forest-900/70 cursor-pointer transition"
+									className="absolute right-3 top-1/2 -translate-y-1/2 text-forest-900/60 hover:text-forest-900/70 cursor-pointer transition"
 									aria-label={showPassword ? "Hide password" : "Show password"}
 								>
 									{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -318,7 +324,7 @@ function SignUpContent() {
 											className={`h-full rounded-full transition-all duration-300 ${passwordStrength.color} ${passwordStrength.width}`}
 										/>
 									</div>
-									<span className="text-[10px] font-semibold text-forest-900/50 min-w-12">
+									<span className="text-xs font-semibold text-forest-900/70 min-w-12">
 										{passwordStrength.label}
 									</span>
 								</div>
@@ -326,13 +332,15 @@ function SignUpContent() {
 						</div>
 
 						<div className="space-y-0.5">
-							<label className="text-xs font-semibold text-emerald-900/95">
+							<label htmlFor="signup-confirm" className="text-sm font-semibold text-emerald-900/95">
 								Confirm password
 							</label>
 							<div className="relative">
 								<input
+								id="signup-confirm"
+								autoComplete="new-password"
 									type={showPassword ? "text" : "password"}
-									placeholder="Repeat password"
+									placeholder="Type it again"
 									required
 									value={form.confirmPassword}
 									onChange={(e) =>
@@ -357,7 +365,7 @@ function SignUpContent() {
 							</div>
 							{form.confirmPassword &&
 								form.confirmPassword !== form.password && (
-									<p className="text-[11px] text-rose-600 font-medium mt-0.5">
+									<p className="text-xs text-rose-600 font-medium mt-0.5">
 										Passwords do not match
 									</p>
 								)}
@@ -394,7 +402,7 @@ function SignUpContent() {
 
 					<div className="flex items-center gap-3 my-2.5 sm:my-3">
 						<div className="flex-1 h-px bg-forest-900/10" />
-						<span className="text-[10px] text-forest-900/40 font-semibold tracking-wide uppercase">
+						<span className="text-xs text-forest-900/60 font-semibold tracking-wide uppercase">
 							or
 						</span>
 						<div className="flex-1 h-px bg-forest-900/10" />
@@ -402,13 +410,13 @@ function SignUpContent() {
 
 					<GoogleButton onClick={handleGoogleClick} loading={googleLoading} />
 
-					<p className="text-center text-xs text-forest-900/60 mt-2.5 sm:mt-3">
+					<p className="text-center text-sm text-forest-900/75 mt-2.5 sm:mt-3">
 						Already have an account?{" "}
 						<Link
 							to={authDestination("/login", searchParams.get("redirect"))}
 							className="text-emerald-700 font-semibold hover:text-emerald-800 hover:underline"
 						>
-							Log in
+							Sign in
 						</Link>
 					</p>
 				</div>

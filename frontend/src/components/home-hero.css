@@ -20,7 +20,7 @@
 }
 .home-hero-kicker {
 	margin: 0 0 22px;
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 700;
 	letter-spacing: 0.12em;
 }
@@ -139,7 +139,7 @@
 	border-right: 2px dashed #f3f6ea;
 }
 .home-scene-sheet-label {
-	font-size: 9px;
+	font-size: 12px;
 	font-weight: 700;
 	letter-spacing: 0.1em;
 	margin: 0 0 19px;
@@ -158,7 +158,7 @@
 	gap: 10px;
 }
 .home-scene-lines span {
-	font-size: 11px;
+	font-size: 12px;
 	padding-bottom: 8px;
 	border-bottom: 1px solid #d7ddcd;
 }
@@ -169,7 +169,7 @@
 }
 .home-scene-sheet-footer {
 	display: block;
-	font-size: 8px;
+	font-size: 12px;
 	letter-spacing: 0.09em;
 	font-weight: 650;
 	margin-top: 16px;
@@ -263,7 +263,7 @@
 	box-shadow: 0 5px 0 #d5dfc9;
 }
 .home-finder-eyebrow {
-	font-size: 9px;
+	font-size: 12px;
 	letter-spacing: 0.1em;
 	font-weight: 650;
 	color: #627555;
@@ -287,7 +287,7 @@
 	background: transparent;
 	border: 0;
 	border-bottom: 2px solid transparent;
-	font-size: 11px;
+	font-size: 12px;
 	color: #64745c;
 	cursor: pointer;
 }
@@ -309,7 +309,7 @@
 	gap: 6px;
 }
 .home-finder-fields label {
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 600;
 }
 .home-finder-fields select,
@@ -384,7 +384,7 @@
 	gap: 8px 16px;
 }
 .home-finder-footnote {
-	font-size: 10px;
+	font-size: 12px;
 	color: #526357;
 	margin: 0;
 }
@@ -393,7 +393,7 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 6px;
-	font-size: 10px;
+	font-size: 12px;
 }
 .home-finder-eligibility a {
 	display: inline-flex;
@@ -462,7 +462,7 @@
 		grid-template-columns: 1.1fr 1fr;
 	}
 	.home-hero-kicker {
-		font-size: 9px;
+		font-size: 12px;
 	}
 	.home-scene-sheet {
 		width: 198px;
@@ -482,7 +482,7 @@
 	}
 	.home-scene-bubble {
 		top: 140px;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.home-scene-bubble strong {
 		font-size: 12px;
@@ -528,7 +528,7 @@
 	}
 	.home-hero-kicker {
 		margin-bottom: 18px;
-		font-size: 9px;
+		font-size: 12px;
 	}
 	.home-hero-intro {
 		margin: 21px 0;
@@ -543,7 +543,7 @@
 		padding: 13px 17px;
 	}
 	.home-hero-guide {
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.home-hero-scene {
 		width: 100%;
@@ -597,9 +597,7 @@
 		height: 39px;
 	}
 	.home-scene-arrow {
-		width: 80px;
-		left: 69px;
-		bottom: 11px;
+		display: none;
 	}
 	.home-finder {
 		padding: 19px 18px 0;
@@ -613,7 +611,7 @@
 		grid-column: 1 / -1;
 	}
 	.home-finder-fields label {
-		font-size: 10px;
+		font-size: 12px;
 	}
 	.home-finder-fields select {
 		font-size: 12px;
@@ -645,7 +643,7 @@
 		width: 77px;
 		height: 77px;
 		right: -3px;
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.home-scene-sticker em {
 		font-size: 15px;
@@ -668,3 +666,16 @@
 		transition: none !important;
 	}
 }
+.home-hero-intro { text-wrap: pretty; }
+.home-scene-sheet i { font-style: normal; }
+.home-scene-sticker { white-space: nowrap; }
+.home-scene-sticker em { font-size: 1.12em; }
+/* Below the sheet, so it points from the list to the student without crossing any words. */
+.home-scene-arrow { left: 205px; bottom: -4px; width: 88px; height: 58px; }
+/* The student stands in front of the sheet here, so the lines keep only the words that stay visible. */
+@media (max-width: 1100px) {
+	.home-scene-sheet i { display: none; }
+	.home-scene-sticker em { font-size: 1.12em; }
+	.home-scene-arrow { display: none; }
+}
+@media (max-width: 350px) { .home-scene-sticker { font-size: 11px; } }

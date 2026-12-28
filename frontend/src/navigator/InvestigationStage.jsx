@@ -10,6 +10,7 @@ import {
 	DoodleSparkle,
 	PaperReader,
 } from "../components/AnimatedIllustrations";
+import { PaperPlane } from "./FlightPath";
 import {
 	STAGES,
 	formatClock,
@@ -105,7 +106,7 @@ export function SceneStage({ mood = "idle", chips = [], children }) {
 			<span className="nv-stage-floor" />
 			{mood === "done" && (
 				<>
-					<span className="nv-stage-stamp">NOTES SAVED</span>
+					<span className="nv-stage-stamp">ALL DONE</span>
 					{BURSTS.map(([dx, dy], i) => (
 						<span
 							key={i}
@@ -142,6 +143,7 @@ export function StageRail({ events = [], busy = false, status = "ready" }) {
 							className={`nv-rail-step is-${state}`}
 							aria-current={state === "active" ? "step" : undefined}
 						>
+							{state === "active" && <PaperPlane size={30} className="nva-plane" />}
 							<span className="nv-rail-dot">
 								{state === "done" ? <Check size={15} strokeWidth={3} /> : i + 1}
 							</span>
@@ -163,7 +165,6 @@ export function StageRail({ events = [], busy = false, status = "ready" }) {
 export function NowLine({ label }) {
 	return (
 		<div className="nv-now" role="status" aria-live="polite" aria-atomic="true">
-			<span className="nv-now-label">Now</span>
 			<span>{label}</span>
 			<span className="nv-dots" aria-hidden="true">
 				<i />

@@ -639,7 +639,7 @@ for (const width of [390, 1440]) {
 		await expect(page.getByRole("button", { name: "Close source note" })).toBeFocused(); await page.keyboard.press("Shift+Tab"); await expect(drawer.getByRole("link")).toBeFocused();
 		await noOverflow(page); await page.keyboard.press("Escape"); await expect(page.getByRole("button", { name: /^Source 1/ })).toBeFocused();
 		await page.locator('.rp-research > summary').click();
-		await page.getByRole("checkbox", { name: "Read the current official guideline" }).check(); await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("aria-valuenow", "1");
+		await page.getByRole("checkbox", { name: "Read this year’s official rules" }).check(); await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("aria-valuenow", "1");
 		await page.screenshot({ path: test.info().outputPath(`navigator-plan-${width}.png`), fullPage: true });
 		const downloaded = page.waitForEvent("download"); await page.getByRole("button", { name: "Save notes" }).click();
 		const file = await downloaded, text = await readPdfText(file); expect(text).toContain("SYNTHETIC TEST ONLY"); expect(text).toContain("https://example.invalid/synthetic-guideline");
@@ -1018,14 +1018,14 @@ for (const width of [390, 1440]) test(`PDF notebook keeps sources, page ranges a
  await expect(page.getByRole('heading', {name:'Application checklist',exact:true})).toBeVisible();
  await page.getByRole('heading', {name:'Application checklist',exact:true}).scrollIntoViewIfNeeded();
  await expect(page.getByRole('heading', {name:'Application checklist',exact:true})).toBeInViewport();
- await page.getByRole('checkbox', {name:'Read the current official guideline',exact:true}).check();
+ await page.getByRole('checkbox', {name:'Read this year’s official rules',exact:true}).check();
  const saved = page.waitForEvent('download');
  await page.getByRole('button', {name:'Save notes',exact:true}).click();
  const download = await saved;
  await download.saveAs(test.info().outputPath('research-notebook.pdf'));
  const text = await readPdfText(download);
  expect(text).toContain('A little research. A clearer next step.');
- expect(text).toContain('[x] Read the current official guideline');
+ expect(text).toContain('[x] Read this year’s official rules');
  expect(text).toContain('Pages 2-3');
  expect(text).toContain('fourth-year renewal');
  expect(text).toContain('https://example.invalid/synthetic-guideline');

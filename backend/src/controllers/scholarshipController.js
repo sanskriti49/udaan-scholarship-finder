@@ -24,6 +24,7 @@ import { publicPolicyVersion } from "../pipeline/core/changes.js";
 import { getPublicUpdateIndex, withPublicUpdateState } from "../services/policyUpdates.js";
 import { createReviewService, ReviewError } from "../pipeline/reviewService.js";
 import { notifyDataChange } from "../pipeline/service.js";
+import { getCatalogue } from "../catalogue/index.js";
 
 const PUBLIC_FILTER = { "publication.state": "published" };
 const HIDDEN_FIELDS = { legacySnapshot: 0, fieldEvidence: 0, dataHash: 0 };
@@ -36,6 +37,29 @@ function withLiveStatus(doc, now = new Date()) {
 
 import { clearScholarshipCache } from "../middlewares/cacheMiddleware.js";
 import { getRedisClient, isRedisAvailable } from "../config/redis.js";
+
+/** Adds what the official text settles to a stored filter: include what it confirms, leave out what it rules out. */
+function withOfficialText(condition, yes, no = []) {
+	const ids = list => list.map(id => new mongoose.Types.ObjectId(id));
+	const widened = yes.length ? { $or: [condition, { _id: { $in: ids(yes) } }] } : condition;
+	return no.length ? { $and: [widened, { _id: { $nin: ids(no) } }] } : widened;
+}
+
+/** Replaces an entry that only repeats another website's listing with the listing it repeats. */
+function resolveRepeats(items, catalogue) {
+	const byId = new Map(items.map(item => [String(item._id), item]));
+	for (const item of items) {
+		const id = String(item._id), stands = catalogue.represents(id);
+		if (stands.length === 1 && stands[0] === id) continue;
+		byId.delete(id);
+		for (const other of stands) {
+			const found = byId.get(other), document = found ?? publicFields(catalogue.document(other));
+			if (document) byId.set(other, { ...document, ...(Number.isFinite(item.score) ? { score: Math.max(item.score, found?.score ?? 0) } : {}) });
+		}
+	}
+	return [...byId.values()];
+}
+const publicFields = document => document && Object.fromEntries(Object.entries(document).filter(([key]) => !Object.hasOwn(HIDDEN_FIELDS, key)));
 
 function escapeRegex(text) {
 	return String(text).replace(/[-[\]{}()*+?.,\\^$|#\s]/g, "\\$&");
@@ -143,17 +167,20 @@ export const getScholarships = async (req, res) => {
 		} = canonicalizeCatalogueQuery(req.query);
 
 		const conditions = [PUBLIC_FILTER];
-		const updateIndex = await getPublicUpdateIndex();
+		const [updateIndex, catalogue] = await Promise.all([getPublicUpdateIndex(), getCatalogue()]);
 
 		let isTextSearch = false;
-		if (search && search.trim()) {
+		const found = catalogue && typeof search === "string" && search.trim() ? catalogue.search(search) : null;
+		if (found) {
+			conditions.push({ _id: { $in: [...found.scores.keys()].map(id => new mongoose.Types.ObjectId(id)) } });
+		} else if (search && search.trim()) {
 			conditions.push({ $text: { $search: search.trim() } });
 			isTextSearch = true;
 		}
 
 		const categories = parseMultiParam(category).filter((c) => c !== "All");
 		if (categories.length > 0) {
-			const catConditions = categories.map(getCategoryCondition);
+			const catConditions = categories.map(cat => catalogue ? withOfficialText(getCategoryCondition(cat), catalogue.categoryMatches(cat)) : getCategoryCondition(cat));
 			if (catConditions.length === 1) {
 				conditions.push(catConditions[0]);
 			} else {
@@ -163,7 +190,7 @@ export const getScholarships = async (req, res) => {
 
 		const levels = parseMultiParam(level).filter((l) => l !== "All");
 		if (levels.length > 0) {
-			const lvlConditions = levels.map(getLevelCondition);
+			const lvlConditions = levels.map(lvl => { const read = catalogue?.levelMatches(lvl); return read ? withOfficialText(getLevelCondition(lvl), read.yes, read.no) : getLevelCondition(lvl); });
 			if (lvlConditions.length === 1) {
 				conditions.push(lvlConditions[0]);
 			} else {
@@ -210,7 +237,8 @@ export const getScholarships = async (req, res) => {
 			{ $match: { $and: conds } },
 			...(isTextSearch ? [{ $addFields: { score: { $meta: "textScore" } } }] : []),
 			{ $limit: maxCandidates + 1 },
-			{ $project: HIDDEN_FIELDS },
+			// Records already held in memory only need their ids from the database.
+			{ $project: catalogue ? { _id: 1, updatedAt: 1, ...(isTextSearch ? { score: 1 } : {}) } : HIDDEN_FIELDS },
 		]);
 
 		let scholarships;
@@ -240,9 +268,17 @@ export const getScholarships = async (req, res) => {
 		if (scholarships.length > maxCandidates) {
 			return res.status(503).json({ success: false, message: "Too many matching scholarships to rank safely. Please narrow your search or filters.", code: "DISCOVERY_CANDIDATE_LIMIT" });
 		}
+		if (catalogue) {
+			const current = item => catalogue.document(item._id)?.updatedAt?.getTime?.() === item.updatedAt?.getTime?.();
+			const changed = scholarships.filter(item => !current(item));
+			const fresh = new Map(changed.length ? (await Scholarship.find({ _id: { $in: changed.map(item => item._id) } }).select(HIDDEN_FIELDS).lean()).map(item => [String(item._id), item]) : []);
+			scholarships = scholarships.map(item => fresh.get(String(item._id)) ?? publicFields(catalogue.document(item._id))).filter(Boolean);
+		}
+		if (found) scholarships = scholarships.map(item => ({ ...item, score: found.scores.get(String(item._id)) }));
+		if (catalogue) scholarships = resolveRepeats(scholarships, catalogue);
 		const ranked = rankDiscovery(scholarships.map(d => withPublicUpdateState(d, updateIndex)), {
 			profile: req.discoveryProfile || {}, search, sort, status,
-			page: pageNum, limit: limitNum, now,
+			page: pageNum, limit: limitNum, now, catalogue,
 		});
 
 		const recentUpdatesCount = updateIndex.count;
@@ -250,6 +286,7 @@ export const getScholarships = async (req, res) => {
 		return res.status(200).json({
 			success: true,
 			...ranked,
+			...(found ? { searchReading: { understood: found.understood, closest: found.closest, corrected: found.corrected } } : {}),
 			count: ranked.data.length,
 			recentUpdatesCount,
 		});
@@ -283,7 +320,10 @@ export const discoverScholarships = async (req, res) => {
 
 export const getFeaturedScholarships = async (req, res) => {
 	try {
-		const updateIndex = await getPublicUpdateIndex();
+		const [updateIndex, catalogue] = await Promise.all([getPublicUpdateIndex(), getCatalogue()]);
+		// Several entries can describe one scheme, so read a few more than are shown.
+		const wanted = 6, limit = catalogue ? wanted * 4 : wanted;
+		const oneEach = items => catalogue ? items.filter((item, at) => items.findIndex(other => catalogue.familyKey(other._id) === catalogue.familyKey(item._id)) === at).slice(0, wanted) : items;
 		let featured = await Scholarship.find({
 			...PUBLIC_FILTER,
 			verified: true,
@@ -291,18 +331,18 @@ export const getFeaturedScholarships = async (req, res) => {
 		})
 			.select(HIDDEN_FIELDS)
 			.sort({ sortDeadline: 1 })
-			.limit(6)
+			.limit(limit)
 			.lean();
 
 		if (featured.length === 0) {
 			featured = await Scholarship.find(PUBLIC_FILTER)
 				.select(HIDDEN_FIELDS)
 				.sort({ sortDeadline: 1 })
-				.limit(6)
+				.limit(limit)
 				.lean();
 		}
 
-		return res.status(200).json({ success: true, data: featured.map((d) => withLiveStatus(withPublicUpdateState(d, updateIndex))) });
+		return res.status(200).json({ success: true, data: oneEach(featured).map((d) => { const item = withLiveStatus(withPublicUpdateState(d, updateIndex)); return catalogue ? catalogue.present(item) : item; }) });
 	} catch (error) {
 		return res
 			.status(500)
@@ -343,12 +383,13 @@ export const getScholarshipById = async (req, res) => {
 				? ScholarshipCycle.find({ schemeKey: scholarship.schemeKey, legacyUnverified: { $ne: true } }).sort({ academicYear: -1 }).lean()
 				: [],
 		]);
-		const updateIndex = await getPublicUpdateIndex();
+		const [updateIndex, catalogue] = await Promise.all([getPublicUpdateIndex(), getCatalogue()]);
+		const item = withLiveStatus(withPublicUpdateState(scholarship, updateIndex));
 
 		return res.status(200).json({
 			success: true,
 			data: {
-				...withLiveStatus(withPublicUpdateState(scholarship, updateIndex)),
+				...(catalogue ? catalogue.present(item) : item),
 				cycles: cycles.map(({ evidence, ...c }) => c),
 				history: history.map(publicPolicyVersion),
 			},
@@ -444,7 +485,7 @@ export const evaluateScholarships = async (req, res) => {
 			...normalizedProfile,
 			documentsHeld: normalizedProfile.documentsHeld.slice().sort(),
 			nationalOnly: profile.state === "All India",
-			evaluatorVersion: 4,
+			evaluatorVersion: 5,
 		};
 		const profileHash = crypto
 			.createHash("sha256")
@@ -473,6 +514,7 @@ export const evaluateScholarships = async (req, res) => {
 			query.state = "All India";
 		}
 
+		const catalogue = await getCatalogue();
 		const candidateScholarships = (await Scholarship.find(query).select(HIDDEN_FIELDS).lean())
 			.map((d) => withLiveStatus(d, now))
 			.filter((d) => d.status !== "closed");
@@ -485,7 +527,7 @@ export const evaluateScholarships = async (req, res) => {
 			const evaluation = evaluateEligibility(profile, scholarship);
 
 			const cardData = {
-				...scholarship,
+				...(catalogue ? catalogue.present(scholarship) : scholarship),
 				evaluation: {
 					isEligible: evaluation.isEligible,
 					status: evaluation.status,
@@ -784,6 +826,17 @@ export const getScholarshipSuggestions = async (req, res) => {
 		const { q } = req.query;
 		if (!q || !q.trim()) {
 			return res.status(200).json({ success: true, count: 0, data: [] });
+		}
+
+		const catalogue = typeof q === "string" ? await getCatalogue() : null;
+		if (catalogue) {
+			const ranked = [...catalogue.search(q).scores].sort((a, b) => b[1] - a[1]), schemes = new Map();
+			for (const [id] of ranked) if (!schemes.has(catalogue.familyKey(id))) schemes.set(catalogue.familyKey(id), catalogue.represents(id)[0]);
+			const data = [...schemes.values()].slice(0, 6).map(id => {
+				const { title, organization, slug, category, amount, deadline, status, tags, state, _id, listing } = catalogue.present(catalogue.document(id));
+				return { _id, title: listing.family?.title ?? listing.title, organization: listing.provider, slug, category, amount, deadline, status, tags, state, officialTitle: title, officialOrganization: organization };
+			});
+			return res.status(200).json({ success: true, count: data.length, data });
 		}
 
 		const cleanedSearch = q.trim().replace(/\s*-\s*/g, "-");

@@ -75,6 +75,11 @@ export function toApplicant(form) {
 
 const yesNo = (value) => (value === true ? "yes" : value === false ? "no" : "");
 const text = (value) => (blank(value) ? "" : String(value));
+/** A stored number outside its possible range is a recording mistake, so it is left for the applicant to fill in. */
+const stored = (field, value) => {
+	const number = blank(value) ? NaN : readNumber(value);
+	return number >= NUMBERS[field].min && number <= NUMBERS[field].max ? text(value) : "";
+};
 
 /** Accepts a search's applicant or a saved profile, including the profile's older field names. */
 export function fromApplicant(source, isState = () => true) {
@@ -89,13 +94,16 @@ export function fromApplicant(source, isState = () => true) {
 		state: value.state && isState(value.state) ? value.state : "",
 		gender: allowed("gender", value.gender) ? value.gender : "",
 		casteCategory: allowed("casteCategory", category) ? category : "",
-		familyIncome: text(value.familyIncome ?? value.income), percentage: text(value.percentage), cgpa: text(value.cgpa), age: text(value.age), studyYear: text(value.studyYear),
+		familyIncome: stored("familyIncome", value.familyIncome ?? value.income), percentage: stored("percentage", value.percentage), cgpa: stored("cgpa", value.cgpa), age: stored("age", value.age), studyYear: stored("studyYear", value.studyYear),
 		hasDisability: yesNo(value.hasDisability), isMinority: yesNo(value.isMinority),
 		communities: (value.communities ?? []).filter((item) => allowed("communities", item)),
 		circumstances: (value.circumstances ?? []).filter((item) => allowed("circumstances", item)),
 		circumstancesComplete: value.circumstancesComplete === true,
 	};
 }
+
+/** Adds saved answers only where the form is blank and the student has not touched the field. */
+export const fillFromProfile = (form, saved, edited = new Set()) => Object.fromEntries(Object.entries(form).map(([field, value]) => [field, edited.has(field) || (Array.isArray(value) ? value.length : value !== "" && value !== false) ? value : saved[field]]));
 
 /** Fields a saved profile can hold. Blank answers are left out so saving never erases one. */
 export function toProfile(form) {

@@ -7,49 +7,49 @@ import StudentDoodles from "../components/StudentDoodles";
 const focusRing = "focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200";
 const STEPS = [
   {
-    id: "discovery", number: "01", title: "Find and shortlist scholarships", category: "Discovery",
-    description: "Build a shortlist you can act on. Start with schemes that match your profile, then check the official requirements before investing time in an application.",
+    id: "discovery", number: "01", title: "Find and shortlist scholarships", category: "Find",
+    description: "Start with scholarships that fit you, then check the official rules before you spend time applying.",
     details: [
-      "Filter by your state, course and level of study. Check category, income and academic requirements for each scheme.",
-      "Read the current official notice. Check the deadline, award amount, renewal rules and whether you can hold other scholarships at the same time.",
-      "Save a manageable shortlist. Note the official application link and deadline for each scholarship, and add reminders to your calendar.",
+      "Add your details and we’ll show what fits. Or filter the full list by state and level of study.",
+      "Read this year’s official notice. Check the last date, the amount, how to renew, and if you can take another scholarship too.",
+      "Save three to five. Turn on reminders so you don’t miss a last date.",
     ],
-    note: "Finish this step when you have a shortlist of eligible schemes with their official links and deadlines.",
-    links: [{ to: "/scholarships", label: "Browse scholarships" }, { to: "/eligibility", label: "Check eligibility" }],
+    note: "You’re done when you have a few scholarships that fit you, with their last dates.",
+    links: [{ to: "/navigator", label: "See what fits me" }, { to: "/scholarships", label: "Browse all scholarships" }],
   },
   {
-    id: "documents", number: "02", title: "Prepare your documents", category: "Paperwork",
-    description: "Use the scheme's document list as your source of truth. Keep readable digital copies in one folder so you can upload them without a last-minute search.",
+    id: "documents", number: "02", title: "Get your papers ready", category: "Papers",
+    description: "Follow the scholarship’s own list. Keep clear copies in one folder so they’re ready to upload.",
     details: [
-      "Start certificates issued by government offices and any required bank verification early. Check the accepted financial year, validity and issuing authority.",
-      "Collect the required identity documents, mark sheets, fee receipts and bank details. Request bonafide or recommendation letters if the scheme asks for them.",
-      "Follow the portal's file type and size limits. Open every scan to check readability, page order and orientation; compare names and dates across documents.",
+      "Start government certificates early, as they can take weeks. Check which year and which office’s certificate is accepted.",
+      "Collect your ID, mark sheets, fee receipt and bank details. Ask your college for a bonafide letter if it’s needed.",
+      "Follow the website’s file type and size limits. Open every scan to check it’s clear and the right way up, and that your name is spelt the same on each.",
     ],
-    note: "The Resources checklist saves your ticks on this device. Use it to keep track while you collect your files.",
-    links: [{ to: "/resources#checklist", label: "Open document checklist" }],
+    note: "Your checklist is saved on this device, so you can come back to it.",
+    links: [{ to: "/documents", label: "Open my papers checklist" }, { to: "/scanner", label: "Check a paper" }],
   },
   {
-    id: "statement", number: "03", title: "Write a personal statement, if required", category: "Statement · Optional",
-    description: "Only write a statement when your chosen scholarship requests one. Follow its prompt and word limit; give a focused, honest account of your goals and experience.",
+    id: "statement", number: "03", title: "Write a personal statement, if they ask", category: "Statement (optional)",
+    description: "Only some scholarships ask for one. Answer their question, stay within the word limit, and be honest.",
     details: [
-      "Answer the actual prompt. Explain your goals and how the scholarship would help with your studies.",
-      "Use specific examples of your work, responsibilities or challenges. Describe what you did and the result, using numbers where they are accurate.",
-      "Proofread your draft and ask someone you trust to review it. Request recommendation letters separately if they are required.",
+      "Say what you want to study and how the money would help.",
+      "Give real examples: what you did and what came of it.",
+      "Read it again, then ask someone you trust to read it too.",
     ],
-    note: "No statement in the requirements? Choose 'Not required for my scholarship' on the Resources roadmap to complete this step.",
-    links: [{ to: "/application-guide", label: "Read statement guide" }],
+    note: "Not asked for one? Skip this step.",
+    links: [{ to: "/application-guide", label: "Help me write it" }],
   },
   {
-    id: "submission", number: "04", title: "Verify and submit without errors", category: "Final submit",
-    description: "Take one final pass through the application on the official portal. Leave time to fix upload errors and confirm that the application was submitted, rather than saved as a draft.",
+    id: "submission", number: "04", title: "Check everything and send it", category: "Send",
+    description: "Go through it once more on the official website. Leave a day or two in case an upload fails.",
     details: [
-      "Compare your name, date of birth, course and bank details with your supporting documents. Check all required fields and declarations.",
-      "Preview every uploaded file. Confirm that it is the correct document, readable and within the portal's format and size limits.",
-      "Review the final preview, then submit before the deadline. Save the application ID and acknowledgement receipt as a PDF or screenshot.",
-      "Check the portal for verification updates and any correction requests. Note deadlines for institution verification or follow-up actions if the scheme specifies them.",
+      "Check your name, date of birth, course and bank details against your papers.",
+      "Open every file you uploaded. Is it the right one, and can you read it?",
+      "Send it before the last date. Make sure it says submitted, not draft. Save the application number and receipt.",
+      "Keep checking the website afterwards. Your college may need to approve it, or you may be asked to fix something.",
     ],
-    note: "Finish this step when the portal confirms submission and you have saved the acknowledgement. Submission does not guarantee an award.",
-    links: [{ to: "/resources#portals", label: "Find official portals" }, { to: "/resources#roadmap", label: "Return to your roadmap" }],
+    note: "You’re done when you have the receipt. Sending it doesn’t mean you’ve been chosen yet.",
+    links: [{ to: "/resources#portals", label: "Official websites" }, { to: "/saved", label: "My saved scholarships" }],
   },
 ];
 
@@ -70,16 +70,15 @@ export default function HowToApply() {
       <PageStyles />
       <header className="mx-auto max-w-7xl px-5 pb-12 pt-12 sm:px-8 sm:pt-20">
         <Link to="/resources#roadmap" className={`inline-flex items-center gap-2 text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}>
-          <ArrowLeft size={16} /> Back to your roadmap
+          <ArrowLeft size={16} /> Back to Resources
         </Link>
         <div className="mt-10 grid items-center gap-8 lg:grid-cols-[1.1fr_1fr] lg:gap-12">
           <div className="max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-widest text-emerald-950/60">Student application guide</p>
-            <h1 className="mt-4 font-georgia text-5xl leading-[1.05] sm:text-6xl">From your first shortlist to submitted.</h1>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-emerald-950/75">Four steps to help you prepare and apply. Start at the beginning, or jump to the help you need right now.</p>
+            <h1 className="font-georgia text-4xl leading-[1.05] sm:text-6xl">How to apply for a scholarship</h1>
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-emerald-950/75">Four steps, from finding one to sending your application. Start at the top, or jump to the step you’re on.</p>
             <aside className="relative mt-8 max-w-lg border-l-4 border-yellow-400 pl-5">
-              <Stamp tilt={-3} className="text-xs">Before you begin</Stamp>
-              <p className="mt-3 text-sm leading-relaxed text-emerald-950/75">Every scheme has its own rules. Check the current official notice for deadlines, documents and application requirements.</p>
+              <Stamp tilt={-3} className="text-xs">Good to know</Stamp>
+              <p className="mt-3 text-sm leading-relaxed text-emerald-950/75">Every scholarship has its own rules. If this guide and the official notice disagree, follow the notice.</p>
             </aside>
           </div>
           <StudentDoodles scene="journey" />
@@ -93,7 +92,6 @@ export default function HowToApply() {
           <section key={step.id} id={step.id} tabIndex={-1} aria-labelledby={`${step.id}-title`} className="grid scroll-mt-28 grid-cols-[3rem_minmax(0,1fr)] gap-x-4 border-b border-emerald-950/20 py-12 sm:grid-cols-[5rem_minmax(0,1fr)] lg:grid-cols-[7rem_minmax(0,5fr)_minmax(0,6fr)] lg:gap-x-8 lg:py-16">
             <span aria-hidden className="font-georgia text-5xl leading-none text-emerald-950/25 sm:text-7xl">{step.number}</span>
             <div>
-              <p className="mb-2 text-sm font-semibold text-emerald-950/60">{step.category}</p>
               <h2 id={`${step.id}-title`} className="font-georgia text-3xl leading-snug sm:text-4xl">{step.title}</h2>
               <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-emerald-950/80">{step.description}</p>
             </div>
@@ -112,10 +110,10 @@ export default function HowToApply() {
       <footer className="bg-emerald-950 text-white">
         <div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-16 sm:px-8 md:flex-row md:items-center md:justify-between">
           <div className="max-w-xl">
-            <h2 className="font-georgia text-4xl leading-[1.05]">Keep your next step in sight.</h2>
-            <p className="mt-4 text-base leading-relaxed text-emerald-50/80">Return to Resources to track your documents and mark each roadmap step as complete.</p>
+            <h2 className="font-georgia text-4xl leading-[1.05]">Ready to start?</h2>
+            <p className="mt-4 text-base leading-relaxed text-emerald-50/80">Add your details and see which scholarships fit you.</p>
           </div>
-          <Link to="/resources#roadmap" className={`inline-flex items-center justify-center gap-2 self-start rounded-md bg-yellow-300 px-6 py-3 text-sm font-semibold text-emerald-950 hover:bg-yellow-200 ${focusRing}`}>Back to your roadmap <ArrowRight size={16} /></Link>
+          <Link to="/navigator" className={`inline-flex items-center justify-center gap-2 self-start rounded-md bg-yellow-300 px-6 py-3 text-sm font-semibold text-emerald-950 hover:bg-yellow-200 ${focusRing}`}>See what fits me <ArrowRight size={16} /></Link>
         </div>
       </footer>
     </div>

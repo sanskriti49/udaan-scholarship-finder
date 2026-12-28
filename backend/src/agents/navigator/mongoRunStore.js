@@ -6,9 +6,9 @@ import { mayRetryIntent } from "./executionBudgets.js";
 const OPTIONS = { maxTimeMS: 3000, writeConcern: { w: "majority" } };
 const LIVE = { $gt: ["$expiresAt", "$$NOW"] };
 const LEASE_LIVE = { $gt: ["$lease.until", "$$NOW"] };
-const retry = () => new NavigatorError("RUN_CONFLICT", "This investigation changed. Reload its current state.");
+const retry = () => new NavigatorError("RUN_CONFLICT", "Something changed while you were away. Reload to see the latest.");
 const lost = () => new NavigatorError("LEASE_LOST", "This execution no longer owns the investigation.");
-const missing = () => new NavigatorError("RUN_NOT_FOUND", "The investigation is unavailable.");
+const missing = () => new NavigatorError("RUN_NOT_FOUND", "This question is unavailable. It may have been deleted or expired.");
 const dbFailure = () => new NavigatorError("PERSISTENCE_UNAVAILABLE", "Navigator storage is unavailable. No further model calls are allowed.");
 const clone = value => structuredClone(value);
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -22,7 +22,12 @@ const DISPATCH_LEASE_FREE = { $lte: [{ $ifNull: ["$lease.until", new Date(0)] },
 const MAX_DISPATCH_SLICES = 5;
 const DISPATCH_WINDOW_MS = 10 * 60 * 1000;
 const DISPATCH_LIVE = { $gt: ["$dispatch.deadlineAt", "$$NOW"] };
-const dispatchTimeout = { code: "QUEUE_TIMEOUT", message: "Background research reached its waiting limit. Continue from saved progress." };
+const dispatchTimeout = { code: "QUEUE_TIMEOUT", message: "This took too long to start. Your progress is saved, so you can continue." };
+
+/** Records that a field was answered while the run was paused, so the results can say so. */
+const answeredSources = (run, resume) => run.applicant && Object.keys(resume.answers).length ? { applicant: { ...run.applicant,
+	sources: { ...run.applicant.sources, ...Object.fromEntries(Object.keys(resume.answers).map(field => [field, 'answered'])) } } } : {};
+const literal = patch => Object.fromEntries(Object.entries(patch).map(([key, value]) => [key, { $literal: value }]));
 
 export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } = {}) {
 	if (!db?.collection || !Number.isInteger(leaseMs) || leaseMs < 1000 || leaseMs > 120000 || !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 14) throw new NavigatorError("INVALID_CONFIGURATION", "Configure a database and bounded run retention and lease.");
@@ -142,16 +147,17 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				return result.cooldownUntil;
 			});
 		},
-		async create({ ownerId, requestId, goal, profile, conversation = [], provider, model, limits, workflow = null, background = false }) {
+		async create({ ownerId, requestId, goal, profile, conversation = [], useSavedProfile = true, applicant = null, provider, model, limits, workflow = null, background = false }) {
 			return call(async () => {
 				parseContract(ownerSchema, ownerId);
-				({ requestId, goal, profile, conversation } = parseContract(startRunSchema, { requestId, goal, profile, conversation }));
+				({ requestId, goal, profile, conversation, useSavedProfile } = parseContract(startRunSchema, { requestId, goal, profile, conversation, useSavedProfile }));
 				if (typeof provider !== "string" || !/^[a-z][a-z0-9_-]{0,30}$/.test(provider) || typeof model !== "string" || !model || model.length > 150
 					|| !Number.isInteger(limits?.maxModelCalls) || limits.maxModelCalls < 1 || limits.maxModelCalls > 6 || !Number.isInteger(limits?.maxToolCalls) || limits.maxToolCalls < 1 || limits.maxToolCalls > 12) throw new NavigatorError("INVALID_CONFIGURATION", "Configure a pinned model and bounded lifetime run limits.");
 				if (workflow != null && !['catalogue_v1', 'adaptive_v2'].includes(workflow)) throw new NavigatorError("INVALID_CONFIGURATION", "Unknown research workflow.");
 				const input = { goal, profile, conversation };
 				const projection = { requestHash: 1, requestInputHash: 1, provider: 1, model: 1, limits: 1, workflow: 1 };
-				const requestInputHash = hash(JSON.stringify(stable(input)));
+				// The request is hashed as sent, so a retry still matches after the saved profile changes.
+				const requestInputHash = hash(JSON.stringify(stable({ ...input, ...(useSavedProfile ? {} : { useSavedProfile }) })));
 				const sameInput = saved => saved.requestInputHash ? saved.requestInputHash === requestInputHash
 					: saved.requestHash === startHash({ ...saved, ...input });
 				const previous = await runs.findOne({ ownerId, requestId }, { maxTimeMS: 3000, projection });
@@ -159,7 +165,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					if (!sameInput(previous)) throw new NavigatorError("IDEMPOTENCY_CONFLICT", "This request ID was already used for a different investigation.");
 					return this.getPublic(ownerId, previous._id);
 				}
-				const run = { _id: randomUUID(), ownerId, requestId, requestInputHash, goal, conversation: clone(conversation), privateProfile: clone(profile), provider, model, limits: clone(limits), ...(workflow ? { workflow } : {}),
+				const run = { _id: randomUUID(), ownerId, requestId, requestInputHash, goal, conversation: clone(conversation), privateProfile: clone(applicant?.profile ?? profile), ...(applicant ? { applicant: clone(applicant.summary) } : {}), provider, model, limits: clone(limits), ...(workflow ? { workflow } : {}),
 					status: background ? "queued" : "ready", revision: 0, _version: 0, lease: null, checkpointVersion: 1,
 					usage: { modelCalls: 0, toolCalls: 0, reportedModelCalls: 0, inputTokens: 0, outputTokens: 0, tokenUsageIncomplete: false },
 					events: [], checkpoints: [], pendingCheckpointWrites: [], pendingResume: null, clarification: null, plan: null, error: null };
@@ -185,7 +191,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				const run = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision, status: before.status,
 					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $not: [DISPATCH_LIVE] }] } }, {
 					$set: { dispatch, status: "queued", error: null, lease: null,
-						...(resume ? { privateProfile: { ...before.privateProfile, ...resume.answers },
+						...(resume ? { privateProfile: { ...before.privateProfile, ...resume.answers }, ...answeredSources(before, resume),
 							pendingResume: { skip: resume.skip, resolvedFields: Object.keys(resume.answers) } } : {}) },
 					$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: { checkpoints: 0, pendingCheckpointWrites: 0 } });
@@ -215,7 +221,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, OPTIONS);
 				await runs.updateOne({ ...filter, "dispatch.slices": { $gte: MAX_DISPATCH_SLICES } }, {
-					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "Research paused after repeated interruptions. Continue from saved progress." } },
+					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "We were interrupted a few times. Your progress is saved, so you can continue." } },
 					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, OPTIONS);
 				return null;
@@ -231,7 +237,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 				const result = await runs.findOneAndUpdate({ ...owned(ownerId, runId), revision,
 					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $or: [{ $eq: [{ $ifNull: ["$dispatch.id", null] }, null] }, { $not: [DISPATCH_LIVE] }] }] } }, [
 					{ $set: { status: "running", dispatch: null, lease: { token: { $literal: token }, until: { $add: ["$$NOW", leaseMs] } }, error: null, pendingCheckpointWrites: [],
-						...(resume ? { privateProfile: { $literal: { ...run.privateProfile, ...resume.answers } },
+						...(resume ? { privateProfile: { $literal: { ...run.privateProfile, ...resume.answers } }, ...literal(answeredSources(run, resume)),
 							pendingResume: { $literal: { skip: resume.skip, resolvedFields: Object.keys(resume.answers) } } } : {}),
 						revision: { $add: ["$revision", 1] }, _version: { $add: ["$_version", 1] }, updatedAt: "$$NOW" } },
 				], { ...OPTIONS, returnDocument: "after", includeResultMetadata: false, projection: CONTROL });
@@ -350,7 +356,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 					...scope, "dispatch.id": { $exists: true }, status: { $nin: ["completed", "cancelled"] }, "dispatch.slices": { $gte: MAX_DISPATCH_SLICES },
 					$expr: { $and: [LIVE, DISPATCH_LEASE_FREE] },
 				}, {
-					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "Research paused after repeated interruptions. Continue from saved progress." } },
+					$set: { status: "interrupted", lease: null, error: { code: "EXECUTION_LIMIT", message: "We were interrupted a few times. Your progress is saved, so you can continue." } },
 					$unset: { dispatch: "" }, $inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 				}, OPTIONS);
 				let expiredLeases = { modifiedCount: 0 };
@@ -359,7 +365,7 @@ export function createMongoRunStore({ db, leaseMs = 60000, retentionDays = 7 } =
 						...scope, status: "running",
 						$expr: { $and: [LIVE, DISPATCH_LEASE_FREE, { $or: [{ $eq: [{ $ifNull: ["$dispatch.id", null] }, null] }, { $not: [DISPATCH_LIVE] }] }] },
 					}, {
-						$set: { status: "interrupted", lease: null, dispatch: null, error: { code: "LEASE_EXPIRED", message: "The previous execution stopped before finishing. Resume from saved progress." } },
+						$set: { status: "interrupted", lease: null, dispatch: null, error: { code: "LEASE_EXPIRED", message: "We were interrupted before finishing. Your progress is saved, so you can continue." } },
 						$inc: { revision: 1, _version: 1 }, $currentDate: { updatedAt: true },
 					}, OPTIONS);
 				}

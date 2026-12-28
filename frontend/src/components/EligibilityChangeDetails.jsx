@@ -9,16 +9,16 @@ function Source({ evidence, label }) {
 
 export default function EligibilityChangeDetails({ impact, onNavigate }) {
 	if (!Array.isArray(impact?.changes) || !impact.changes.length) return null;
-	const label = { passed: "Now passes", failed: "No longer passes", unknown: "More information needed" };
+	const label = { passed: "You now fit this rule", failed: "You no longer fit this rule", unknown: "We need more from you" };
 	return <details className="nc-impact"><summary>See what changed for you</summary>
 		{impact.changes.map(change => <section key={change.ruleId}>
-			<strong>{label[change.currentStatus] || "Check changed"}</strong>
-			<dl><dt>Before</dt><dd>{change.oldRequirement}</dd><dt>Now</dt><dd>{change.newRequirement}</dd><dt>Saved answer</dt><dd>{change.profileValue}</dd></dl>
-			<Source evidence={change.oldEvidence} label="Previous source" /><Source evidence={change.newEvidence} label="Updated source" />
+			<strong>{label[change.currentStatus] || "This rule changed"}</strong>
+			<dl><dt>Before</dt><dd>{change.oldRequirement}</dd><dt>Now</dt><dd>{change.newRequirement}</dd><dt>Your answer</dt><dd>{change.profileValue}</dd></dl>
+			<Source evidence={change.oldEvidence} label="Earlier wording" /><Source evidence={change.newEvidence} label="New wording" />
 		</section>)}
-		{impact.remainingUnknown?.length > 0 && <section><strong>Still needs review</strong><ul>{impact.remainingUnknown.map(check => <li key={check.ruleId}>{check.requirement || check.description}</li>)}</ul></section>}
-		{impact.remainingFailed?.length > 0 && <section><strong>Still does not pass</strong><ul>{impact.remainingFailed.map(check => <li key={check.ruleId}>{check.requirement || check.description}</li>)}</ul></section>}
+		{impact.remainingUnknown?.length > 0 && <section><strong>We still can’t tell</strong><ul>{impact.remainingUnknown.map(check => <li key={check.ruleId}>{check.requirement || check.description}</li>)}</ul></section>}
+		{impact.remainingFailed?.length > 0 && <section><strong>Still doesn’t fit</strong><ul>{impact.remainingFailed.map(check => <li key={check.ruleId}>{check.requirement || check.description}</li>)}</ul></section>}
 		<p>{impact.caveat}</p>
-		<Link to="/eligibility" onClick={onNavigate}>Review your saved profile ↗</Link>
+		<Link to="/navigator" onClick={onNavigate}>Check your saved details ↗</Link>
 	</details>;
 }

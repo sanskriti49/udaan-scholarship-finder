@@ -35,7 +35,7 @@ export function memoryCatalogue(schemes, { snapshots = [], fail = () => false } 
 		},
 		async load(ids) { guard('load', ids.length); return structuredClone(schemes.filter(item => ids.includes(String(item._id))).map(item => ({ ...item, _id: String(item._id) }))); },
 		async snapshotVersions(urls) { guard('snapshotVersions', urls.length); return new Map(snapshots.filter(item => urls.includes(item.url)).map(item => [item.url, { id: String(item._id), textHash: item.textHash }])); },
-		async snapshots(ids) { guard('snapshots', ids.length); return structuredClone(snapshots.filter(item => ids.includes(String(item._id)))); },
+		async snapshots(ids) { guard('snapshots', ids.length); return structuredClone(snapshots.filter(item => ids.includes(String(item._id))).map(item => ({ ...item, _id: String(item._id) }))); },
 	};
 }
 export { DiscoveryError };

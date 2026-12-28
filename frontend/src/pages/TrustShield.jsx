@@ -14,77 +14,74 @@ const focusRing =
 	"focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200 focus-visible:ring-offset-0";
 
 const SIDE_COL = "lg:grid-cols-[18rem_1fr]";
+const toneOf = (score) => (score >= 70 ? "#2d6a4f" : score >= 40 ? "#f59e0b" : "#e11d48");
 
 const PRESETS = [
 	{
-		label: "Official NSP portal",
+		label: "A real government portal",
 		type: "url",
 		val: "https://scholarships.gov.in",
-		desc: "Central government portal",
 	},
 	{
-		label: "Fee request on WhatsApp",
+		label: "A WhatsApp message asking for a fee",
 		type: "text",
 		val: "PM Scholarship 2025: All eligible 10th and 12th pass students get ₹25,000 direct bank transfer. Registration fee ₹499 via UPI to verify bank account. Send Aadhaar on WhatsApp 9876543210.",
-		desc: "Forward that asks for a fee and Aadhaar",
 	},
 	{
-		label: "Tata Trusts",
+		label: "A known foundation",
 		type: "url",
 		val: "https://www.tatatrusts.org",
-		desc: "Established philanthropic foundation",
 	},
 	{
-		label: "Lookalike domain",
+		label: "A copycat website",
 		type: "url",
 		val: "http://pm-scholarship-yojana2025.online/apply",
-		desc: "Unofficial ending, no HTTPS",
 	},
 ];
 
 const SCAN_STEPS = [
-	"Reading the domain and message",
-	"Matching against the official registry",
-	"Looking for fee, UPI and OTP traps",
-	"Scoring what we found",
+	"Reading what you pasted",
+	"Comparing with official websites",
+	"Looking for fees, UPI and OTP requests",
+	"Putting the answer together",
 ];
 
 const VERDICTS = {
 	VERIFIED_OFFICIAL: {
 		headline: "This is an official government portal.",
 		summary:
-			"The address ends in .gov.in or .nic.in, endings that only government bodies can register.",
+			"The address ends in .gov.in or .nic.in. Only government offices can use those endings.",
 		stamp: "Official",
 		tilt: -6,
 		panel: "bg-emerald-50 border-emerald-950",
-		stampClass: "border-emerald-700 text-emerald-800",
+		stampClass: "",
 	},
 	VERIFIED_CSR: {
 		headline: "This belongs to a known foundation.",
 		summary:
-			"It matches a registered corporate or charitable foundation on our list, and we found no scam patterns in what you pasted.",
+			"It matches a foundation on our list, and nothing in what you pasted looks like a scam.",
 		stamp: "Verified",
 		tilt: -6,
 		panel: "bg-emerald-50 border-emerald-950",
-		stampClass: "border-emerald-700 text-emerald-800",
+		stampClass: "",
 	},
 	HIGH_RISK_SUSPICIOUS: {
 		headline: "Don\u2019t pay or send anything.",
 		summary:
-			"Government and genuine CSR scholarships never charge a fee, ask for a UPI payment, or promise cash before you apply. This matches how scams work.",
+			"Real scholarships don’t ask for a fee or a UPI payment, or promise cash before you apply. This looks like a scam.",
 		stamp: "Do not pay",
 		tilt: 6,
 		panel: "bg-rose-50 border-rose-700",
-		stampClass: "border-rose-700 text-rose-700",
+		stampClass: "ud-stamp-bad",
 	},
 	UNVERIFIED: {
 		headline: "We can\u2019t confirm this source.",
 		summary:
-			"It isn\u2019t on our official list. It could be a blog, an aggregator or a private listing. Find the scheme on the ministry\u2019s own website before you upload any documents.",
-		stamp: "Unverified",
+			"It isn\u2019t on our list. It could be a blog or a private website. Find the scholarship on the official website before you share any papers.",
+		stamp: "Not sure",
 		tilt: -6,
 		panel: "bg-yellow-50 border-emerald-950/30",
-		stampClass: "border-amber-700 text-amber-800",
+		stampClass: "ud-stamp-unsure",
 	},
 };
 
@@ -96,11 +93,10 @@ const SEVERITY = {
 
 const registryDot = (type = "") => {
 	const t = type.toLowerCase();
-	if (t.includes("central") || t.includes("sovereign") || t.includes("gov"))
-		return "bg-emerald-950";
-	if (t.includes("csr") || t.includes("corp") || t.includes("tata"))
-		return "bg-yellow-400";
 	if (t.includes("state")) return "bg-emerald-600";
+	if (t.includes("central") || t.includes("gov")) return "bg-emerald-950";
+	if (t.includes("foundation"))
+		return "bg-yellow-400";
 	return "bg-emerald-950/40";
 };
 
@@ -138,18 +134,18 @@ export default function TrustShield() {
 		try {
 			const res = await scanLinkOrContent({ url, text });
 			if (!res.success) {
-				toast.error(res.message || "The scan didn\u2019t finish. Try again.");
+				toast.error(res.message || "The check didn\u2019t finish. Try again.");
 				return;
 			}
 			setResult(res.result);
 			setScanId((n) => n + 1);
 			const v = res.result.verdict;
 			if (v === "VERIFIED_OFFICIAL" || v === "VERIFIED_CSR") {
-				toast.success("Official or recognised source.");
+				toast.success("This looks official.");
 			} else if (v === "HIGH_RISK_SUSPICIOUS") {
-				toast.error("High risk. Read the red flags before you do anything.");
+				toast.error("Careful. Read the warnings before you do anything.");
 			} else {
-				toast.info("We couldn\u2019t verify this source.");
+				toast.info("We couldn\u2019t confirm this one.");
 			}
 		} catch (err) {
 			toast.error(
@@ -190,74 +186,24 @@ export default function TrustShield() {
 			<PageStyles />
 			<MotionStyles />
 
-			<section className="mx-auto max-w-7xl px-5 pt-12 pb-16 sm:px-8 md:pt-20">
-				<div className="grid items-center gap-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
-					<div>
+			<section className="mx-auto max-w-7xl px-5 pt-12 pb-20 sm:px-8 md:pt-16">
+				<div className="grid items-start gap-x-16 gap-y-14 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
+					<div ref={scannerRef} className="min-w-0 scroll-mt-24">
 						<h1
-							className="font-bricolage-grotesque  text-[2.5rem] font-medium leading-[1.06] tracking-tight sm:text-5xl lg:text-6xl"
+							className="font-bricolage-grotesque text-4xl font-medium leading-[1.08] tracking-tight sm:text-5xl"
 							style={{ textWrap: "balance" }}
 						>
-							Got a scholarship link or forward? Check it before you reply.
+							Is this scholarship real? Check before you reply.
 						</h1>
-						<p className="mt-5 max-w-[52ch] text-base leading-relaxed text-emerald-950/75 sm:text-lg">
-							Paste it below. We compare the address with official portals and
-							look for fee, UPI and Aadhaar demands. Real government
-							scholarships don&rsquo;t charge you to apply.
-						</p>
-					</div>
-
-					<HeroScamDemo
-						onScan={() => {
-							applyPreset(PRESETS[1]);
-							scannerRef.current?.scrollIntoView({
-								behavior: "smooth",
-								block: "start",
-							});
-						}}
-					/>
-				</div>
-			</section>
-
-			<div className="mx-auto max-w-7xl space-y-24 px-5 sm:px-8">
-				<section
-					ref={scannerRef}
-					className={`grid scroll-mt-8 gap-10 lg:gap-14 ${SIDE_COL}`}
-				>
-					<div className="lg:sticky lg:top-8 lg:self-start">
-						<h2 className="font-serif text-3xl leading-tight">
-							Check a link or a message
-						</h2>
-						<p className="mt-3 text-sm leading-relaxed text-emerald-950/70">
-							Paste a website address, or the text of a WhatsApp forward or SMS.
-							We don&rsquo;t store what you paste.
+						<p className="mt-4 max-w-[56ch] text-base leading-relaxed text-emerald-950/75 sm:text-lg">
+							Paste a website address or a message someone sent you. We’ll tell
+							you if it looks official or like a scam. We don’t store what you
+							paste.
 						</p>
 
-						<p className="mt-8 text-sm font-semibold">Try an example</p>
-						<ul className="mt-2 divide-y divide-emerald-950/10 border-y border-emerald-950/10">
-							{PRESETS.map((p) => (
-								<li key={p.label}>
-									<button
-										type="button"
-										onClick={() => applyPreset(p)}
-										disabled={analyzing}
-										className={`group w-full cursor-pointer py-3 text-left disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
-									>
-										<span className="block text-sm font-semibold underline-offset-4 group-hover:underline">
-											{p.label}
-										</span>
-										<span className="block text-xs text-emerald-950/60">
-											{p.desc}
-										</span>
-									</button>
-								</li>
-							))}
-						</ul>
-					</div>
-
-					<div>
 						<form
 							onSubmit={handleAnalyze}
-							className="rounded-lg border-[1.5px] border-emerald-950 bg-white focus-within:ring-4 focus-within:ring-yellow-200"
+							className="mt-8 rounded-lg border-[1.5px] border-emerald-950 bg-white focus-within:ring-4 focus-within:ring-yellow-200"
 						>
 							<div
 								role="tablist"
@@ -266,7 +212,7 @@ export default function TrustShield() {
 							>
 								{[
 									{ id: "url", label: "Website address" },
-									{ id: "text", label: "Message text" },
+									{ id: "text", label: "Message" },
 								].map((tab) => (
 									<button
 										key={tab.id}
@@ -291,7 +237,7 @@ export default function TrustShield() {
 										type="text"
 										inputMode="url"
 										aria-label="Website address to check"
-										placeholder="https://"
+										placeholder="For example, scholarships.gov.in"
 										value={urlInput}
 										onChange={(e) => setUrlInput(e.target.value)}
 										className="w-full bg-transparent py-1 text-base font-medium text-emerald-950 placeholder:text-emerald-950/35 focus:outline-none"
@@ -309,8 +255,8 @@ export default function TrustShield() {
 							</div>
 
 							<div className="flex items-center justify-between gap-3 border-t border-emerald-950/15 px-5 py-3">
-								<p className="text-xs text-emerald-950/60">
-									Checks take a few seconds.
+								<p className="text-sm text-emerald-950/65">
+									Takes a few seconds.
 								</p>
 								<button
 									type="submit"
@@ -332,6 +278,23 @@ export default function TrustShield() {
 							</div>
 						</form>
 
+						<div className="mt-4 flex flex-wrap items-center gap-2">
+							<span className="mr-1 text-sm text-emerald-950/70">
+								Or try an example:
+							</span>
+							{PRESETS.map((p) => (
+								<button
+									key={p.label}
+									type="button"
+									onClick={() => applyPreset(p)}
+									disabled={analyzing}
+									className={`cursor-pointer rounded-full border-[1.5px] border-emerald-950/25 bg-white px-3.5 py-2 text-left text-sm font-semibold transition-colors hover:border-emerald-950 disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+								>
+									{p.label}
+								</button>
+							))}
+						</div>
+
 						<div className="mt-6 empty:mt-0">
 							<VerifyingCard active={analyzing} steps={SCAN_STEPS} />
 						</div>
@@ -346,7 +309,7 @@ export default function TrustShield() {
 									slam
 									delay={0.2}
 									tilt={verdict.tilt}
-									className={`absolute -top-4 right-4 bg-white/80 text-sm sm:text-base ${verdict.stampClass}`}
+									className={`ud-stamp-solid absolute -top-4 right-4 bg-white text-sm sm:text-base ${verdict.stampClass}`}
 								>
 									{verdict.stamp}
 								</Stamp>
@@ -368,17 +331,12 @@ export default function TrustShield() {
 											</span>
 										</p>
 										<div>
-											<p className="text-sm font-semibold">Trust score</p>
+											<p className="text-sm font-semibold">How safe it looks</p>
 											<div className="sk-meter mt-1.5 w-40" aria-hidden>
 												<span
 													style={{
 														width: `${Math.max(4, result.score || 0)}%`,
-														background:
-															result.score >= 70
-																? "#2d6a4f"
-																: result.score >= 40
-																	? "#f59e0b"
-																	: "#e11d48",
+														background: toneOf(result.score || 0),
 													}}
 												/>
 											</div>
@@ -415,7 +373,7 @@ export default function TrustShield() {
 									<div className="flex flex-col gap-3 border-t border-emerald-950/15 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
 										<div>
 											<p className="text-sm text-emerald-950/65">
-												This matches a scheme listed on Udaan
+												This matches a scholarship on Udaan
 											</p>
 											<p className="font-semibold">
 												{result.crossReferencedScheme.title}
@@ -457,18 +415,31 @@ export default function TrustShield() {
 							</section>
 						)}
 					</div>
-				</section>
 
+					<div className="lg:pt-6">
+						<HeroScamDemo
+							onScan={() => {
+								applyPreset(PRESETS[1]);
+								scannerRef.current?.scrollIntoView({
+									behavior: "smooth",
+									block: "start",
+								});
+							}}
+						/>
+					</div>
+				</div>
+			</section>
+
+			<div className="mx-auto max-w-7xl space-y-24 px-5 sm:px-8">
 				<section>
 					<div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
 						<div>
 							<h2 className="font-serif text-3xl leading-tight">
-								Official portals
+								Websites you can trust
 							</h2>
 							<p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-emerald-950/70">
-								Government and foundation sites we match against. If a link
-								isn&rsquo;t here, treat it as unverified until you&rsquo;ve
-								checked it.
+								The government and foundation websites we compare with. If a link
+								isn’t here, check it before you trust it.
 							</p>
 						</div>
 						<Link
@@ -494,23 +465,23 @@ export default function TrustShield() {
 						{registry.map((item, idx) => (
 							<div
 								key={idx}
-								className="grid gap-x-6 gap-y-1 border-b border-emerald-950/15 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_9rem_6rem] md:items-center"
+								className="grid gap-x-6 gap-y-1 border-b border-emerald-950/15 py-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1.3fr)_12rem_4rem] md:items-center"
 							>
 								<div className="min-w-0">
 									<h3 className="font-semibold leading-snug">{item.name}</h3>
-									<p className="line-clamp-2 text-sm text-emerald-950/65">
+									<p className="text-sm text-emerald-950/70">
 										{item.description}
 									</p>
 								</div>
-								<span className="truncate font-mono text-xs text-emerald-950/70">
+								<span className="break-words font-mono text-sm text-emerald-950/75">
 									{item.domain}
 								</span>
-								<span className="inline-flex items-center gap-2 text-xs font-semibold">
+								<span className="inline-flex items-center gap-2 text-sm font-semibold">
 									<span
 										className={`h-2 w-2 shrink-0 rounded-full ${registryDot(item.type)}`}
 										aria-hidden
 									/>
-									<span className="truncate">{item.type}</span>
+									<span>{item.type}</span>
 								</span>
 								<a
 									href={item.url}
@@ -530,7 +501,7 @@ export default function TrustShield() {
 					className={`grid gap-8 border-t-[1.5px] border-emerald-950 pt-10 lg:gap-14 ${SIDE_COL}`}
 				>
 					<h2 className="font-serif text-3xl leading-tight">
-						Spotting a fake without us
+						How to spot a fake yourself
 					</h2>
 					<ul className="divide-y divide-emerald-950/15">
 						<li className="grid gap-x-8 gap-y-1 pb-6 sm:grid-cols-[14rem_1fr]">
@@ -563,7 +534,7 @@ export default function TrustShield() {
 							</h3>
 							<p className="max-w-[58ch] text-sm leading-relaxed text-emerald-950/75">
 								Central scholarships are paid straight into your bank account
-								through DBT. Nobody needs your UPI PIN, an OTP or a screenshot
+								by the government. Nobody needs your UPI PIN, an OTP or a screenshot
 								to &ldquo;release&rdquo; the amount.
 							</p>
 						</li>

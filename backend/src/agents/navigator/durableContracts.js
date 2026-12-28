@@ -11,6 +11,8 @@ export const startRunSchema = z.strictObject({
 	requestId: z.string().uuid(), goal: z.string().trim().min(1).max(1000),
 	profile: selectedProfileSchema.default({}),
 	conversation: conversationSchema.default([]),
+	/** Whether saved profile details may fill fields the request leaves blank. */
+	useSavedProfile: z.boolean().default(true),
 });
 export const advanceRunSchema = z.strictObject({
 	runId: runIdSchema, revision: z.number().int().nonnegative(),
@@ -37,7 +39,8 @@ export function publicRun(run) {
 		collectedPassageCount: run.collectedPassageCount ?? 0,
 		workflow: run.workflow ?? "legacy", catalogueNoAI: Boolean(run.catalogueNoAI),
 		usage: structuredClone(run.usage), events: structuredClone(run.events),
+		applicant: run.plan?.applicant ?? run.applicant ?? null,
 		clarification: run.clarification ?? null, plan: run.plan ? { ...run.plan, providedFields: providedApplicantFields(run.plan.intent) } : null,
-		error: timedOut ? { code: "QUEUE_TIMEOUT", message: "Background research reached its waiting limit. Continue from saved progress." } : run.error ?? null,
+		error: timedOut ? { code: "QUEUE_TIMEOUT", message: "This took too long to start. Your progress is saved, so you can continue." } : run.error ?? null,
 	};
 }

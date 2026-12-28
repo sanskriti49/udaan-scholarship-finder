@@ -15,6 +15,7 @@ export function financialYear(now = new Date()) {
   return { today, label: `FY ${start}-${String(start + 1).slice(-2)}`, period: `${start}-${start + 1}`, start: `${start}-04-01`, end: `${start + 1}-03-31` };
 }
 const value = (fields, key) => fields[key]?.ambiguous ? "" : String(fields[key]?.value || "").trim();
+const plainDate = date => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T12:00:00Z`));
 const item = (id, tone, title, detail, next, fields = []) => ({ id, tone, title, detail, next, fields });
 
 function relativeAnniversary(issue, clause) {
@@ -35,30 +36,30 @@ function relativeAnniversary(issue, clause) {
 
 export function auditCertificate(type, fields, now = new Date()) {
   const fy = financialYear(now), findings = [];
-  if (!fy) return { fy: null, findings: [item("audit-date", "review", "Check date unavailable", "The review date could not be read.", "Check your device clock.")] };
+  if (!fy) return { fy: null, findings: [item("audit-date", "review", "We can’t tell today’s date", "Your device’s date could not be read, so dates were not checked.", "Check the date set on your phone or computer.")] };
   const issue = parseDate(value(fields, "issueDate"));
   const expiry = parseDate(value(fields, "expiryDate"));
   const validYear = parsePeriod(value(fields, "validForYear"));
   const category = value(fields, "casteCategory").toUpperCase();
   const ncl = /non[- ]creamy|\bobc[- ]ncl\b/i.test([category, value(fields, "documentLabel"), value(fields, "nonCreamyLayer")].join(" "));
   const fyRelevant = type === "income" || type === "ews" || type === "caste" && (category === "EWS" || /^OBC(?:[- ]NCL)?$/.test(category) && ncl);
-  if (issue && expiry && expiry < issue) findings.push(item("date-order", "attention", "Dates conflict", "The stated expiry precedes the issue date.", "Correct OCR or confirm both dates against the original.", ["issueDate", "expiryDate"]));
-  if (expiry) findings.push(item("expiry", expiry < fy.today ? "attention" : "note", expiry < fy.today ? "Stated expiry has passed" : "Stated expiry date recorded", `The document states ${expiry}. A recorded date does not establish portal acceptance.`, "Check renewal instructions and the provider's current requirements.", ["expiryDate"]));
+  if (issue && expiry && expiry < issue) findings.push(item("date-order", "attention", "The dates don’t add up", "The expiry date is before the date of issue.", "Check both dates against your paper and correct the one that is wrong.", ["issueDate", "expiryDate"]));
+  if (expiry) findings.push(item("expiry", expiry < fy.today ? "attention" : "note", expiry < fy.today ? "This paper has expired" : "Not expired yet", `The expiry date on it is ${plainDate(expiry)}.`, expiry < fy.today ? "Check the date is right. If it is, ask the office that issued it for a new one." : "Make sure it will still be valid on the day you apply.", ["expiryDate"]));
   const validity = value(fields, "validity");
   const anniversary = issue && issue <= fy.today && !expiry ? relativeAnniversary(issue, validity) : null;
-  if (anniversary) findings.push(item("relative-validity", anniversary <= fy.today ? "attention" : "note", anniversary <= fy.today ? "Stated validity period needs review" : "Stated validity period recorded", `The issue-date period reaches its anniversary on ${anniversary}. Inclusive end-date wording can differ.`, "Confirm the exact last valid date with the issuer; no expiry date has been substituted.", ["issueDate", "validity"]));
-  else if (validity && !expiry && !validYear) findings.push(item("validity-clause", "review", "Validity wording needs interpretation", "A validity clause was recorded, but an exact end date was not established.", "Read the clause in the original and check the provider's rules.", ["validity"]));
+  if (anniversary) findings.push(item("relative-validity", anniversary <= fy.today ? "attention" : "note", anniversary <= fy.today ? "This paper may have run out" : "Still within its valid period", `Counting from the date of issue, it ${anniversary <= fy.today ? "was" : "is"} valid until about ${plainDate(anniversary)}.`, anniversary <= fy.today ? "Ask the office that issued it whether you need a new one." : "Apply before then, or check the exact last day with the office that issued it.", ["issueDate", "validity"]));
+  else if (validity && !expiry && !validYear) findings.push(item("validity-clause", "review", "Check how long it is valid", "The paper says something about validity, but we couldn’t work out an exact end date.", "Read that line on your paper, then check what the scholarship asks for.", ["validity"]));
   if (!fyRelevant) {
-    if (type === "caste") findings.push(item("fy-scope", "note", "Category status is separate from FY proof", "An older category-certificate issue date alone does not establish expiry. An OBC label alone does not establish current NCL validity.", "Check whether separate income, EWS or NCL evidence is requested.", ["casteCategory", "nonCreamyLayer"]));
+    if (type === "caste") findings.push(item("fy-scope", "note", "An old date is usually not a problem here", "A caste certificate doesn’t expire just because it was issued a while ago. A non-creamy layer certificate is different and is often needed fresh.", "Check if the scholarship also asks for an income, EWS or non-creamy layer certificate.", ["casteCategory", "nonCreamyLayer"]));
     return { fy, findings };
   }
-  if (!issue) findings.push(item("fy-issue", "review", "Issue date needs review", "The issue date is missing, ambiguous or unreadable, so FY freshness was not checked.", "Read the issue date, not the birth date or income year, and correct the field.", ["issueDate"]));
-  else if (issue > fy.today) findings.push(item("fy-issue", "attention", "Issue date is in the future", `The recorded issue date ${issue} is after today's India date ${fy.today}.`, "Correct the date before relying on this observation.", ["issueDate"]));
-  else if (issue < fy.start) findings.push(item("fy-issue", "review", "Issued before the current financial year", `Issue date ${issue} belongs to ${financialYear(issue).label}; ${fy.label} began on ${fy.start}. This alone does not mean the certificate has expired.`, "Check whether this application requires a certificate issued in the current FY; request a fresh copy if it does.", ["issueDate"]));
-  else findings.push(item("fy-issue", "note", "Issued during the current financial year", `Issue date ${issue} falls in ${fy.label}. This is a date observation, not a validity decision.`, "Still check the stated validity and the portal's certificate instructions.", ["issueDate"]));
-  if (validYear) findings.push(item("validity-year", validYear === fy.period ? "note" : "review", validYear === fy.period ? "Current FY stated as validity year" : "Stated validity year differs", `The certificate explicitly states ${validYear}; the review is for ${fy.label}.`, "Check the application cycle and certificate's exact validity wording.", ["validForYear"]));
+  if (!issue) findings.push(item("fy-issue", "review", "We need the date of issue", "It is missing or unclear, so we couldn’t check if the paper is recent enough.", "Find the date the paper was issued (not a birth date or an income year) and add it.", ["issueDate"]));
+  else if (issue > fy.today) findings.push(item("fy-issue", "attention", "The date of issue is in the future", `It says ${plainDate(issue)}, but today is ${plainDate(fy.today)}.`, "Check the date on your paper and correct it here.", ["issueDate"]));
+  else if (issue < fy.start) findings.push(item("fy-issue", "review", "Issued before this financial year", `It was issued on ${plainDate(issue)}, in ${financialYear(issue).label}. This year, ${fy.label}, began on ${plainDate(fy.start)}. That does not mean it has expired.`, "Some scholarships only take a certificate from this year. Check the rules, and get a new one if you need it.", ["issueDate"]));
+  else findings.push(item("fy-issue", "note", "Issued this financial year", `It was issued on ${plainDate(issue)}, in ${fy.label}.`, "Nothing to do.", ["issueDate"]));
+  if (validYear) findings.push(item("validity-year", validYear === fy.period ? "note" : "review", validYear === fy.period ? "Valid for this financial year" : "Valid for a different year", `The paper says it is valid for ${validYear}. This year is ${fy.label}.`, validYear === fy.period ? "Nothing to do." : "Check which year the scholarship asks for. You may need a new certificate.", ["validForYear"]));
   const assessed = parsePeriod(value(fields, "period"));
-  if (assessed && assessed !== fy.period) findings.push(item("assessment-year", "note", "Income year is separate from certificate validity", `The recorded income/applicable period is ${assessed}. A previous income year is not, by itself, an expired certificate.`, "Use the issue date and explicit validity clause for freshness review.", ["period"]));
+  if (assessed && assessed !== fy.period) findings.push(item("assessment-year", "note", "The income is for an earlier year", `The income shown is for ${assessed}. That is normal: certificates usually show last year’s income.`, "Nothing to do, unless the scholarship asks for a different year.", ["period"]));
   return { fy, findings };
 }
 
@@ -87,26 +88,26 @@ const scriptOf = tokens => scripts.map((pattern, index) => pattern.test(tokens.j
 
 export function compareNames(left, right) {
   const a = nameParts(left), b = nameParts(right);
-  if (!a || !b) return comparison("unknown", "Name needs review", "Enter a readable holder name. Numbers, missing text and unresolved OCR cannot establish a comparison.");
-  if (a.join(" ") === b.join(" ")) return comparison("exact", "Same recorded spelling", "Names agree after case, punctuation and Latin-accent normalization. This does not verify identity.");
-  if (a.join("") === b.join("")) return comparison("structure", "Spacing or punctuation differs", "The same letters are split differently. Check the exact spelling requested by the portal.");
-  if ([...a].sort().join(" ") === [...b].sort().join(" ")) return comparison("structure", "Name order differs", "The same name parts appear in a different order. Confirm the provider's required order.");
-  if (a.length === b.length && a.every((token, i) => aligned(token, b[i]))) return comparison("initials", "Initials and expanded names differ", "An initial may stand for a longer name, but initials alone cannot establish identity. Confirm the expansion against the original.");
-  if (a.every(initial) || b.every(initial)) return comparison("unknown", "Initials alone need confirmation", "There is not enough full-name text for a reliable comparison. Confirm what the initials stand for.");
+  if (!a || !b) return comparison("unknown", "We couldn’t compare this name", "It is missing, or has numbers or symbols in it. Check it against your paper and correct it.");
+  if (a.join(" ") === b.join(" ")) return comparison("exact", "Same spelling", "Capital letters, dots and accents don’t matter here.");
+  if (a.join("") === b.join("")) return comparison("structure", "The spacing is different", "The letters are the same but split differently. Use one version everywhere if you can.");
+  if ([...a].sort().join(" ") === [...b].sort().join(" ")) return comparison("structure", "The order is different", "Both have the same names in a different order. Check which order the form asks for.");
+  if (a.length === b.length && a.every((token, i) => aligned(token, b[i]))) return comparison("initials", "One uses an initial", "One paper has an initial where the other has the full name. Many forms ask for the full name.");
+  if (a.every(initial) || b.every(initial)) return comparison("unknown", "Only initials here", "There isn’t enough of the name to compare. Check what the initials stand for.");
   const [short, long] = a.length <= b.length ? [a, b] : [b, a];
   let cursor = 0;
   for (const token of long) if (token === short[cursor]) cursor++;
-  if (short.length >= 2 && cursor === short.length && a[0] === b[0] && a.at(-1) === b.at(-1)) return comparison("missing_parts", "A middle name part is missing", "The outer name parts agree, but one document has additional middle parts. Check whether the application must use the full name.");
+  if (short.length >= 2 && cursor === short.length && a[0] === b[0] && a.at(-1) === b.at(-1)) return comparison("missing_parts", "A middle name is missing", "The first and last names match, but one has a middle name the other doesn’t. Check if the form needs your full name.");
   const scriptA = scriptOf(a), scriptB = scriptOf(b);
-  if (scriptA.length !== 1 || scriptB.length !== 1 || scriptA[0] !== scriptB[0]) return comparison("unknown", "Different scripts need manual comparison", "No transliteration was attempted. Compare these names yourself or ask the issuer to confirm the spelling.");
+  if (scriptA.length !== 1 || scriptB.length !== 1 || scriptA[0] !== scriptB[0]) return comparison("unknown", "These are in different scripts", "We can’t compare names across scripts, such as Hindi and English. Read both yourself to make sure they match.");
   if (a.length === b.length && a.every((token, i) => token === b[i] || Math.min(Array.from(token).length, Array.from(b[i]).length) >= 4 && (levenshtein(token, b[i]) <= Math.max(1, Math.floor(Math.max(token.length, b[i].length) * .2)) || phonetic(token) && phonetic(token) === phonetic(b[i]))))
-    return comparison("spelling", "Possible spelling variation", "Some letters or vowel spellings differ. This can reflect a typo or transliteration, and may also be a different person. Confirm before applying.");
-  if (a.some(token => !initial(token) && b.includes(token))) return comparison("partial", "Only some name parts agree", "A shared name part is insufficient to confirm consistency. Compare the full holder names with your application.");
-  return comparison("different", "Names differ substantially", "These recorded names have no reliable structural match. First check OCR, the document owner and the name on your application; contact the issuer if needed.");
+    return comparison("spelling", "The spelling is slightly different", "A few letters differ. If it’s our reading mistake, correct it here. If your papers really differ, ask the office to fix one.");
+  if (a.some(token => !initial(token) && b.includes(token))) return comparison("partial", "Only part of the name matches", "Compare both full names with the name on your form.");
+  return comparison("different", "These names don’t match", "First check that we read them correctly and that both papers are yours. If they really differ, ask the office that issued the paper.");
 }
 
 export function auditNames(field, documents = [], declaredName = "", currentId = null) {
   const current = field?.ambiguous ? "" : field?.value || "";
-  const references = [...(declaredName.trim() ? [{ id: "declared", label: "Name on your application", name: declaredName }] : []), ...documents.filter(doc => doc.id !== currentId).slice(0, MAX_COMPARISON_DOCUMENTS)];
+  const references = [...(declaredName.trim() ? [{ id: "declared", label: "your form", name: declaredName }] : []), ...documents.filter(doc => doc.id !== currentId).slice(0, MAX_COMPARISON_DOCUMENTS)];
   return references.map(ref => ({ id: ref.id, label: ref.label, name: ref.name, ...compareNames(current, ref.name) }));
 }

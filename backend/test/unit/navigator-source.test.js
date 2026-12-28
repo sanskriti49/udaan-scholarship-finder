@@ -70,7 +70,7 @@ test("changed bytes flag the recorded window for review without adopting new req
 	await tools.execute("evaluateMatches", { schemeIds: [SCHEME_ID] });
 	const plan = await tools.execute("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: [passage.id] }] });
 	assert.equal(check.check.status, "changed"); assert.equal(plan.entries[0].status, "unknown"); assert.equal(plan.entries[0].stale, true);
-	assert.match(plan.entries[0].statusReason, /different content/); assert.equal(JSON.stringify(f.state), before);
+	assert.match(plan.entries[0].statusReason, /changed since we saved it/); assert.equal(JSON.stringify(f.state), before);
 	assert.ok(!JSON.stringify([check, plan, tools.exportState()]).includes("2099-12-31")); assert.ok(!JSON.stringify(plan).includes("bank passwords"));
 });
 

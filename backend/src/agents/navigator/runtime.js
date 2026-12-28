@@ -3,6 +3,7 @@ import { createMongoRunStore } from "./mongoRunStore.js";
 import { createMongoResearchRepository } from "./mongoRepository.js";
 import { createResearchProvider } from "./provider.js";
 import { createDurableNavigator } from "./durableNavigator.js";
+import UserProfile from "../../models/UserProfile.js";
 import { createOfficialSourceChecker } from "./officialSource.js";
 import { researchExecutionBudgets } from './executionBudgets.js';
 
@@ -25,6 +26,7 @@ export async function initializeNavigator({ connection, env = process.env, fetch
 		});
 	} else repository = createMongoResearchRepository();
 	const service = createDurableNavigator({ store, repository, provider: createResearchProvider({ ...config, fetchImpl }), sourceChecker: createOfficialSourceChecker(), config, maxAdvanceMs: budgets.maxAdvanceMs, env,
+		loadProfile: ownerId => UserProfile.findOne({ user: ownerId }).maxTimeMS(3000).lean(),
 		background: Boolean(queueConnection) });
 	const worker = queueConnection ? (await import("../../workers/navigatorWorker.js")).startNavigatorWorker({ store, service, connection: queueConnection }) : null;
 	const recoveryTimer = !queueConnection && store.recoverStaleRuns

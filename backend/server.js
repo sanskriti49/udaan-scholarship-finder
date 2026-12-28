@@ -7,6 +7,7 @@ import mongoose from "mongoose";
 import connectDB, { databaseConnection, databaseGate } from "./src/config/db.js";
 import { registerHealthRoutes } from './src/config/health.js';
 import authRoutes from "./src/routes/authRoutes.js";
+import { getCatalogue } from "./src/catalogue/index.js";
 import scholarshipRoutes from "./src/routes/scholarshipRoutes.js";
 import notificationRoutes from "./src/routes/notificationRoutes.js";
 import verifyRoutes from "./src/routes/verifyRoutes.js";
@@ -14,6 +15,7 @@ import profileRoutes from "./src/routes/profileRoutes.js";
 import bookmarkRoutes from "./src/routes/bookmarkRoutes.js";
 import { apiLimiter } from "./src/middlewares/rateLimiterMiddleware.js";
 import { protectScholarshipAlias } from "./src/middlewares/scholarshipAliasProtection.js";
+import { linkChecker } from "./src/links/index.js";
 import { crawlerScheduler } from "./src/pipeline/scheduler.js";
 import { notificationScheduler } from "./src/jobs/notificationScheduler.js";
 import {
@@ -106,6 +108,8 @@ const startupController = new AbortController();
 navigatorReadiness.initialize(async () => {
 	await connectDB({ signal: startupController.signal });
 	if (startupController.signal.aborted) return null;
+	// The scholarship list is what most visitors open first, so it is prepared before anything else.
+	getCatalogue();
 	await bootstrapDatabase();
 	startBackgroundJobs();
 	return initializeNavigator({ connection: mongoose.connection, queueConnection: bullMqConnection });
@@ -166,6 +170,7 @@ function getHealthStatus() {
 			crawlerScheduler: {
 				active: crawlerScheduler.active,
 			},
+			linkChecker: linkChecker.status(),
 			notificationScheduler: {
 				active: notificationScheduler.active,
 			},
@@ -236,6 +241,7 @@ const PORT = process.env.PORT || 5000;
 
 function startBackgroundJobs() {
 	crawlerScheduler.start();
+	linkChecker.start();
 	if (process.env.ENABLE_NOTIFICATION_SCHEDULER !== "false") notificationScheduler.start();
 	if (process.env.ENABLE_BULLMQ_WORKER !== "false") startReminderWorker();
 }
@@ -249,6 +255,7 @@ const gracefulShutdown = async (signal) => {
 	console.log(`\n[Server] Received ${signal}. Commencing graceful shutdown...`);
 
 	crawlerScheduler.stop();
+	linkChecker.stop();
 	notificationScheduler.stop();
 
 	server.close(async () => {

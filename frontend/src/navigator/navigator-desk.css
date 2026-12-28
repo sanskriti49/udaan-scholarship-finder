@@ -130,7 +130,7 @@
 .nv-root .nvd-resume:hover { text-decoration: underline; text-underline-offset: 4px; }
 .nv-recent .nvd-icon-btn { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; color: #855c47; }
 .nv-recent .nvd-icon-btn:hover { background: #f5e2d4; }
-.nv-root .nv-privacy-note { margin: 16px 0 0; padding: 10px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 11px; }
+.nv-root .nv-privacy-note { margin: 16px 0 0; padding: 10px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 12px; }
 .nv-root .nv-privacy-note summary { display: flex; align-items: center; gap: 7px; width: fit-content; min-height: 44px; cursor: pointer; }
 .nv-root .nv-privacy-note p { max-width: 80ch; font-size: 12px; line-height: 1.7; }
 .nv-root .nv-connection-card { margin: 20px 0 0; padding: 16px 19px; border: 1px solid #d1b668; border-radius: 11px; box-shadow: 3px 3px 0 #e7d6a2; background: #fff2ca; }

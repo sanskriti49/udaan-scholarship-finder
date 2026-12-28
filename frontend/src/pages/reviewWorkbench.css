@@ -520,7 +520,7 @@
 	border-radius: 999px;
 	background: var(--sunk);
 	color: var(--ink-2);
-	font-size: 11.5px;
+	font-size: 12px;
 	text-align: center;
 }
 .rv-tab-n.is-bad {
@@ -958,7 +958,7 @@
 .rv-row-meta .rv-pill {
 	flex: none;
 	padding: 0 8px;
-	font-size: 11.5px;
+	font-size: 12px;
 }
 @media (max-width: 1000px) {
 	.rv-queue {

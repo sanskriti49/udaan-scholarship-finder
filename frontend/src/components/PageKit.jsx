@@ -36,8 +36,12 @@ const CSS = `
 @keyframes ud-slam {
   0%   { transform: rotate(calc(var(--tilt, -8deg) - 8deg)) scale(1.18); opacity: 0; }
   65%  { transform: rotate(var(--tilt, -8deg)) scale(0.98); opacity: 0.98; }
-  100% { transform: rotate(var(--tilt, -8deg)) scale(1); opacity: 0.92; }
+  100% { transform: rotate(var(--tilt, -8deg)) scale(1); opacity: var(--ink, 0.92); }
 }
+/* A label rather than ink: nothing underneath shows through it. */
+.ud-stamp-solid { --ink: 1; mix-blend-mode: normal; opacity: 1; }
+.ud-stamp-bad { color: #be123c; border-color: #be123c; }
+.ud-stamp-unsure { color: #92400e; border-color: #b45309; }
 
 .ud-fade-in { animation: ud-fade 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @keyframes ud-fade {

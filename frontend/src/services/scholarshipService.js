@@ -1,16 +1,16 @@
 import api from "./api";
-import { createTitleTranslator } from "../utils/translator";
+import { createTitleTranslator, withTranslationRetry } from "../utils/translator";
 
-export const translateScholarshipTitle = createTitleTranslator(async ({ scholarshipId, ...languages }, signal) => {
+export const translateScholarshipTitle = createTitleTranslator(withTranslationRetry(async ({ scholarshipId, ...languages }, signal) => {
 	const response = await api.post(`/scholarships/${encodeURIComponent(scholarshipId)}/translate`, languages, { signal, timeout: 12000 });
 	if (!response.data?.success) throw new Error("Translation is unavailable. Please try again.");
 	return response.data.data;
-});
+}));
 
 export const getScholarships = async (params = {}, options = {}) => {
 	const { personalized = false, ...requestOptions } = options;
 	const response = personalized
-		? await api.post("/scholarships/discover", {}, { ...requestOptions, params })
+		? await api.post("/scholarships/discover", {}, { ...requestOptions, params, readOnly: true })
 		: await api.get("/scholarships", { ...requestOptions, params });
 	return response.data;
 };

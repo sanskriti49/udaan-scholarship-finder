@@ -244,7 +244,12 @@ test("scanner contains no persistence, API upload, or console logging sinks", as
     "scholarships.js",
     "documentAudit.js",
     "identitySession.js",
-    "PreSubmissionAudit.jsx",
+    "PaperPages.jsx",
+    "PaperDetails.jsx",
+    "PaperNames.jsx",
+    "PaperResult.jsx",
+    "paperReport.js",
+    "prefill.js",
     "auditPresentation.js",
     "text.js",
   ]) {

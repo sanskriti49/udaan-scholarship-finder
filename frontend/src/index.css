@@ -573,6 +573,7 @@ button {
 	display: grid;
 }
 .sk-reveal > * {
+	align-self: start;
 	grid-area: 1 / 1;
 }
 @media (hover: hover) {

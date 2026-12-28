@@ -40,7 +40,7 @@ for (const path of ['/scholarships', '/bookmarks']) test(`initial ${path} load r
   expect(writes).toEqual([]);
 });
 
-test('a long database startup stops automatic reads and offers a working explicit retry', async ({ page }) => {
+test('a long database startup keeps trying past 20 seconds and opens the list by itself', async ({ page }) => {
   let calls = 0, ready = false;
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
@@ -51,12 +51,14 @@ test('a long database startup stops automatic reads and offers a working explici
     return route.fulfill({ json: { success: true, data: [scholarship], count: 1, total: 1 } });
   });
   await page.goto('/scholarships');
-  await expect(page.getByText('Udaan is still connecting. Please try again in a moment.', { exact: true })).toBeVisible({ timeout: 24000 });
-  expect(calls).toBe(6);
+  await expect(page.getByRole('heading', { name: 'Getting your scholarships ready' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Still getting things ready' })).toBeVisible({ timeout: 15000 });
+  const started = Date.now();
+  await expect.poll(() => Date.now() - started, { timeout: 12000 }).toBeGreaterThan(9000);
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
   ready = true;
-  await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(page.getByText(scholarship.title, { exact: true }).first()).toBeVisible();
-  expect(calls).toBe(7);
+  await expect(page.getByText(scholarship.title, { exact: true }).first()).toBeVisible({ timeout: 5000 });
+  expect(calls).toBeLessThan(22);
 });
 
 test('a permanent database failure surfaces immediately without automatic read retries', async ({ page }) => {
@@ -67,7 +69,8 @@ test('a permanent database failure surfaces immediately without automatic read r
     return route.fulfill({ status: 503, json: { success: false, error: { code: 'DATABASE_UNAVAILABLE' } } });
   });
   await page.goto('/scholarships');
-  await expect(page.getByText('The scholarship service did not respond.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'We couldn’t load the scholarships just now.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toBeVisible();
   expect(calls).toBe(1);
 });
 
@@ -101,16 +104,17 @@ for (const width of [390, 1440]) {
     await page.getByRole("button", { name: scholarship.title, exact: true }).first().click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("tab", { name: "Eligibility", exact: true }).click();
-    await dialog.locator("summary").filter({ hasText: "Source excerpts" }).click();
+    await dialog.locator("summary").filter({ hasText: "Words from the official page" }).click();
     await expect(dialog.getByText(excerpt, { exact: true })).toBeVisible();
     await expect(dialog.getByText("Generated income explanation", { exact: true })).toHaveCount(0);
     await dialog.getByRole("tab", { name: "Documents", exact: true }).click();
-    await expect(dialog.getByText("Preparation suggestion — not verified", { exact: true })).toBeVisible();
+    await expect(dialog.getByText("Often needed. Check the official list", { exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
     await page.goto("/eligibility");
-    await expect(page.getByRole("button", { name: "Undergraduate", exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/\/navigator$/);
+    await expect(page.getByLabel("Education level")).toBeVisible();
     await page.goto("/scanner");
-    await expect(page.getByRole("button", { name: "Enter details manually", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "No file? Type the details yourself", exact: true })).toBeVisible();
     await expect(page.getByRole("status", { name: "Loading page" })).toHaveCount(0);
     expect(errors).toEqual([]);
   });
@@ -120,10 +124,10 @@ test("empty source evidence never turns generated criteria into verified quotati
   await mockApi(page, []);
   await page.goto("/scholarships");
   await page.getByRole("button", { name: scholarship.title, exact: true }).first().click();
-  await expect(page.getByRole("heading", { name: "Stored source excerpts", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Words from the official page", exact: true })).toHaveCount(0);
   await page.getByRole("dialog").getByRole("tab", { name: "Eligibility", exact: true }).click();
-  await page.getByRole("dialog").locator("summary").filter({ hasText: "Source excerpts" }).click();
-  await expect(page.getByRole("dialog").getByText(/No source excerpt is available/)).toBeVisible();
+  await page.getByRole("dialog").locator("summary").filter({ hasText: "Words from the official page" }).click();
+  await expect(page.getByRole("dialog").getByText(/We haven’t saved any wording for this one/)).toBeVisible();
   await expect(page.getByRole("dialog").locator("blockquote")).toHaveCount(0);
 });
 
@@ -139,7 +143,7 @@ for (const width of [390, 1440]) test(`source navigation retains scheme identity
   await page.getByRole("button", { name: scholarship.title, exact: true }).first().click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("tab", { name: "Eligibility", exact: true }).click();
-  await dialog.locator("summary").filter({ hasText: "Source excerpts" }).click();
+  await dialog.locator("summary").filter({ hasText: "Words from the official page" }).click();
   await expect(dialog.getByRole("link", { name: "Scholarship page", exact: true })).toHaveAttribute("href", "https://www.myscheme.gov.in/schemes/example-degree");
   await expect(dialog.getByRole("link", { name: "Source data", exact: true })).toHaveAttribute("href", raw);
   await expect(dialog.getByRole("link", { name: "Open PDF · page 4", exact: true })).toHaveAttribute("href", "https://example.gov.in/guidelines.pdf?revision=2#page=4");
@@ -149,20 +153,23 @@ for (const width of [390, 1440]) test(`source navigation retains scheme identity
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
 });
 
-test("blank numeric fields and omitted disability stay unknown in the eligibility request", async ({ page }) => {
-  const evaluations = await mockApi(page);
+test("details left blank stay unknown in the search request", async ({ page }) => {
+  await mockApi(page);
+  const searches = [];
+  await page.route("**/api/navigator/discovery/searches", async route => {
+    if (route.request().method() !== "POST") return route.fulfill({ json: { searches: [] } });
+    searches.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: { code: "TEST_STOP", message: "Stopped by the test." } } });
+  });
   await page.goto("/eligibility");
-  await page.getByRole("button", { name: "Undergraduate", exact: true }).click();
-  await page.getByRole("button", { name: "Engineering", exact: true }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByLabel("Education level").selectOption("UG");
+  await page.getByLabel("Course", { exact: true }).selectOption("Engineering");
   await page.getByRole("button", { name: "Female", exact: true }).click();
   await page.getByRole("button", { name: "General", exact: true }).click();
-  await page.getByRole("button", { name: "National schemes only", exact: true }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await page.getByRole("button", { name: "Check my eligibility", exact: true }).click();
-  await expect.poll(() => evaluations.length).toBe(1);
-  expect(evaluations[0]).toMatchObject({ familyIncome: null, cgpa: null, hasDisability: null, state: "All India" });
+  await page.getByRole("button", { name: "Find scholarships", exact: true }).click();
+  await expect.poll(() => searches.length).toBeGreaterThan(0);
+  // Income, CGPA and disability were never answered, so they are left out, not sent as 0 or "no".
+  expect(searches[0].applicant).toEqual({ educationLevel: "UG", stream: "Engineering", gender: "Female", casteCategory: "General" });
 });
 
 test('bookmark Undo ensures saved state even when another action already restored it', async ({ page }) => {
@@ -189,7 +196,7 @@ test('bookmark Undo ensures saved state even when another action already restore
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
   saved = true;
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByText('Bookmark restored!', { exact: true })).toBeVisible();
+  await expect(page.getByText('Saved again.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: `Remove ${scholarship.title} from saved`, exact: true })).toHaveCount(1);
   expect(saved).toBe(true); expect(methods).toEqual(['DELETE', 'PUT']);
 });
@@ -217,7 +224,7 @@ test('switching signed-in accounts clears the previous inbox before the new acco
   });
   await expect(page.getByRole('dialog', { name: /^Your updates/ })).toHaveCount(0);
   await page.getByRole('button', { name: /^View notifications/ }).click();
-  await expect(page.getByText('A fresh start for your inbox.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No updates yet', exact: true })).toBeVisible();
   await expect(page.getByText('First account private update', { exact: true })).toHaveCount(0);
 });
 
@@ -270,10 +277,10 @@ for (const width of [390, 1440]) {
     await expect(dialog.getByText("₹2,80,000", { exact: true })).toBeVisible();
     await expect(dialog.getByText(impact.changes[0].oldRequirement, { exact: true })).toBeVisible();
     await expect(dialog.getByText(impact.changes[0].newRequirement, { exact: true })).toBeVisible();
-    await expect(dialog.getByRole("link", { name: "Updated source" })).toHaveAttribute("href", "https://example.gov.in/current.pdf");
+    await expect(dialog.getByRole("link", { name: "New wording" })).toHaveAttribute("href", "https://example.gov.in/current.pdf");
     await expect(dialog.getByText("Review additional official conditions", { exact: true })).toBeVisible();
-    await dialog.getByRole("link", { name: "Review your saved profile" }).click();
-    await expect(page).toHaveURL(/\/eligibility$/);
+    await dialog.getByRole("link", { name: "Check your saved details" }).click();
+    await expect(page).toHaveURL(/\/navigator$/);
     await expect(page.getByRole("dialog", { name: /Your updates/ })).toHaveCount(0);
     expect(errors).toEqual([]);
   });

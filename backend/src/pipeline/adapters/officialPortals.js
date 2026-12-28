@@ -106,7 +106,10 @@ export const aictePortalAdapter = {
 			const description = tidy($(node).find(".schemeDetailsText").text());
 			const anchors = $(node).find("a").toArray();
 			const guideline = anchors.find((a) => /scheme guidelines|read more/i.test($(a).text()));
-			const apply = anchors.find((a) => /register|registration|login|portal link/i.test($(a).text()));
+			// Many schemes list one sign-in for colleges and another for students. Only the student one is an application link.
+			const signIns = anchors.filter((a) => /register|registration|login|portal link/i.test($(a).text()));
+			const forStaff = (a) => /\b(?:institut\w*|universit\w*|colleges?|officers?|nodal)\b/i.test($(a).text()) && !/\bstudents?\b|\bcandidates?\b|\bapplicants?\b/i.test($(a).text());
+			const apply = signIns.find((a) => /\bstudents?\b|\bcandidates?\b|\bapplicants?\b/i.test($(a).text()) && !/\binstitut/i.test($(a).text())) ?? signIns.find((a) => !forStaff(a));
 			const item = candidate(title, description, doc, snapshot, source, { applyUrl: apply ? link($(apply).attr("href"),doc,source) : null, guidelinesUrl: guideline ? link($(guideline).attr("href"),doc,source) : null });
 			if (!item) return;
 			if (item.links.guidelinesUrl?.match(/\.pdf(?:$|\?)/i)) item.followUps.push({url:item.links.guidelinesUrl,adapter:"guidelinePdf",role:"guidelines"});

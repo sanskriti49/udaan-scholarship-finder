@@ -72,7 +72,8 @@ export const evaluationProfileSchema = z.strictObject({
 	familyIncome: optionalNumber(Number.MAX_SAFE_INTEGER), income: optionalNumber(Number.MAX_SAFE_INTEGER),
 	cgpa: optionalNumber(10), percentage: optionalNumber(100),
 	gender: optionalText, casteCategory: optionalText, caste_category: optionalText, category: optionalText, state: optionalText,
-	hasDisability: optionalBoolean, disabilityRequired: optionalBoolean,
+	hasDisability: optionalBoolean, disabilityRequired: optionalBoolean, isMinority: optionalBoolean,
+	studyYear: z.union([z.number().int().min(1).max(7), z.string().trim().regex(/^[1-7]?$/)]).nullable().optional(),
 	documentsHeld: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
 });
 

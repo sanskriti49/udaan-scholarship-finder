@@ -96,3 +96,19 @@ test("all portal adapters reject a changed layout instead of a false successful 
 	assert.match(out.records[0].fields.description,/17-22/);
 	assert.doesNotMatch(out.records[0].fields.description,/Rs 5000/);
 });
+
+test("AICTE: the student sign-in is the application link, never the institute one",async()=>{
+	const{out}=await extract("aicte_ugc_national","aicte.html");
+	const links=out.records.map(record=>record.links.applyUrl).filter(Boolean);
+	assert.ok(links.length>0);
+	assert.ok(links.every(url=>!/institut/i.test(url)),links.join(" "));
+});
+
+test("a national listing whose title limits it to one region is stored under that region",async()=>{
+	const{out,source}=await extract("aicte_ugc_national","aicte.html");
+	const stored=title=>assembleRecord({...out.records[0],title,fields:{...out.records[0].fields,title,officialTitle:title}},{source}).record.state;
+	assert.equal(stored("PRIME MINISTER'S SPECIAL SCHOLARSHIP SCHEME, SSS J&K AND LADAKH"),"Jammu & Kashmir and Ladakh");
+	assert.equal(stored("SPECIAL SCHEME FOR JAMMU & KASHMIR AND LADAKH"),"Jammu & Kashmir and Ladakh");
+	assert.equal(stored("Ishan Uday Scheme for North Eastern Region"),"North Eastern Region");
+	assert.equal(stored("Merit Scholarship for Engineering Students"),"All India");
+});

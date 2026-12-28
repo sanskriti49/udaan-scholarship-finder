@@ -14,7 +14,7 @@ const schemeIds = z.array(schemeId).min(1).max(5).refine(ids => new Set(ids).siz
 const query = z.string().trim().max(300);
 const finishSelection = z.strictObject({ schemeId, evidenceIds: z.array(z.string().regex(/^ev_[a-f\d]{40}$/)).min(1).max(5) });
 const finishInput = z.strictObject({ selections: z.array(finishSelection).max(5) });
-export const CLARIFICATION_FIELDS = ["educationLevel", "stream", "familyIncome", "cgpa", "percentage", "gender", "casteCategory", "state", "hasDisability"];
+export const CLARIFICATION_FIELDS = ["educationLevel", "stream", "familyIncome", "cgpa", "percentage", "gender", "casteCategory", "state", "hasDisability", "studyYear", "isMinority"];
 export const MAX_SOURCE_CHECKS = 2;
 export const sourceCheckSchema = z.strictObject({
 	snapshotId: z.string().regex(/^[a-f\d]{24}$/i),

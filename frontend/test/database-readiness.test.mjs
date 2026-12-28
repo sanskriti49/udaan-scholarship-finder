@@ -106,3 +106,21 @@ test('independent parallel reads retain separate finite retry budgets', async ()
   const results = await Promise.all(['/scholarships', '/bookmarks', '/notifications/unread-count'].map(url => api.get(url)));
   assert.equal(results.length, 3); assert.deepEqual([...calls.values()], [3, 3, 3]);
 });
+
+test('a read-only search sent as POST recovers too, and keeps its body', async () => {
+  let calls = 0;
+  const { api, waits } = fixture(async config => { calls++; assert.equal(config.data, '{}'); if (calls < 2) throw failure(config); return ok(config); });
+  assert.equal((await api.post('/scholarships/discover', {}, { readOnly: true })).data.loaded, true);
+  assert.equal(calls, 2); assert.deepEqual(waits, [1000]);
+});
+
+test('a page with its own waiting state is retried evenly for longer, told about each wait, and rides out a restart', async () => {
+  let calls = 0, told = 0;
+  const { api, waits } = fixture(async config => { calls++; if (calls < 4) throw new AxiosError('Network unavailable', 'ERR_NETWORK', config); if (calls < 16) throw failure(config); return ok(config); });
+  await api.get('/scholarships', { patienceMs: 90000, onWaiting: () => { told++; } });
+  assert.equal(calls, 16); assert.equal(told, 15); assert.ok(waits.every(ms => ms === 1500));
+  let forever = 0; const stopped = fixture(async config => { forever++; throw failure(config); });
+  await assert.rejects(stopped.api.get('/scholarships', { patienceMs: 6000 })); assert.equal(forever, 4);
+  const broken = fixture(async config => { throw failure(config, 'DATABASE_UNAVAILABLE'); });
+  await assert.rejects(broken.api.get('/scholarships', { patienceMs: 90000 })); assert.deepEqual(broken.waits, []);
+});

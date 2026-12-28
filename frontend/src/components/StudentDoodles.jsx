@@ -6,11 +6,11 @@ const INK = "#193f34", CREAM = "#fffdf2", YELLOW = "#ffdb58", PINK = "#ff9bb7", 
 function Spark({ x, y, size = 20, fill = YELLOW }) {
 	return <path d="M0-15 4-4 15 0 4 4 0 15-4 4-15 0-4-4Z" transform={`translate(${x} ${y}) scale(${size / 30})`} fill={fill} strokeWidth="2" />;
 }
-function Eyes({ x, y, wink = false }) {
+function Eyes({ x, y, wink = false, look = 3 }) {
 	return <g transform={`translate(${x} ${y})`}>
 		<ellipse cx="0" cy="0" rx="12" ry="17" fill={CREAM} strokeWidth="2.5" />
-		<ellipse cx="3" cy="2" rx="5" ry="9" fill={INK} stroke="none" />
-		{wink ? <path d="M24 1q11-12 22 0" fill="none" /> : <g><ellipse cx="34" cy="0" rx="12" ry="17" fill={CREAM} strokeWidth="2.5" /><ellipse cx="37" cy="2" rx="5" ry="9" fill={INK} stroke="none" /></g>}
+		<ellipse cx={look} cy="2" rx="5" ry="9" fill={INK} stroke="none" />
+		{wink ? <path d="M24 1q11-12 22 0" fill="none" /> : <g><ellipse cx="34" cy="0" rx="12" ry="17" fill={CREAM} strokeWidth="2.5" /><ellipse cx={34 + look} cy="2" rx="5" ry="9" fill={INK} stroke="none" /></g>}
 	</g>;
 }
 function Shoe({ x, y, flip = false, fill = PINK }) {
@@ -54,7 +54,7 @@ function Journey({ hyped }) {
 		</g>
 		<g transform="translate(371 223) rotate(9)">
 			<path d="m0 0 18 3 12-13 12 13 18-3-2 18 13 12-13 12 2 18-18-2-12 13-12-13-18 2 3-18-13-12L3 18Z" fill={LILAC} strokeWidth="2" />
-			<text x="30" y="26" textAnchor="middle" className="doodle-small">YOU</text><text x="30" y="43" textAnchor="middle" className="doodle-small">GOT THIS</text>
+			<text x="30" y="26" textAnchor="middle" className="doodle-small">YOU</text><text x="30" y="39" textAnchor="middle" className="doodle-small">GOT IT</text>
 		</g>
 		<Spark x={92} y={228} size={35} fill={PINK} /><Spark x={359} y={115} size={25} fill={MINT} />
 		<path d="m98 269 20-9m-10 26 17-6m333-112 12-10m-6 29 15-3" fill="none" strokeWidth="2.5" />
@@ -97,7 +97,7 @@ function Together({ hyped }) {
 	return <>
 		<path d="M128 268 101 105l136-21 20 91 82-102 95 81-78 139Z" fill={YELLOW} stroke="none" />
 		<ellipse cx="267" cy="327" rx="167" ry="10" fill={INK} opacity=".09" stroke="none" />
-		<Bubble x={38} y={18} width={258}>{hyped ? "ohhh. got it." : "the fine print has lore??"}</Bubble>
+		<Bubble x={38} y={18} width={258}>{hyped ? "Found the part that matters!" : "Sorry, I’m a bit of a long read."}</Bubble>
 		<g className="doodle-character">
 			<path d="m165 269-8 29m44-32 11 27m115-38-3 39m43-36 16 35" fill="none" strokeWidth="7" />
 			<Shoe x={137} y={291} fill={LILAC} /><Shoe x={225} y={288} flip fill={LILAC} /><Shoe x={310} y={291} /><Shoe x={393} y={287} flip />
@@ -108,22 +108,30 @@ function Together({ hyped }) {
 			</g>
 			<g transform="rotate(10 348 206)">
 				<path d="M296 125q46-16 92-4v141q-46-10-92 5Z" fill={PINK} /><path d="M296 125q-8 3-11 9v143q45-14 95-5l8-10m-92-137v142" fill={CREAM} />
-				<Eyes x={317} y={179} wink={hyped} /><path d="M327 209q14 18 29-2" fill="none" /><path d="M313 237q26-5 53 0" fill="none" opacity=".4" />
+				<Eyes x={317} y={179} wink={hyped} look={-4} /><path d="M327 209q14 18 29-2" fill="none" /><path d="M313 237q26-5 53 0" fill="none" opacity=".4" />
 			</g>
 			<path d="M119 209q-34 6-37 38m308-33q31-18 27-48" fill="none" strokeWidth="7" />
 			<path d="m82 247-11 1-6 11 9 9 13-4 4-13Zm335-81-9-8-1-17q4-8 9-2l3 11 4-20q5-5 8 1l-1 21 8-6q8 0 5 6l-17 20Z" fill={CREAM} />
-			<path d="m230 219 22-18m48 13-24-18" fill="none" strokeWidth="7" />
-		</g>
-		<g className="doodle-magnifier" transform="rotate(-20 265 195)">
-			<path d="M261 229h17v62q-9 10-17 0Z" fill={LILAC} /><circle cx="269" cy="193" r="42" fill={CREAM} strokeWidth="7" />
-			<path d="m250 190 10 11 23-26" fill="none" strokeWidth="6" /><path d="M241 185q3-12 13-15" fill="none" stroke={MINT} strokeWidth="5" />
+			{/* They hold the glass up together, so both hands close around the handle. */}
+			<path d="M217 219q8 26 37 20m53-9q-4 31-33 28" fill="none" strokeWidth="7" />
+			<g>
+				<path d="M257 179h14v88q-7 8-14 0Z" fill={LILAC} />
+				<circle cx="264" cy="148" r="33" fill={CREAM} strokeWidth="6" />
+				{hyped ? <path d="m249 149 11 12 20-26" fill="none" strokeWidth="6" /> : <>
+					<path d="M246 148h36" fill="none" stroke={YELLOW} strokeWidth="12" />
+					<path d="M250 135h28m-32 13h36m-32 13h22" fill="none" strokeWidth="3.5" />
+				</>}
+			</g>
+			<path d="M253 230q11-5 21 0 5 8 0 15-11 4-21 0-4-7 0-15Zm3 7h12" fill={CREAM} strokeWidth="2.5" />
+			<path d="M254 250q11-5 21 0 4 8 0 15-11 4-21 0-5-7 0-15Zm7 7h12" fill={CREAM} strokeWidth="2.5" />
 		</g>
 		<Spark x={443} y={98} size={29} fill={LILAC} /><Spark x={68} y={172} size={24} fill={PINK} />
 	</>;
 }
 
 const SCENES = { journey: Journey, writing: Writing, together: Together };
-const NUDGES = { journey: "A little pre-application hype", writing: "Break the blank-page curse", together: "Bring in the moral support" };
+const NUDGES = { journey: "A little pre-application hype", writing: "Break the blank-page curse", together: "Find the part that matters" };
+const HINTS = { together: ["Tap to find what matters ↗", "Tap to start again ↩"] };
 
 export default function StudentDoodles({ scene, className = "max-w-xl" }) {
 	const [hyped, setHyped] = useState(false);
@@ -131,7 +139,7 @@ export default function StudentDoodles({ scene, className = "max-w-xl" }) {
 	return <figure className={`ud-illustration student-doodle ${hyped ? "is-hyped" : ""} mx-auto w-full min-w-0 ${className}`}>
 		<button type="button" className="student-doodle-button" aria-label={NUDGES[scene]} aria-pressed={hyped} onClick={() => setHyped(!hyped)}>
 			<svg viewBox="0 0 520 360" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><Scene hyped={hyped} /></svg>
-			<span className="doodle-tap-hint" aria-hidden="true">{hyped ? "you’ve got this. ↩" : "psst… tap for a little hype ↗"}</span>
+			<span className="doodle-tap-hint" aria-hidden="true">{(HINTS[scene] ?? ["Tap for a cheer ↗", "you’ve got this. ↩"])[hyped ? 1 : 0]}</span>
 		</button>
 	</figure>;
 }

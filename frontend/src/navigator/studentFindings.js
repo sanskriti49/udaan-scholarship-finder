@@ -1,4 +1,4 @@
-const titles = { educationLevel: 'Course level', state: 'Location', incomeCeiling: 'Family income', studyYear: 'Year of study',
+const titles = { educationLevel: 'Education level', state: 'Location', incomeCeiling: 'Family income', studyYear: 'Year of study',
   applicationType: 'New application or renewal', academicYear: 'Academic year', religion: 'Religious community', category: 'Category', gender: 'Gender', stream: 'Course', other: 'Funding need' };
 export function studentCondition(condition, requirements = []) {
   const requirement = requirements.find(r => r.id === (condition.requirementId ?? condition.id));
@@ -6,7 +6,7 @@ export function studentCondition(condition, requirements = []) {
   if (requirement.field === 'question') return requirement.text || requirement.label;
   const title = requirement.role === 'applicant_qualification' ? 'What you have completed'
     : requirement.role === 'applicant_schooling' ? 'Where you studied'
-      : requirement.role === 'applicant_domicile' ? 'Domicile' : requirement.role === 'funding_location' ? 'Where you want to study'
+      : requirement.role === 'applicant_domicile' ? 'Home state' : requirement.role === 'funding_location' ? 'Where you want to study'
         : titles[requirement.field] ?? 'Your question';
   const value = requirement.field === 'incomeCeiling' && Number.isSafeInteger(requirement.value) ? `₹${new Intl.NumberFormat('en-IN').format(requirement.value)}` : Array.isArray(requirement.value) ? requirement.value.join(' or ') : requirement.value;
   const bound = { lt: 'below ', lte: 'at most ', gt: 'above ', gte: 'at least ' }[requirement.operator] ?? '';

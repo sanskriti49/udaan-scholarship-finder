@@ -259,7 +259,7 @@ export function ShockedStudent({
 			</Sticker>
 
 			{showBubble && (
-				<span className="relative -ml-1 -mt-8 inline-block max-w-[11rem] -rotate-3 rounded-2xl border-2 border-[#193D34] bg-white px-3 py-1.5 font-sans text-[11px] font-extrabold leading-tight tracking-tight text-[#193D34] shadow-[2px_2px_0_#FF7FA8] sm:text-xs">
+				<span className="relative -ml-1 -mt-8 inline-block max-w-[11rem] -rotate-3 rounded-2xl border-2 border-[#193D34] bg-white px-3 py-1.5 font-sans text-xs font-extrabold leading-tight tracking-tight text-[#193D34] shadow-[2px_2px_0_#FF7FA8] sm:text-xs">
 					<span
 						aria-hidden="true"
 						className="absolute -left-[6px] bottom-2.5 h-2.5 w-2.5 rotate-45 border-b-2 border-l-2 border-[#193D34] bg-white"
@@ -1020,7 +1020,16 @@ export function CablesDoctor({ size = 80, className = "" }) {
 	);
 }
 
-export function PaperReader({ size = 112, className = "" }) {
+/** `mood="unsure"` is for screens where nothing was found, so the reader never grins at bad news. */
+export function PaperReader({ size = 112, className = "", mood = "happy" }) {
+	const unsure = mood === "unsure";
+	const eye = (x) => (
+		<g>
+			<ellipse cx={x} cy="58" rx="5.2" ry="6.5" fill={C.ink} />
+			<circle cx={x - 1.7} cy="55.200" r="2.2" fill="#fff" />
+			<circle cx={x + 2} cy="60.600" r="1.1" fill="#fff" />
+		</g>
+	);
 	return (
 		<Sticker
 			width={size}
@@ -1052,16 +1061,17 @@ export function PaperReader({ size = 112, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2.2"
 			/>
-			<path d="M16 102C13 108 14 112 18 115" stroke={C.ink} strokeWidth="10" />
-			<path d="M16 102C13 108 14 112 18 115" stroke={C.coral} strokeWidth="6" />
-			<circle
-				cx="18"
-				cy="115"
-				r="4.6"
-				fill={C.skin}
-				stroke={C.ink}
-				strokeWidth="1.8"
-			/>
+			{unsure ? <>
+				<path d="M17 104C14 108 14 112 18 115" stroke={C.ink} strokeWidth="10.5" />
+				<path d="M17 104C14 108 14 112 18 115" stroke={C.coral} strokeWidth="6" />
+				<circle cx="18" cy="115" r="4.8" fill={C.skin} stroke={C.ink} strokeWidth="1.9" />
+			</> : <>
+				<path d="M20 107C11 106 6 101 5 94" stroke={C.ink} strokeWidth="11" />
+				<path d="M20 107C11 106 6 101 5 94" stroke={C.coral} strokeWidth="6.4" />
+				<path d="M.5 86L-1 80M4 84L4 76.500M8 84.500L10 78M10.500 89L14.500 86" stroke={C.ink} strokeWidth="6" />
+				<circle cx="5" cy="89.500" r="6.4" fill={C.skin} stroke={C.ink} strokeWidth="1.9" />
+				<path d="M1.500 88L-1 80M4 87L4 76.500M7.500 87L10 78M9 90L14.500 86" stroke={C.skin} strokeWidth="2.8" />
+			</>}
 
 			<g transform="rotate(8 88 66)">
 				<rect
@@ -1173,52 +1183,29 @@ export function PaperReader({ size = 112, className = "" }) {
 				strokeWidth="2.4"
 			/>
 			<path
-				d="M12 50C11 30 24 21 40 21C56 21 69 30 68 50C63 47 59 42 57 36C50 43 43 43 40 36C37 43 29 43 23 36C21 42 17 47 12 50Z"
+				d="M11 53C8 31 22 19 37 18C39 13 45 12 48 15C46 16 45 17 45 18.500C60 20 72 32 69 53C64 50 61 45 60 39C49 43 34 41 28 34C26 43 18 50 11 53Z"
 				fill={C.hair}
 				stroke={C.ink}
 				strokeWidth="2.2"
 			/>
+			<path d="M23 28C28 24 33 23 38 23.500" stroke={C.hairLight} strokeWidth="2.6" />
+			{/* Brows carry the feeling: both up when something is found, one up when it is not. */}
 			<path
-				d="M26 28C32 24 38 23 44 24"
-				stroke={C.hairLight}
+				d={unsure ? "M22 45.500Q27 43.500 32 45.500M47 43.500Q53 39.500 58 44" : "M21 45.500Q26 40.500 32 43.500M48 43.500Q54 41 58.500 45.500"}
+				stroke={C.hair}
 				strokeWidth="2.4"
 			/>
-			<circle
-				cx="57"
-				cy="29"
-				r="3.8"
-				fill={C.hot}
-				stroke={C.ink}
-				strokeWidth="1.5"
-			/>
-			<Eye cx="31.5" cy="58" r="4.2" />
-			<Eye cx="51.5" cy="58" r="4.2" />
-			<circle
-				cx="30"
-				cy="58"
-				r="8.8"
-				fill="#fff"
-				fillOpacity=".3"
-				stroke={C.ink}
-				strokeWidth="2.2"
-			/>
-			<circle
-				cx="50"
-				cy="58"
-				r="8.8"
-				fill="#fff"
-				fillOpacity=".3"
-				stroke={C.ink}
-				strokeWidth="2.2"
-			/>
-			<path d="M38.6 57Q40 55 41.4 57" stroke={C.ink} strokeWidth="2" />
-			<Blush cx="19" cy="69" rx="4.4" ry="2.6" />
-			<Blush cx="61" cy="69" rx="4.4" ry="2.6" />
-			<path
-				d="M36 70Q38 73 40 70Q42 73 44 70"
-				stroke={C.ink}
-				strokeWidth="1.9"
-			/>
+			<circle cx="28" cy="58" r="10" fill="#fff" fillOpacity=".55" stroke={C.ink} strokeWidth="2.2" />
+			<circle cx="52" cy="58" r="10" fill="#fff" fillOpacity=".55" stroke={C.ink} strokeWidth="2.2" />
+			<path d="M38 57Q40 55 42 57" stroke={C.ink} strokeWidth="2" />
+			{eye(30)}
+			{eye(54)}
+			<Blush cx="20" cy="70.500" rx="4.2" ry="2.5" />
+			<Blush cx="60" cy="70.500" rx="4.2" ry="2.5" />
+			{unsure ? <path d="M35.500 74.500Q38 71.500 41 73.500T46 72" stroke={C.ink} strokeWidth="2.2" /> : <>
+				<path d="M32.500 69.500C37 71.200 43 71.200 47.500 69.500C47.200 75.500 44 78 40 78C36 78 32.800 75.500 32.500 69.500Z" fill={C.mouth} stroke={C.ink} strokeWidth="1.9" />
+				<path d="M36.200 76C38 74 42 74 43.800 76C42 77.700 38 77.700 36.200 76Z" fill={C.hot} />
+			</>}
 		</Sticker>
 	);
 }
@@ -1296,6 +1283,65 @@ export function CornerPeeker({ size = 48, className = "" }) {
 				stroke={C.ink}
 				strokeWidth="2"
 			/>
+		</Sticker>
+	);
+}
+
+/** A student with a hand up and a question ready. */
+export function AskingStudent({ size = 120, className = "" }) {
+	const eye = (x) => (
+		<g>
+			<ellipse cx={x} cy="66" rx="5.6" ry="7" fill={C.ink} />
+			<circle cx={x - 1.9} cy="63" r="2.4" fill="#fff" />
+			<circle cx={x + 2.2} cy="68.6" r="1.2" fill="#fff" />
+		</g>
+	);
+	return (
+		<Sticker
+			width={size}
+			height={size}
+			viewBox="0 0 130 130"
+			className={className}
+			decor={
+				<g>
+					<Sparkle4 x="13" y="46" s=".75" />
+					<Sparkle4 x="118" y="98" s=".7" fill={C.hot} />
+				</g>
+			}
+		>
+			{/* Hair behind */}
+			<path d="M28 60C26 34 42 20 62 20C84 20 98 35 96 60C95 72 99 80 103 86C97 95 86 97 80 94H44C37 97 27 95 21 86C26 80 29 72 28 60Z" fill={C.hair} stroke={C.ink} strokeWidth="2.6" />
+			{/* Backpack, neck and top */}
+			<rect x="33" y="99" width="58" height="27" rx="11" fill={C.coral} stroke={C.ink} strokeWidth="2.4" />
+			<path d="M39 126C38 107 47 98 62 98C77 98 86 107 85 126Z" fill={C.yellow} stroke={C.ink} strokeWidth="2.6" />
+			<path d="M55 88H69V98C69 106 55 106 55 98Z" fill={C.skinShade} stroke={C.ink} strokeWidth="2.2" />
+			<path d="M49 100L48 126M75 100L76 126" stroke={C.ink} strokeWidth="7" />
+			<path d="M49 101L48 126M75 101L76 126" stroke={C.coral} strokeWidth="3.4" />
+			{/* Raised hand */}
+			<path d="M42 113C29 112 19 103 15 88" stroke={C.ink} strokeWidth="14.5" />
+			<path d="M42 113C29 112 19 103 15 88" stroke={C.yellow} strokeWidth="9.5" />
+			<path d="M7.5 75L6 67M12.5 72L12.5 62M18 72.500L20 63.500M21 80L26 76" stroke={C.ink} strokeWidth="7.4" />
+			<circle cx="14" cy="79" r="8.4" fill={C.skin} stroke={C.ink} strokeWidth="2.4" />
+			<path d="M8.5 78L6 67M12.5 76L12.5 62M17 76L20 63.500M19 82L26 76" stroke={C.skin} strokeWidth="3.6" />
+			{/* Face */}
+			<circle cx="33" cy="69" r="5" fill={C.skin} stroke={C.ink} strokeWidth="2.2" />
+			<circle cx="91" cy="69" r="5" fill={C.skin} stroke={C.ink} strokeWidth="2.2" />
+			<path d="M34 58C34 40 45 31 62 31C79 31 90 40 90 58C90 81 79 93 62 93C45 93 34 81 34 58Z" fill={C.skin} stroke={C.ink} strokeWidth="2.6" />
+			<path d="M33 60C30 38 43 25 62 25C81 25 94 38 91 60C84 57 79 51 77 43C68 53 50 56 40 51C39 55 36 58 33 60Z" fill={C.hair} stroke={C.ink} strokeWidth="2.2" />
+			<path d="M44 35C49 31 55 30 60 30" stroke={C.hairLight} strokeWidth="3" />
+			<path d="M81 38L89 45" stroke={C.ink} strokeWidth="6.8" />
+			<path d="M81 38L89 45" stroke={C.yellow} strokeWidth="3.4" />
+			<path d="M43 55.500C45 53.5 48 53 51 54M73 54C76 53 79 53.5 81 55.5" stroke={C.hair} strokeWidth="2.2" />
+			{eye(48)}
+			{eye(76)}
+			<Blush cx="41" cy="77" rx="5.6" ry="3.4" />
+			<Blush cx="83" cy="77" rx="5.6" ry="3.4" />
+			<path d="M61 72.500Q62.5 74 64 72.5" stroke={C.skinShade} strokeWidth="2.2" />
+			<path d="M53.5 77.500C58 79 66 79 70.5 77.500C70 84 67 87.5 62 87.500C57 87.5 54 84 53.5 77.500Z" fill={C.mouth} stroke={C.ink} strokeWidth="2" />
+			<path d="M57.5 85.300C59.5 82.8 64.5 82.8 66.5 85.300C64 87.5 60 87.5 57.5 85.300Z" fill={C.hot} />
+			{/* Question */}
+			<path d="M109 6C119 6 126 13 126 22C126 31 119 38 109 38C107 38 105 37.7 103 37L95 41L97 33C93.5 30 92 26 92 22C92 13 99 6 109 6Z" fill={C.cream} stroke={C.ink} strokeWidth="2.4" />
+			<path d="M104.5 18C104.5 11.5 114 11.5 114 17.500C114 21.5 109 21.5 109 25.500M109 30.800V30.9" stroke={C.deepGreen} strokeWidth="3.4" />
 		</Sticker>
 	);
 }

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import Bookmark from "../models/Bookmark.js";
 import Scholarship from "../models/Scholarship.js";
 import User from "../models/User.js";
+import { getCatalogue } from "../catalogue/index.js";
 
 export const getBookmarks = async (req, res) => {
 	try {
@@ -14,10 +15,11 @@ export const getBookmarks = async (req, res) => {
 			.sort({ createdAt: -1 })
 			.lean();
 
+		const catalogue = await getCatalogue();
 		const scholarships = bookmarks
 			.filter((b) => b.scholarship)
 			.map((b) => ({
-				...b.scholarship,
+				...(catalogue ? catalogue.present(b.scholarship) : b.scholarship),
 				isBookmarked: true,
 				bookmarkedAt: b.createdAt,
 			}));

@@ -7,7 +7,7 @@ import { useAuth } from "../hooks/useAuth";
 import useDialogFocus from "../hooks/useDialogFocus";
 import useBodyScrollLock from "../hooks/useBodyScrollLock";
 import { toast } from "sonner";
-import "./alerts.css";
+import "./notifications.css";
 import EligibilityChangeDetails from "./EligibilityChangeDetails";
 
 function formatRelativeTime(value) {
@@ -69,7 +69,7 @@ export default function NotificationCenter() {
       setNotifications(res.notifications || []);
       setUnreadCount(res.unreadCount || 0);
     } catch {
-      setError("We couldn't load your updates. Give it another try.");
+      setError("Check your connection and try again.");
     } finally { setLoading(false); }
   }, [user]);
 
@@ -150,9 +150,9 @@ export default function NotificationCenter() {
   };
   const list = notifications.filter((n) => activeTab === "unread" ? !n.isRead : activeTab === "deadlines" ? isDeadline(n) : true);
   const groups = activeTab === "all" ? [
-    { label: "To catch up on", items: list.filter((n) => !n.isRead) },
-    { label: "Already read", items: list.filter((n) => n.isRead) },
-  ] : [{ label: activeTab === "unread" ? "To catch up on" : "Deadline reminders", items: list }];
+    { label: "New", items: list.filter((n) => !n.isRead) },
+    { label: "Read", items: list.filter((n) => n.isRead) },
+  ] : [{ label: activeTab === "unread" ? "New" : "Deadline reminders", items: list }];
 
   return (
     <>
@@ -168,15 +168,15 @@ export default function NotificationCenter() {
           <div className="nc-backdrop" onClick={() => setIsOpen(false)} aria-hidden="true" />
           <section ref={dialogRef} tabIndex={-1} id="notification-inbox" role="dialog" aria-modal="true" aria-labelledby="notification-inbox-title" className="nc-panel" style={{ "--nc-top": `${position.top}px`, "--nc-right": `${position.right}px` }}>
             <header className="nc-header">
-              <div><p className="nc-eyebrow">A note for your next step</p><h2 id="notification-inbox-title">Your updates <span>{unreadCount} unread</span></h2></div>
+              <div><h2 id="notification-inbox-title">Your updates {unreadCount > 0 && <span>{unreadCount} unread</span>}</h2></div>
               <button type="button" aria-label="Close notifications" className="nc-icon-button" onClick={() => setIsOpen(false)}><X size={18} /></button>
             </header>
             <div className="nc-toolbar">
               <div className="nc-tabs" role="group" aria-label="Filter updates">{[{ id: "all", label: "All" }, { id: "unread", label: "Unread" }, { id: "deadlines", label: "Deadlines" }].map((tab) => <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>{tab.label}</button>)}</div>
-              {unreadCount > 0 && <button type="button" className="nc-text-action" disabled={markingAll || busy.size > 0 || loading || Boolean(error)} onClick={markAll}><CheckCheck size={14} />{markingAll ? "Marking…" : "Read all"}</button>}
+              {unreadCount > 0 && <button type="button" className="nc-text-action" disabled={markingAll || busy.size > 0 || loading || Boolean(error)} onClick={markAll}><CheckCheck size={14} />{markingAll ? "Marking…" : "Mark all read"}</button>}
             </div>
             <div className="nc-list" aria-busy={loading}>
-              {loading ? <div className="nc-empty" role="status"><Inbox size={32} /><h3>Picking up your updates…</h3><p>This should only take a moment.</p></div> : error ? <div className="nc-empty" role="alert"><h3>A little trouble loading.</h3><p>{error}</p><button type="button" className="nc-primary" onClick={fetchList}><RotateCcw size={15} /> Try again</button></div> : list.length === 0 ? <div className="nc-empty"><Inbox size={36} /><h3>{!user ? "Keep your next step in sight." : activeTab === "unread" ? "You're all caught up." : activeTab === "deadlines" ? "No deadline reminders here yet." : "A fresh start for your inbox."}</h3><p>{!user ? "Sign in to keep scholarship updates and reminders in one place." : "Scholarship matches, changes and reminders will land here when there's something to share."}</p>{!user && <button type="button" className="nc-primary" onClick={() => { setIsOpen(false); navigate("/login?redirect=/settings%3Ftab%3Dnotifications"); }}>Sign in <ArrowUpRight size={15} /></button>}</div> : groups.map((group) => group.items.length > 0 && <div key={group.label}><h3 className="nc-group-title">{group.label} <span>{group.items.length}</span></h3>{group.items.map((item) => {
+              {loading ? <div className="nc-empty" role="status"><Inbox size={32} /><h3>Loading your updates…</h3></div> : error ? <div className="nc-empty" role="alert"><h3>We couldn’t load your updates</h3><p>{error}</p><button type="button" className="nc-primary" onClick={fetchList}><RotateCcw size={15} /> Try again</button></div> : list.length === 0 ? <div className="nc-empty"><Inbox size={36} /><h3>{!user ? "Sign in to see your updates" : activeTab === "unread" ? "You’re all caught up" : activeTab === "deadlines" ? "No deadline reminders yet" : "No updates yet"}</h3><p>{!user ? "Matches and deadline reminders appear here." : "New matches and reminders for scholarships you save will appear here."}</p>{!user && <button type="button" className="nc-primary" onClick={() => { setIsOpen(false); navigate("/login?redirect=/settings%3Ftab%3Dnotifications"); }}>Sign in <ArrowUpRight size={15} /></button>}</div> : groups.map((group) => group.items.length > 0 && <div key={group.label}><h3 className="nc-group-title">{group.label} <span>{group.items.length}</span></h3>{group.items.map((item) => {
                 const meta = TYPES[item.type] || { icon: Bell, label: "An update", tone: "quiet" };
                 const Icon = meta.icon;
                 return <article key={item._id} className={`nc-note nc-${meta.tone} ${item.isRead ? "nc-note-read" : ""}`}>
@@ -184,12 +184,12 @@ export default function NotificationCenter() {
                   <h4>{item.link ? <button type="button" onClick={() => openItem(item)} disabled={busy.has(item._id)}>{item.title} <ArrowUpRight size={14} /></button> : item.title}</h4>
                   <p>{item.message}</p>
                   {item.type === "ELIGIBILITY_CHANGED" && <EligibilityChangeDetails impact={item.data} onNavigate={() => setIsOpen(false)} />}
-                  {item.evidence?.eligibilityReason && <p className="nc-reason">Why this reached you: {item.evidence.eligibilityReason}</p>}
+                  {item.evidence?.eligibilityReason && <p className="nc-reason">Why you’re seeing this: {item.evidence.eligibilityReason}</p>}
                   <div className="nc-note-actions">{item.isRead ? <span><CheckCheck size={13} /> Read</span> : <button type="button" disabled={busy.has(item._id) || markingAll} onClick={() => runItemAction(item, "read")} aria-label={`Mark ${item.title} as read`}><Check size={14} /> Mark read</button>}<button type="button" disabled={busy.has(item._id) || markingAll} onClick={() => runItemAction(item, "dismiss")} aria-label={`Dismiss ${item.title}`}><Trash2 size={13} /> Dismiss</button></div>
                 </article>;
               })}</div>)}
             </div>
-            <footer className="nc-footer"><span>Make room for what matters.</span><button type="button" onClick={() => { setIsOpen(false); navigate("/settings?tab=notifications"); }}>Choose your alerts <ArrowUpRight size={14} /></button></footer>
+            <footer className="nc-footer"><button type="button" onClick={() => { setIsOpen(false); navigate("/settings?tab=notifications"); }}>Alert settings <ArrowUpRight size={14} /></button></footer>
           </section>
         </div>, document.body
       )}

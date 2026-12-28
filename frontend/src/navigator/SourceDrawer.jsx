@@ -44,46 +44,46 @@ export default function SourceDrawer({ source, onClose }) {
 				<div className="nv-drawer-top">
 					<span>
 						<BookOpen size={17} />
-						Source citation
+						Official source
 					</span>
 					<button
 						type="button"
 						onClick={onClose}
-						aria-label="Close source note"
+						aria-label="Close source"
 					>
 						<X size={21} />
 					</button>
 				</div>
 				<div className="nv-drawer-body">
 					<span className="nv-preview-pill">
-						Official source excerpt
+						Words from the official page
 					</span>
 					<h2 id="nv-source-title">{source.title}</h2>
 					<p className="nv-source-meta">
-						{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Page not recorded")} ·{" "}
-						{url ? new URL(url).hostname : "Source link unavailable"}
+						{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Page not noted")} ·{" "}
+						{url ? new URL(url).hostname : "No link available"}
 					</p>
 					<div className="nv-document-page">
 						<div>
 							<FileText size={18} />
-							<span>{matchAt >= 0 ? "Matched clause" : "Source passage"}</span>
-							<strong>{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Excerpt")}</strong>
+							<span>{matchAt >= 0 ? "The part we used is highlighted" : "What it says"}</span>
+							<strong>{evidence.locator || (evidence.page ? `Page ${evidence.page}` : "Extract")}</strong>
 						</div>
 						<blockquote>“{matchAt >= 0 ? <>{evidence.quote.slice(0, matchAt)}<mark>{highlight}</mark>{evidence.quote.slice(matchAt + highlight.length)}</> : evidence.quote}”</blockquote>
 					</div>
 					<div className="nv-margin-note">
 						<BookOpen size={22} />
 						<p>
-							{source.relevance === "scheme_context" && <strong>Supporting scheme context. This excerpt did not match your question directly. </strong>}
-							Exact text from the saved document. Current-year applicability is unconfirmed.
+							{source.relevance === "scheme_context" && <strong>This gives background and doesn’t answer your question directly. </strong>}
+							These are the exact words from our saved copy. Check on the official page that they still apply this year.
 							{source.extractionNeedsReview
-								? " The source extraction also requires manual review."
+								? " Some of it was hard to read, so compare it with the original."
 								: ""}
 						</p>
 					</div>
 					<dl className="nv-provenance">
 						<div>
-							<dt>Source captured</dt>
+							<dt>We saved this on</dt>
 							<dd>
 								{evidence.fetchedAt &&
 								Number.isFinite(Date.parse(evidence.fetchedAt))
@@ -92,30 +92,22 @@ export default function SourceDrawer({ source, onClose }) {
 							</dd>
 						</div>
 						<div>
-							<dt>Document date</dt>
+							<dt>Date on the document</dt>
 							<dd>{source.documentDate || "Not recorded"}</dd>
 						</div>
 						<div>
-							<dt>Official source check</dt>
+							<dt>Checked again</dt>
 							<dd>
 								{sourceCheckText(source.sourceCheck)}
 								{source.sourceCheck && (
 									<small>
 										{" "}
-										Attempt recorded{" "}
+										Checked on{" "}
 										{new Date(source.sourceCheck.checkedAt).toLocaleString(
 											"en-IN",
 										)}
 									</small>
 								)}
-							</dd>
-						</div>
-						<div>
-							<dt>Source scope</dt>
-							<dd>
-								{source.scope === "linked_guideline"
-									? "Linked guideline document"
-									: "Scheme-bound source excerpt"}
 							</dd>
 						</div>
 					</dl>
@@ -126,7 +118,7 @@ export default function SourceDrawer({ source, onClose }) {
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							Open original source <ArrowUpRight size={16} />
+							Open the official page <ArrowUpRight size={16} />
 						</a>
 					)}
 				</div>

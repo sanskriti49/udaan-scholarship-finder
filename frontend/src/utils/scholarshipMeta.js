@@ -5,11 +5,11 @@ export const lakh = (n) => `₹${(n / 1e5).toFixed(n % 1e5 ? 1 : 0)}L`;
 
 export function deadlineInfo(deadline, status) {
 	if (status === "closed") return { tone: "closed", text: "Closed", days: null, pct: 100 };
-	if (status === "unknown") return { tone: "quiet", text: "Application dates need verification", days: null, pct: 0 };
+	if (status === "unknown") return { tone: "quiet", text: "Check dates on official site", days: null, pct: 0 };
 	if (!deadline)
 		return {
 			tone: "quiet",
-			text: status === "upcoming" ? "Opening soon" : "No fixed date",
+			text: status === "upcoming" ? "Opening soon" : "No fixed last date",
 			days: null,
 			pct: 0,
 		};

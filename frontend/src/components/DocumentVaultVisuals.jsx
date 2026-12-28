@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 
 const INK = "#022C22";
 const SPINE = {
+	aadhaar: "Aadhaar",
+	photos: "Photos",
 	income_cert: "Income",
 	domicile_cert: "Domicile",
 	caste_cert: "Caste",
 	bonafide_cert: "Bonafide",
 	marksheet_prev: "Marks",
-	bank_npci_dbt: "NPCI",
+	bank_npci_dbt: "Bank",
 	fee_receipt: "Fees",
 };
 const BANDS = [
@@ -24,13 +26,13 @@ const TILT = [-2, 1.5, -1, 2, -1.5, 1, -2];
 const HIDE = 122;
 const HALF = 58;
 const PAPER_W = 62;
-const STEP = 44;
 const X0 = 38;
 const TOP = 30;
 
 export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 	const [up, setUp] = useState(false);
 	const [settled, setSettled] = useState(false);
+	const step = (400 - 2 * X0 - PAPER_W) / Math.max(1, docs.length - 1);
 
 	useEffect(() => {
 		const a = setTimeout(() => setUp(true), 120);
@@ -81,7 +83,7 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 			{docs.map((d, i) => {
 				const s = statuses[d.id] || "pending";
 				const dy = !up || s === "ready" ? HIDE : s === "in_progress" ? HALF : 0;
-				const x = X0 + i * STEP;
+				const x = X0 + i * step;
 				return (
 					<g
 						key={d.id}
@@ -143,7 +145,7 @@ export function PaperFolder({ docs, statuses, activeIds, className = "" }) {
 
 			{docs.map((d, i) => {
 				const s = statuses[d.id] || "pending";
-				const cx = X0 + i * STEP + PAPER_W / 2;
+				const cx = X0 + i * step + PAPER_W / 2;
 				return (
 					<g key={d.id} opacity={active.has(d.id) ? 1 : 0.3}>
 						<circle
@@ -223,7 +225,7 @@ function Pin({ at, label, tone, tall, pop }) {
 		>
 			<div className={`flex flex-col items-center ${pop ? "sk-pop" : ""}`}>
 				<span
-					className={`whitespace-nowrap rounded-full border-[1.5px] border-emerald-950 px-2.5 py-0.5 text-[11px] font-bold ${tone}`}
+					className={`whitespace-nowrap rounded-full border-[1.5px] border-emerald-950 px-2.5 py-0.5 text-xs font-bold ${tone}`}
 				>
 					{label}
 				</span>
@@ -280,7 +282,7 @@ export function FYRibbon({ fy, result }) {
 					/>
 				</div>
 			</div>
-			<div className="grid grid-cols-12 text-center text-[10px] font-bold text-emerald-950/60">
+			<div className="grid grid-cols-12 text-center text-xs font-bold text-emerald-950/60">
 				{MONTHS.map((m) => (
 					<span key={m}>{m}</span>
 				))}

@@ -62,70 +62,70 @@ const OFFICIAL_REGISTRY = [
     authority: "Ministry of Electronics & Information Technology / MoE",
     domain: "scholarships.gov.in",
     url: "https://scholarships.gov.in",
-    type: "Central Government",
+    type: "Central government",
     sslVerified: true,
-    description: "Centralized one-stop portal for Central Sector and Ministry schemes.",
+    description: "The main portal for central government scholarships.",
   },
   {
     name: "AICTE Pragati & Saksham Portal",
     authority: "All India Council for Technical Education",
     domain: "aicte-india.org",
     url: "https://www.aicte-india.org",
-    type: "Technical Education Regulatory Body",
+    type: "Technical education",
     sslVerified: true,
-    description: "Technical education grants for girls, differently-abled, and swanath students.",
+    description: "Pragati, Saksham and Swanath scholarships for technical courses.",
   },
   {
     name: "UGC e-Scholarship Portal",
     authority: "University Grants Commission",
     domain: "ugc.ac.in",
     url: "https://www.ugc.gov.in",
-    type: "Higher Education Regulatory Body",
+    type: "Higher education",
     sslVerified: true,
-    description: "National fellowships for single girl child, PG rank holders, and minorities.",
+    description: "National scholarships for single girl children, PG rank holders and minorities.",
   },
   {
     name: "MahaDBT Aaple Sarkar",
     authority: "Government of Maharashtra",
     domain: "mahadbt.maharashtra.gov.in",
     url: "https://mahadbt.maharashtra.gov.in",
-    type: "State DBT Portal",
+    type: "State government",
     sslVerified: true,
-    description: "Post-matric scholarship and tuition fee reimbursement portal for Maharashtra.",
+    description: "Scholarships and fee refunds after Class 10 for students in Maharashtra.",
   },
   {
     name: "State Scholarship Portal (SSP Karnataka)",
     authority: "Government of Karnataka / Centre for e-Governance",
     domain: "ssp.postmatric.karnataka.gov.in",
     url: "https://ssp.postmatric.karnataka.gov.in",
-    type: "State DBT Portal",
+    type: "State government",
     sslVerified: true,
-    description: "Direct Benefit Transfer portal for all post-matric students in Karnataka.",
+    description: "Scholarships after Class 10 for students in Karnataka.",
   },
   {
     name: "UP Scholarship & Fee Reimbursement",
     authority: "Government of Uttar Pradesh",
     domain: "scholarship.up.gov.in",
     url: "https://scholarship.up.gov.in",
-    type: "State DBT Portal",
+    type: "State government",
     sslVerified: true,
-    description: "Dashmottar scholarship and fee refund system for UP domicile students.",
+    description: "Scholarships and fee refunds for students from Uttar Pradesh.",
   },
   {
     name: "Medhashree & Oasis Portal (West Bengal)",
     authority: "Government of West Bengal",
     domain: "oasis.gov.in",
     url: "https://oasis.gov.in",
-    type: "State DBT Portal",
+    type: "State government",
     sslVerified: true,
-    description: "OBC, SC, and ST scholarship disbursement portal for West Bengal.",
+    description: "Scholarships for OBC, SC and ST students in West Bengal.",
   },
   {
     name: "Tata Trusts Educational Grants",
     authority: "Tata Trusts Philanthropy",
     domain: "tatatrusts.org",
     url: "https://www.tatatrusts.org",
-    type: "Philanthropic Foundation",
+    type: "Foundation",
     sslVerified: true,
     description: "Merit and travel grants for higher studies in India and abroad.",
   },
@@ -134,9 +134,9 @@ const OFFICIAL_REGISTRY = [
     authority: "Reliance Foundation",
     domain: "reliancefoundation.org",
     url: "https://www.reliancefoundation.org",
-    type: "Corporate CSR",
+    type: "Company foundation",
     sslVerified: true,
-    description: "Undergraduate STEM and general scholarships across India.",
+    description: "Scholarships for undergraduates across India.",
   },
 ];
 
@@ -170,8 +170,8 @@ export class TrustVerificationService {
         findings.push({
           severity: "high",
           type: "INSECURE_PROTOCOL",
-          title: "Insecure Connection (HTTP)",
-          description: "This portal does not use SSL/HTTPS encryption. Never enter personal credentials or bank details.",
+          title: "The connection isn’t secure",
+          description: "The address starts with http, not https. Don’t type passwords or bank details there.",
         });
       }
 
@@ -193,8 +193,8 @@ export class TrustVerificationService {
         findings.push({
           severity: "positive",
           type: "GOV_DOMAIN_VERIFIED",
-          title: "Statutory Government Domain (.gov.in / .nic.in)",
-          description: "This domain is restricted and strictly issued to sovereign Indian government ministries or educational bodies.",
+          title: "It’s a government address",
+          description: "Only government offices in India can get an address ending in .gov.in or .nic.in.",
         });
 
         matchedOfficial = OFFICIAL_REGISTRY.find((reg) => hostname.includes(reg.domain)) || {
@@ -210,16 +210,16 @@ export class TrustVerificationService {
         findings.push({
           severity: "positive",
           type: "VERIFIED_CSR",
-          title: "Recognized Corporate / Philanthropic CSR",
-          description: "This domain belongs to a verified institutional philanthropy or established Indian scholarship foundation.",
+          title: "It’s a known foundation",
+          description: "This address belongs to a foundation on our list.",
         });
       } else if (isSuspiciousTld) {
         score -= 40;
         findings.push({
           severity: "critical",
           type: "SUSPICIOUS_TLD",
-          title: "High-Risk Domain Extension (" + hostname.slice(hostname.lastIndexOf(".")) + ")",
-          description: "This domain uses a low-cost or anonymous top-level domain frequently used in phishing campaigns.",
+          title: "Unusual ending (" + hostname.slice(hostname.lastIndexOf(".")) + ")",
+          description: "Copycat websites often use cheap address endings like this one.",
         });
       }
 
@@ -228,8 +228,8 @@ export class TrustVerificationService {
         findings.push({
           severity: "critical",
           type: "FREE_HOSTING_SERVICE",
-          title: "Unverified Free Hosting Platform",
-          description: "Official government scholarships never host application forms on Google Forms, Blogspot, or free website builders.",
+          title: "It’s on a free website or form builder",
+          description: "Government scholarships don’t take applications through Google Forms, Blogspot or free website builders.",
         });
       }
     }
@@ -254,8 +254,8 @@ export class TrustVerificationService {
       findings.push({
         severity: "critical",
         type: "FEE_EXTORTION_DETECTED",
-        title: "Application Fee Request Detected",
-        description: "By statutory regulation, Indian government scholarships are 100% free to apply. Legitimate private CSRs also never demand processing fees.",
+        title: "It asks for a fee",
+        description: "Government scholarships are free to apply for. A request for a registration or processing fee is a strong sign of a scam.",
       });
     }
 
@@ -265,8 +265,8 @@ export class TrustVerificationService {
       findings.push({
         severity: "critical",
         type: "PERSONAL_UPI_DETECTED",
-        title: "Personal UPI Payment Handle Found",
-        description: "Official scholarships disburse funds directly through DBT/PFMS. They never ask students to transfer money via UPI.",
+        title: "It asks you to pay by UPI",
+        description: "Scholarships pay money to you. They don’t ask you to send any.",
       });
     }
 
@@ -284,8 +284,8 @@ export class TrustVerificationService {
       findings.push({
         severity: "high",
         type: "MISLEADING_GUARANTEE",
-        title: "Unrealistic Guarantee / WhatsApp Phishing Pattern",
-        description: "Legitimate scholarships require institutional verification and nodal officer review. Promising direct payouts without scrutiny is a hallmark of fraud.",
+        title: "It promises money too easily",
+        description: "Real scholarships check your application first. A promise of money without checks is a common trick.",
       });
     }
 
@@ -295,8 +295,8 @@ export class TrustVerificationService {
       findings.push({
         severity: "high",
         type: "UNOFFICIAL_EMAIL",
-        title: "Commercial Email Claiming Ministry Affiliation",
-        description: "Government officials communicate via @gov.in or @nic.in email addresses, never personal Gmail or Yahoo IDs.",
+        title: "The email address doesn’t match",
+        description: "Government offices write from addresses ending in gov.in or nic.in, not Gmail or Yahoo.",
       });
     }
 
@@ -334,8 +334,8 @@ export class TrustVerificationService {
             findings.push({
               severity: "positive",
               type: "DB_RECORD_MATCH",
-              title: "Verified Registry Match Found",
-              description: "Matches a verified scholarship record in Udaan's official database: '" + dbMatch.title + "'.",
+              title: "It’s listed on Udaan",
+              description: "It matches a scholarship we list: " + dbMatch.title + ".",
             });
             score = Math.max(score, 85);
           }

@@ -52,14 +52,14 @@ for (const width of [390, 1440]) test(`one centered dialog exposes policy change
 	await expect(dialog.locator(".sch-notes-doodle")).toHaveAttribute("aria-hidden", "true");
 	await expect(dialog.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
 	await expect(dialog.getByRole("link", { name: /Apply on official site/ })).toHaveCount(1);
-	await expect(dialog.getByText("Your preparation checklist", { exact: true })).toHaveCount(0);
+	await expect(dialog.getByText("Tick off what you have", { exact: true })).toHaveCount(0);
 	expect(requests.history).toBe(0);
 	await expect.poll(async () => {
 		const bounds = await dialog.boundingBox();
 		return Math.max(Math.abs(bounds.x - (width - bounds.x - bounds.width)), Math.abs(bounds.y - (900 - bounds.y - bounds.height)));
 	}).toBeLessThan(2);
 	await dialog.screenshot({ path: testInfo.outputPath(`overview-${width}.png`) });
-	for (const [tab, heading] of [["Eligibility", "Who can apply"], ["Documents", "Documents to prepare"]]) {
+	for (const [tab, heading] of [["Eligibility", "Who can apply"], ["Documents", "Papers you’ll need"]]) {
 		await dialog.getByRole("tab", { name: tab, exact: true }).click();
 		await expect(dialog.getByRole("heading", { name: heading, exact: true })).toBeVisible();
 		await expect(dialog.getByRole("link", { name: /Apply on official site/ })).toBeInViewport();
@@ -71,10 +71,10 @@ for (const width of [390, 1440]) test(`one centered dialog exposes policy change
 	await expect(dialog.getByText("Up to ₹3,00,000 / year", { exact: true })).toBeVisible();
 	await expect(dialog.locator("del")).toContainText("2,50,000");
 	await expect(dialog.locator("ins")).toContainText("3,00,000");
-	await dialog.getByText("Source excerpts for this update", { exact: false }).click();
+	await dialog.getByText("Words from the official page", { exact: false }).click();
 	await expect(dialog.getByText(excerpt, { exact: true })).toBeVisible();
-	await expect(dialog.getByRole("link", { name: "Open source" })).toHaveAttribute("href", version.evidence[0].url);
-	await expect(dialog.getByText(/Stored excerpt · Not verified/)).toBeVisible();
+	await expect(dialog.getByRole("link", { name: "Open official page" })).toHaveAttribute("href", version.evidence[0].url);
+	await expect(dialog.getByText(/Saved from the page · Not checked/)).toBeVisible();
 	await dialog.screenshot({ path: testInfo.outputPath(`changes-${width}.png`) });
 	const fits = await dialog.evaluate(element => element.scrollWidth <= element.clientWidth && element.querySelector('.sch-modal-body').scrollWidth <= element.querySelector('.sch-modal-body').clientWidth);
 	expect(fits).toBe(true);
@@ -88,12 +88,12 @@ for (const width of [390, 1440]) test(`one centered dialog exposes policy change
 test("empty, first-observation and unavailable histories have distinct honest states", async ({ page }) => {
 	const first = await fixture(page, { history: [] });
 	await first.dialog.getByRole("tab", { name: "Changes" }).click();
-	await expect(first.dialog.getByRole("heading", { name: "No recorded changes yet" })).toBeVisible();
-	await expect(first.dialog.getByText(/does not mean the provider has never changed/)).toBeVisible();
+	await expect(first.dialog.getByRole("heading", { name: "No changes seen yet" })).toBeVisible();
+	await expect(first.dialog.getByText(/may have changed before that/)).toBeVisible();
 	await page.unroute("**/api/**");
 	const baseline = await fixture(page, { history: [{ ...version, changeType: "FIRST_OBSERVED", deltas: [], evidence: [] }] });
 	await baseline.dialog.getByRole("tab", { name: "Changes" }).click();
-	await expect(baseline.dialog.getByText(/An earlier policy was not recorded/)).toBeVisible();
+	await expect(baseline.dialog.getByText(/nothing earlier to compare with/)).toBeVisible();
 	await expect(baseline.dialog.locator("del, ins")).toHaveCount(0);
 });
 
@@ -101,7 +101,7 @@ test("history failures offer a retry instead of pretending no policies changed",
 	const { dialog } = await fixture(page, { failOnce: true });
 	await dialog.getByRole("tab", { name: "Changes" }).click();
 	await expect(dialog.getByRole("alert")).toContainText("couldn't load the change history");
-	await expect(dialog.getByRole("heading", { name: "No recorded changes yet" })).toHaveCount(0);
+	await expect(dialog.getByRole("heading", { name: "No changes seen yet" })).toHaveCount(0);
 	await dialog.getByRole("button", { name: "Try again" }).click();
 	await expect(dialog.getByText("Up to ₹3,00,000 / year", { exact: true })).toBeVisible();
 });
@@ -133,9 +133,9 @@ test("historical comparison uses the configured API and authentication, with no 
 	});
 	const { dialog, requests } = await fixture(page);
 	await dialog.getByRole("tab", { name: "Changes" }).click();
-	await dialog.getByRole("button", { name: "Compare my eligibility at this date" }).click();
-	await expect(dialog.getByText("Meets recorded criteria", { exact: true })).toBeVisible();
-	await expect(dialog.getByText("Does not meet recorded criteria", { exact: true })).toBeVisible();
+	await dialog.getByRole("button", { name: "Would I have fitted then?" }).click();
+	await expect(dialog.getByText("Your details fit", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("Your details don’t fit", { exact: true })).toBeVisible();
 	expect(requests.replay).toEqual([{ body: { targetDate: version.observedAt }, authorization: "Bearer synthetic-replay-token" }]);
 });
 

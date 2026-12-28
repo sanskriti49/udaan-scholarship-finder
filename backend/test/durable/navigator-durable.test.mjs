@@ -770,10 +770,12 @@ test("a broad brief uses validated semantic filters and never copies an income h
 		{ field: "educationLevel", operator: "include", value: "UG", source: { messageIndex: 0, quote: "undergraduate" } },
 		{ field: "state", operator: "include", value: "All India", source: { messageIndex: 0, quote: "national" } },
 		{ field: "incomeCeiling", operator: "lt", value: 450000, source: { messageIndex: 0, quote: "under 4.5 lakhs" } },
-	] })]); }), { repository });
+	] })]); }), { repository, now: () => FIXTURE_NOW });
 	const run = await finishCatalogue(agent, ownerId, await agent.start(ownerId, request("Find national scholarships for undergraduate college students with family income under 4.5 lakhs.")));
-	const { retrieval, ...query } = input;
+	const { retrieval, applicant, now, ...query } = input;
 	assert.deepEqual(query, { query: "", levels: ["UG"], states: ["All India"], incomeCeiling: 450000, limit: 48 });
+	// The level is read from the request, and the search knows today's date. "Under 4.5 lakhs" stays a search limit.
+	assert.equal(applicant.educationLevel, "UG"); assert.equal(applicant.familyIncome, null); assert.ok(now instanceof Date);
 	assert.deepEqual(retrieval.requirements.map(item => [item.field, item.stage]), [['educationLevel', 'metadata'], ['state', 'metadata'], ['incomeCeiling', 'ranking']]);
 	assert.equal(calls, 1); assert.equal(run.usage.modelCalls, 1); assert.equal(run.plan.aiAssistance, "search_planning"); assert.equal(run.plan.entries.length, 2);
 	assert.ok(run.plan.entries.every(entry => entry.matching.missingFields.includes("familyIncome")));
@@ -1682,7 +1684,7 @@ test('conditions already covered by recorded checks do not spend an evidence-ans
   const agent = catalogueService(store, provider, { config, repository: fixture.repository, now: () => new Date(FIXTURE_NOW) });
   const run = await finishCatalogue(agent, ownerId, await agent.start(ownerId, { ...request('Find undergraduate scholarships'), profile: { familyIncome: 0 } }));
   assert.equal(calls, 1); assert.equal(run.plan.answer.status, 'answered'); assert.equal(run.plan.answer.reason, null);
-  assert.match(run.plan.answer.message, /No additional AI explanation was needed/);
+  assert.match(run.plan.answer.message, /checked your question against the rules we have on record/);
   assert.ok(run.plan.entries.every(e => e.answer.conditions.every(c => c.status === 'supported' && c.basis === 'recorded_check')));
 });
 
@@ -1720,7 +1722,8 @@ test('partial source findings survive a release crash and API reads without leak
  run = await advance(create(), ownerId, run);
  assert.equal(run.status, 'completed'); assert.equal(run.plan.answer.status, 'partial'); assert.equal(calls, 2);
  assert.equal(run.plan.answer.acceptedAssessments, 2); assert.equal(run.plan.answer.rejectedAssessments, 1);
- assert.deepEqual(run.plan.entries[0].answer.conditions.map(c => c.status), ['supported', 'supported', 'unknown']);
+ // The income given in the profile is checked by the rules as a further condition.
+ assert.deepEqual(run.plan.entries[0].answer.conditions.map(c => c.status), ['supported', 'supported', 'unknown', 'supported']);
  assert.equal(run.plan.answer.diagnostics[0].code, 'QUOTE_NOT_FOUND'); assert.ok(!JSON.stringify(await store.getOwned(ownerId, run.runId)).includes('PRIVATE_UNSUPPORTED'));
  const app = express(); app.use('/api/navigator', createNavigatorRouter({ getRuntime: () => ({ service: create(), store, ready: () => true }), authenticate: (req, res, next) => { req.user = { _id: ownerId }; next(); } }));
  const server = await new Promise(resolve => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });

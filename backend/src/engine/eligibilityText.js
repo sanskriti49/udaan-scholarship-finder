@@ -102,7 +102,9 @@ function marksIn(text) {
 	return values;
 }
 
-const YEAR = /\b(?:first|1st)\s+year\b/i;
+const YEAR = /\b(?:first|1st)[\s-]+year\b/i;
+/** Wording that says the applicant must be in the first year now, rather than mentioning a first year in passing. */
+const FIRST_YEAR_ONLY = /\bonly\s+to\s+(?:1st|first)|\b(?:admitted|enrol\w*|currently|studying|student\s+of|students?\s+in)\b[^.,]{0,40}\b(?:first|1st)[\s-]+year|\b(?:first|1st)[\s-]+year\s+(?:students?|PG|post|under|UG)/i;
 const membership = /\bbelong\w*\b|\bcategory\s+shall\b|\bstudents?\s+from\b|\bopen\s+(?:only\s+)?(?:to|for)\b|\bonly\s+(?:for|to)\b|\bthose\b|\bexclusively\b/i;
 
 /** Interprets one clause. `kind` tells the caller how to present the original wording. */
@@ -146,7 +148,7 @@ export function readClause(raw) {
 	if (isMinority(text) && membership.test(text)) add('isMinority', 'EQ', true);
 	const levels = levelsInClause(text);
 	if (levels.length) add('educationLevel', 'IN', levels);
-	if (YEAR.test(text) && /\bonly\s+to\s+(?:1st|first)|\b(?:admitted|enrol\w*|currently)\b[^.,]{0,40}\b(?:first|1st)\s+year|\bfirst\s+year\s+(?:PG|post|under|UG)/i.test(text)) {
+	if (YEAR.test(text) && FIRST_YEAR_ONLY.test(text)) {
 		add('studyYear', 'IN', /\bsecond\s+year\b[^.]*\blateral\b|\blateral\b/i.test(text) ? [1, 2] : [1], { lateral: /\blateral\b/i.test(text) });
 	}
 	const streams = streamsIn(text);

@@ -31,6 +31,8 @@ function failureKind(error) {
   }
   return kind;
 }
+/** Students are waiting while this runs, so the first tries follow each other quickly. Longer gaps come only after about 15 seconds. */
+const RETRY_DELAYS = [250, 1000, 2000, 3000, 4000, 5000, 10000, 15000, 20000, 30000, 30000];
 const wait = (ms, signal) => new Promise((resolve, reject) => {
   const cancel = () => { clearTimeout(timer); signal?.removeEventListener('abort', cancel); reject(Object.assign(new Error('Startup cancelled'), { code: 'STARTUP_CANCELLED' })); };
   const timer = setTimeout(() => { signal?.removeEventListener('abort', cancel); resolve(); }, ms);
@@ -38,7 +40,7 @@ const wait = (ms, signal) => new Promise((resolve, reject) => {
 });
 
 export function createDatabaseConnection({ connect = (uri, options) => mongoose.connect(uri, options), dnsApi = dns,
-  sleep = wait, logger = console, env = process.env, maxAttempts = 8, selectionTimeoutMs = 5000, attemptTimeoutMs = 8000,
+  sleep = wait, logger = console, env = process.env, maxAttempts = 12, selectionTimeoutMs = 5000, attemptTimeoutMs = 8000,
   close = connection => connection?.disconnect?.(), now = Date.now } = {}) {
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 12 || !Number.isInteger(selectionTimeoutMs) || selectionTimeoutMs < 1 || selectionTimeoutMs > 10000 || !Number.isInteger(attemptTimeoutMs) || attemptTimeoutMs < 1 || attemptTimeoutMs > 15000) throw new Error('Invalid database startup bounds');
   let state = 'idle', attempt = 0, initialization, inFlight = null, cleanupFailed = false, lastFailure = null, nextRetryAt = null;
@@ -88,7 +90,7 @@ export function createDatabaseConnection({ connect = (uri, options) => mongoose.
               lastFailure = kind;
               if (signal?.aborted || !RETRYABLE.has(kind) || slot === limit) throw error;
               state = 'retrying';
-              const delay = slot < 3 ? 500 * slot : Math.min(30000, 5000 * (2 ** (slot - 3)));
+              const delay = RETRY_DELAYS[Math.min(slot, RETRY_DELAYS.length) - 1];
               nextRetryAt = new Date(now() + delay).toISOString();
               logger.warn(`[Database] Temporary ${kind} connection failure; recovery step ${slot + 1}/${limit} in ${delay}ms${inFlight ? ' (waiting for the previous attempt to settle)' : ''}.`);
               if (kind === 'dns' && !changedDns && fallback.length) {

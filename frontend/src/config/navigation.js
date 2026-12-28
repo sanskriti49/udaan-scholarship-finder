@@ -1,23 +1,23 @@
 export const PUBLIC_TOOLS = [
-  { label: 'Document scanner', path: '/scanner', description: 'Review a document inside your browser.' },
-  { label: 'Document checklist', path: '/documents', description: 'Keep track of the papers you have ready.' },
-  { label: 'Trust Shield', path: '/trust-shield', description: 'Check a scholarship link or message.' },
-  { label: 'Resources', path: '/resources', description: 'Guides, preparation checklists, and FAQs.' },
+  { label: 'Check a paper', path: '/scanner', description: 'See if a certificate is ready to send.' },
+  { label: 'Papers checklist', path: '/documents', description: 'Keep track of the papers you have ready.' },
+  { label: 'Is it real?', path: '/trust-shield', description: 'Check a link or message for scams.' },
+  { label: 'Resources', path: '/resources', description: 'Steps, templates and official websites.' },
 ];
 export const AGENT_FEATURE = {
   label: 'AI Navigator',
   path: '/navigator',
   badge: 'Agent',
-  description: 'Autonomous research agent with source citations, guideline checks, and eligibility matching.',
+  description: 'Find scholarships that fit you, or ask a question.',
 };
 export const PUBLIC_GUIDES = [
   { label: 'Resources', path: '/resources' },
   { label: 'How to apply', path: '/how-to-apply' },
-  { label: 'Writing guides', path: '/application-guide' },
+  { label: 'Write your statement', path: '/application-guide' },
   { label: 'Help & support', path: '/support' },
 ];
 export const ACCOUNT_FEATURES = [
-  { label: 'Saved scholarships', path: '/saved', description: 'Keep your shortlist in your account.' },
-  { label: 'Alert preferences', path: '/settings?tab=notifications', description: 'Choose your scholarship reminders.' },
-  { label: 'Account settings', path: '/settings', description: 'Manage your account and preferences.' },
+  { label: 'Saved scholarships', path: '/saved', description: 'The ones you want to come back to.' },
+  { label: 'Deadline reminders', path: '/settings?tab=notifications', description: 'Choose what we remind you about.' },
+  { label: 'Settings', path: '/settings', description: 'Your details, reminders and account.' },
 ];

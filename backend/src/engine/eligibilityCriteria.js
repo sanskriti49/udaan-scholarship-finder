@@ -8,12 +8,12 @@
 import { eligibilityRules } from './ruleEvaluator.js';
 import {
 	LEVELS, STATES, benefitIn, canonicalState, categoriesIn, circumstance, circumstancesIn, communitiesIn, isDisability, isMeritBased, isMinority, isWomenOnly,
-	levelsInTitle, namedInstitution, statesForScope, statesIn, streamsInTitle,
+	levelsInTitle, namedInstitution, statesForScope, statesIn, streamsIn, streamsInTitle,
 } from './eligibilityLexicon.js';
-import { eligibilitySections, incomeBounds, kannadaIncomeBounds, readClauses, splitClauses } from './eligibilityText.js';
+import { eligibilitySections, incomeBounds, kannadaIncomeBounds, readClause, readClauses, splitClauses } from './eligibilityText.js';
 
 /** Changes whenever derivation changes, so cached results cannot outlive the code that made them. */
-export const CRITERIA_VERSION = 1;
+export const CRITERIA_VERSION = 2;
 
 const CONFIRMATIONS = {
 	marks: 'Marks required for your course level',
@@ -66,8 +66,9 @@ function titleCriteria(scheme) {
 	if (everywhere(isWomenOnly)) add('gender', 'EQ', 'Female');
 	if (everywhere(isDisability)) add('hasDisability', 'EQ', true);
 	if (everywhere(isMinority)) add('isMinority', 'EQ', true);
-	const states = statesIn(title);
-	if (states.length && !/\bout\s*side\b/i.test(title)) add('state', 'IN', states);
+	const states = statesIn(title), outside = /\bout\s*side\b/i.test(title);
+	if (states.length && !outside) add('state', 'IN', states);
+	if (outside && /\bstates?\b/i.test(title)) confirm.push({ kind: 'studies_outside_state', label: 'Studying outside your home state', basis: 'title', evidence });
 	const streams = streamsInTitle(title);
 	if (streams.length) add('stream', 'IN', streams);
 	for (const bound of [...kannadaIncomeBounds(title), ...incomeBounds(title)]) add('familyIncome', bound.operator, bound.value);
@@ -81,9 +82,21 @@ function titleCriteria(scheme) {
 /** Who a short official description says the money goes to. Used only when no conditions are stored. */
 function descriptionCriteria(scheme) {
 	const reference = (scheme.fieldEvidence ?? []).find(item => item.field === 'description');
-	const text = compact(scheme.description || reference?.quote).slice(0, 900), criteria = [], confirm = [];
+	const full = String(scheme.description || reference?.quote || '').normalize('NFKC').slice(0, 6000), text = compact(full).slice(0, 900), criteria = [], confirm = [];
 	if (!text) return { criteria, confirm };
-	const evidence = evidenceFrom(reference ?? { url: scheme.officialLinks?.detailUrl || scheme.sourceUrl || scheme.officialLinks?.listingUrl, locator: 'Official description' }, text);
+	const source = reference ?? { url: scheme.officialLinks?.detailUrl || scheme.sourceUrl || scheme.officialLinks?.listingUrl, locator: 'Official description' };
+	const evidence = evidenceFrom(source, text);
+	// Provider pages often state the conditions in the description itself, with table cells run together ("aggregateGross income").
+	const clauses = splitClauses(full.replace(/(\p{Ll}|\))(?=\p{Lu}\p{Ll})/gu, '$1\n\n'));
+	for (const clause of clauses) {
+		const read = readClause(clause.quote);
+		if (read.kind !== 'requirement') continue;
+		for (const item of read.criteria) if (['familyIncome', 'studyYear', 'state'].includes(item.field)) criteria.push({ ...item, basis: 'description', evidence: evidenceFrom({ ...source, charStart: undefined }, clause.quote) });
+	}
+	// A course named once is the scheme's subject. A description that names other courses as well is a list, which only the full conditions can settle.
+	const taught = full.match(/\b(?:education|degrees?|courses?|studies|programmes?)\s+in\s+([^.;:\n]{3,80})/i)?.[1];
+	const streams = taught && !/\bany\b|\ball\b/i.test(taught) ? streamsIn(taught) : [];
+	if (streams.length && streamsIn(full).every(name => streams.includes(name))) criteria.push({ field: 'stream', operator: 'IN', value: streams, basis: 'description', evidence });
 	const recipients = text.match(/\b(?:awarded|given|provided|open|available|scholarships?|assistance|fellowships?)\s+(?:is\s+)?(?:to|for)\b([^.]{0,220})/i)?.[1] ?? '';
 	const add = (field, value, operator = 'EQ') => criteria.push({ field, operator, value, basis: 'description', evidence });
 	if (/^[^,;]{0,40}\b(?:girls?|wom[ae]n|females?)\b/i.test(recipients)) add('gender', 'Female');
@@ -204,7 +217,7 @@ function consolidateField(field, items) {
 	if (field === 'educationLevel') {
 		const by = basis => items.filter(item => item.basis === basis);
 		const union = list => LEVELS.filter(level => list.some(item => asList(item.value).includes(level)));
-		const layers = [by('recorded_rule'), by('eligibility_text'), by('title'), by('description')].filter(list => list.length);
+		const layers = [by('recorded_rule'), by('eligibility_text'), by('title'), by('description'), by('catalogue')].filter(list => list.length);
 		let current = { ...layers[0][0], value: union(layers[0]) };
 		for (const layer of layers.slice(1)) {
 			const narrowed = current.value.filter(level => union(layer).includes(level));
@@ -249,6 +262,7 @@ export function deriveCriteria(scheme, snapshot = null) {
 	const scope = statesForScope(scheme.state);
 	const recognised = scope?.every(state => STATES.includes(state));
 	if (recognised) catalogue.push({ field: 'state', operator: 'IN', value: scope, basis: 'catalogue', evidence: null });
+	if (!tree && LEVELS.includes(scheme.level)) catalogue.push({ field: 'educationLevel', operator: 'IN', value: [scheme.level], basis: 'catalogue', evidence: null });
 
 	// Titles restrict courses only when the conditions themselves do not name any.
 	const all = [...recorded, ...text.criteria, ...title.criteria, ...description.criteria, ...organization.hints, ...catalogue];

@@ -23,6 +23,7 @@ import { NavigatorError } from '../../src/agents/navigator/contracts.js';
 import { makeEvidence } from '../../src/pipeline/core/evidence.js';
 import { FIXTURE_NOW, jsonResponse, SCHEME_ID } from '../navigatorHelpers.js';
 import { adaptiveFixture, adaptiveProvider, memoryJourney } from '../adaptiveFixture.js';
+import { publicRequirement } from '../../src/agents/navigator/applicantProfile.js';
 
 function createFiveSchemeHarness({ heavy = false } = {}) {
   const schemes = [];
@@ -226,7 +227,8 @@ test('5-candidate adaptive graph reads all initial candidates deterministically,
   assert.ok(maxIntermediatePlanBytes < 500, `expected tiny sentinel plan, got ${maxIntermediatePlanBytes} bytes`);
   assert.ok(!calls.includes('research_decision') || firstDecisionCandidateCount === 5, 'initial candidates must be inspected before burning research_decision');
   assert.ok(state.values.session.plan.coverage.reviewed.length === 5, 'final plan coverage must still be reconstructed');
-  assert.deepEqual(state.values.session.plan.intent.requirements, state.values.session.retrieval.requirements, 'final plan intent must still be reconstructed');
+  // Values taken from the profile stay private, so the published plan names those conditions without them.
+  assert.deepEqual(state.values.session.plan.intent.requirements, state.values.session.retrieval.requirements.map(publicRequirement), 'final plan intent must still be reconstructed');
 });
 
 test('nextStageNeedsModel accurately separates deterministic nodes from LLM stages', () => {

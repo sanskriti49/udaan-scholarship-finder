@@ -58,7 +58,7 @@ test('the six-question limit preserves overflow as explicit unresolved work', as
   const packet = answerContext({ goal: item.question, retrieval }, plan);
   const result = applyEvidenceAnswer(plan, packet);
   assert.equal(result.entries[0].answer.conditions.find(c => c.requirementId === 'q0').status, 'unknown');
-  assert.match(result.entries[0].answer.conditions.find(c => c.requirementId === 'q0').explanation, /progression.*documents/);
+  assert.match(result.entries[0].answer.conditions.find(c => c.requirementId === 'q0').explanation, /marks or progress.*documents/);
 });
 
 test('missing progression drives the next read; located independent clauses avoid a generic repeat', async () => {
@@ -89,7 +89,7 @@ test('a citation from another renewal part cannot close progression; omitted par
   const result = applyEvidenceAnswer(plan, packet, response(rows)), conditions = result.entries[0].answer.conditions;
   assert.ok(result.answer.diagnostics.some(d => d.code === 'QUESTION_SCOPE_MISSING'));
   assert.equal(conditions.find(c => c.requirementId === 'q0').status, 'unknown');
-  assert.match(conditions.find(c => c.requirementId === 'q0').explanation, /Full answer not established.*progression.*documents/);
+  assert.match(conditions.find(c => c.requirementId === 'q0').explanation, /Still not clear.*marks or progress.*documents/);
   assert.ok(studentFindings(result.entries[0], retrieval.requirements).visible.some(c => c.requirementId === 'q0' && c.status === 'unknown'));
 
   const duration = packet.context.candidates[0].passages.find(p => p.quote.includes('maximum 4 years'));
@@ -150,5 +150,5 @@ test('unchanged live renewal response now exposes the separately omitted progres
   const conditions = result.plan.entries[0].answer.conditions;
   assert.equal(conditions.find(c => c.label.includes('academic progression')).status, 'unknown');
   assert.equal(conditions.find(c => c.requirementId === 'q0').status, 'unknown');
-  assert.match(conditions.find(c => c.requirementId === 'q0').explanation, /Full answer not established.*progression/);
+  assert.match(conditions.find(c => c.requirementId === 'q0').explanation, /Still not clear.*marks or progress/);
 });

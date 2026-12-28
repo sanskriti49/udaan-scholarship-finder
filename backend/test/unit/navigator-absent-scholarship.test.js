@@ -197,8 +197,8 @@ test("absent scholarship query completes honestly without invoking evidence_answ
 	assert.equal(session.plan.outcome, "insufficient_evidence");
 	assert.equal(session.plan.targets[0].status, "not_found");
 	assert.equal(session.plan.answer.reason, "SOURCE_COVERAGE_GAP");
-	assert.match(session.plan.answer.message, /XYZ Scholarship.*not currently available in Udaan's verified catalogue/i);
-	assert.match(session.plan.research.gaps[0].message, /does not mean that no scholarship exists/i);
+	assert.match(session.plan.answer.message, /XYZ Scholarship.*isn’t in our records yet/i);
+	assert.match(session.plan.research.gaps[0].message, /may still exist|doesn’t mean no scholarship exists/i);
 });
 
 test("needs_review, retired, and legacy schemes matching the requested name never leak to Navigator", async () => {

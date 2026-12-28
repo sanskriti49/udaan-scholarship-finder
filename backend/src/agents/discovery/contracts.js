@@ -19,7 +19,7 @@ const optional = schema => schema.nullish().transform(value => value ?? undefine
 const unique = schema => z.array(schema).max(24).transform(values => [...new Set(values)]);
 export const applicantSchema = z.strictObject({
 	educationLevel: optional(z.enum(LEVELS)), stream: optional(z.enum(STREAM_NAMES)), studyYear: optional(z.number().int().min(1).max(7)),
-	state: optional(z.enum(STATES)), gender: optional(z.enum(GENDERS)), casteCategory: optional(z.enum(CATEGORIES)),
+	state: optional(z.enum(STATES)), studyState: optional(z.enum(STATES)), gender: optional(z.enum(GENDERS)), casteCategory: optional(z.enum(CATEGORIES)),
 	communities: optional(unique(z.enum(COMMUNITIES))), communitiesComplete: optional(z.boolean()),
 	familyIncome: optional(z.number().min(0).max(1e10)), percentage: optional(z.number().min(0).max(100)), cgpa: optional(z.number().min(0).max(10)), age: optional(z.number().int().min(3).max(100)),
 	hasDisability: optional(z.boolean()), isMinority: optional(z.boolean()),
@@ -27,8 +27,9 @@ export const applicantSchema = z.strictObject({
 });
 const goalSchema = optional(z.string().trim().max(LIMITS.goalChars));
 
-export const searchSchema = z.strictObject({ applicant: applicantSchema.default({}), goal: goalSchema, skipClarification: optional(z.boolean()) });
-export const continueSchema = z.strictObject({ applicant: applicantSchema.optional(), goal: goalSchema, skipClarification: optional(z.boolean()) });
+/** `useSavedProfile: false` means the form already shows the profile, so a blank there is deliberate. */
+export const searchSchema = z.strictObject({ applicant: applicantSchema.default({}), goal: goalSchema, skipClarification: optional(z.boolean()), useSavedProfile: optional(z.boolean()) });
+export const continueSchema = z.strictObject({ applicant: applicantSchema.optional(), goal: goalSchema, skipClarification: optional(z.boolean()), useSavedProfile: optional(z.boolean()) });
 export const searchIdSchema = z.string().regex(/^[a-f\d-]{36}$/i);
 
 export function parseInput(schema, value) {

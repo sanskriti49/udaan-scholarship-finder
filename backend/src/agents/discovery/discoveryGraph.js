@@ -12,7 +12,7 @@ import { assessEligibility } from '../../engine/eligibilityAssessment.js';
 import { clarificationFor, understandApplicant } from './applicant.js';
 import { DiscoveryError, LIMITS } from './contracts.js';
 import { presentResponse } from './presentation.js';
-import { rankResults, scoreResult } from './ranking.js';
+import { rankResults, scoreResult, selectResult } from './ranking.js';
 import { buildRecord, createRecordCache, mergeDuplicates } from './records.js';
 import { planSearch, widenSearch } from './searchPlan.js';
 
@@ -128,7 +128,7 @@ export function createDiscoveryGraph({ catalogue, clock = () => new Date(), cach
 		return { assessments, evaluated: state.records.length };
 	}
 	function afterEvaluation(state) {
-		const suitable = Object.values(state.assessments).filter(item => item.status !== 'ineligible').length;
+		const suitable = state.records.filter(record => selectResult(record, state.assessments[record.id], state.understanding.needs).recommended).length;
 		if (state.widened || suitable >= LIMITS.fewResults) return 'rank';
 		return widenSearch(state.understanding).some(lane => !state.lanes[lane.signature]) ? 'widen' : 'rank';
 	}
@@ -142,7 +142,7 @@ export function createDiscoveryGraph({ catalogue, clock = () => new Date(), cach
 		emit(config, { stage: 'rank', status: 'started' });
 		const { needs } = state.understanding;
 		const ranked = rankResults(state.records.map(record => ({ record, ...scoreResult(record, state.assessments[record.id], needs) })));
-		return { ranking: ranked.map(({ record, score, components }) => ({ id: record.id, score, components })) };
+		return { ranking: ranked.map(({ record, ...placing }) => ({ id: record.id, ...placing })) };
 	}
 
 	return new StateGraph(DiscoveryState)

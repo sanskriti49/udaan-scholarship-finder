@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { investigationActivity, stageOf, formatClock } from '../src/navigator/investigationActivity.js';
+import { activityLog, investigationActivity, stageOf, formatClock } from '../src/navigator/investigationActivity.js';
 const event = (tool, type = 'tool_completed') => ({ tool, type });
 test('rail marks only observed completed tools, including nonsequential and repeated activity', () => {
  const result = investigationActivity({ status:'running', events:[event('evaluateMatches'),event('searchScholarships'),event('findGuidelinePassages','tool_started')] });
@@ -16,16 +16,16 @@ test('paused and terminal states never animate an abandoned started event as act
 });
 test('model planning, saved excerpt counts and checkpoints are truthful without invented percentages', () => {
  const run={status:'running',collectedPassageCount:3,events:[{type:'model_started'}]};
- assert.equal(investigationActivity(run).mood,'planning');assert.equal(investigationActivity(run).label,'Understanding your brief');
- assert.deepEqual(investigationActivity(run).chips,[{key:'sources',label:'3 saved excerpts'}]);
- run.events=[event('searchScholarships')];assert.equal(investigationActivity(run).label,'Waiting for the next saved update');
+ assert.equal(investigationActivity(run).mood,'planning');assert.equal(investigationActivity(run).label,'Understanding your question');
+ assert.deepEqual(investigationActivity(run).chips,[{key:'sources',label:'3 official extracts read'}]);
+ run.events=[event('searchScholarships')];assert.equal(investigationActivity(run).label,'Working out the next step');
 });
 test('clock handles expired and invalid waits safely',()=>{assert.equal(formatClock(-3),'0:00');assert.equal(formatClock(125),'2:05');assert.equal(formatClock(NaN),'0:00');});
 
 test('a bounded intent correction is research progress without claiming sources were searched', () => {
  const events=[{type:'model_failed',correctionScheduled:true},{type:'model_started',action:'correct_intent'}];
  const activity=investigationActivity({status:'running',events});
- assert.equal(activity.label,'Correcting the interpretation of your question');
+ assert.equal(activity.label,'Reading your question again');
  assert.equal(activity.mood,'planning'); assert.equal(activity.activeIndex,-1);
  assert.deepEqual(activity.reached,[]); assert.deepEqual(activity.chips,[]);
  assert.equal(investigationActivity({status:'ready',events}).label,null);
@@ -39,5 +39,5 @@ test('finishing execution without a useful supported answer does not celebrate a
  entry.answer.conditions[0].status = 'supported'; assert.equal(investigationActivity(run).mood, 'done');
  entry.answer.concern = true; assert.equal(investigationActivity(run).mood, 'empty');
  entry.answer.concern = false; entry.answer.fundingRelevance = 'unknown'; assert.equal(investigationActivity(run).mood, 'empty');
- assert.equal(investigationActivity({ status: 'running', events: [{ type: 'model_started', action: 'answer_evidence' }] }).label, 'Answering from the source evidence');
+ assert.equal(investigationActivity({ status: 'running', events: [{ type: 'model_started', action: 'answer_evidence' }] }).label, 'Writing your answer from the official text');
 });

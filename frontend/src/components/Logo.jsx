@@ -15,13 +15,13 @@ export default function Logo({
 		sm: {
 			container: "w-8 h-8 sm:w-10 sm:h-10",
 			title: "text-lg sm:text-xl",
-			tagline: "text-[10px] sm:text-[11px]",
+			tagline: "text-xs",
 			spacing: "gap-2 sm:gap-2.5",
 		},
 		md: {
 			container: "w-10 h-10 sm:w-[44px] sm:h-[44px] md:w-12 md:h-12",
 			title: "text-xl sm:text-2xl md:text-[1.65rem]",
-			tagline: "text-[11px] sm:text-xs",
+			tagline: "text-xs",
 			spacing: "gap-2.5 sm:gap-3",
 		},
 		lg: {

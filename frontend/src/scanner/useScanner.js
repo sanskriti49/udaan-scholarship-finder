@@ -71,7 +71,7 @@ export function useScanner(type) {
     setFields(emptyFields(type));
     setPages([]);
     setStage("processing");
-    setStatus("Checking file…");
+    setStatus("Checking the file…");
     setProgress(5);
     try {
       const resultPages = await processDocument(file, {
@@ -92,7 +92,7 @@ export function useScanner(type) {
       setStage("review");
       if (!resultPages.some((p) => p.text.trim())) {
         setError(
-          "No readable text found. This does not mean your certificate is invalid. Enter the details manually.",
+          "We couldn’t find any readable text. That doesn’t mean your paper is wrong. Type the details in below, or try a clearer photo.",
         );
       }
     } catch (e) {
@@ -100,7 +100,7 @@ export function useScanner(type) {
       clearTransientFile();
       setError(
         e.name === "AbortError"
-          ? "Processing timed out. Try a smaller file or enter details manually."
+          ? "This took too long. Try a smaller file, or type the details yourself."
           : e.message,
       );
       setStage("choose");

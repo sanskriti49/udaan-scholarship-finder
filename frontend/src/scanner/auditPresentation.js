@@ -12,10 +12,10 @@ export function auditDateTrail(fields, fy, includeFy = true) {
   if (!fy) return [];
   const date = key => fields[key]?.ambiguous ? null : parseDate(fields[key]?.value || "");
   return [
-    ...(includeFy ? [{ id: "fy", label: "Current FY begins", date: fy.start }] : []),
-    { id: "issue", label: "Document issued", date: date("issueDate") },
-    { id: "expiry", label: "Stated expiry", date: date("expiryDate") },
-    { id: "today", label: "Review date · India", date: fy.today },
+    ...(includeFy ? [{ id: "fy", label: "This financial year began", date: fy.start }] : []),
+    { id: "issue", label: "Paper issued", date: date("issueDate") },
+    { id: "expiry", label: "Expires", date: date("expiryDate") },
+    { id: "today", label: "Today", date: fy.today },
   ].filter(point => point.date).sort((a, b) => a.date.localeCompare(b.date));
 }
 

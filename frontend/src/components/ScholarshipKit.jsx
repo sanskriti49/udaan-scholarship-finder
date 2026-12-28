@@ -4,13 +4,16 @@ import {
 	Bookmark,
 	BookmarkCheck,
 	Check,
+	Landmark,
 	Loader2,
 } from "lucide-react";
 import { CategoryCardHeader } from "./CategoryMotif";
 import { formatGrant } from "../utils/formatGrant";
-import { cleanOfficialUrl, formatChangeNotice } from "../utils/formatEvidence";
+import { formatChangeNotice } from "../utils/formatEvidence";
+import { checkedOn, listingOf, versionsNote } from "../utils/listing";
 import { deadlineInfo, whyItFits } from "../utils/scholarshipMeta";
 import AddToCalendarButton from "./AddToCalendarButton";
+import FitChecklist from "./FitChecklist";
 import ScholarshipTranslator from "./ScholarshipTranslator";
 
 export const focusRing =
@@ -21,7 +24,7 @@ const METER_TONES = {
 	soon: { bar: "#f59e0b", text: "text-amber-900" },
 	calm: { bar: "#2d6a4f", text: "text-emerald-900" },
 	quiet: { bar: "transparent", text: "text-emerald-950/60" },
-	closed: { bar: "#9ca3af", text: "text-emerald-950/45" },
+	closed: { bar: "#9ca3af", text: "text-emerald-950/60" },
 };
 
 export function DeadlineMeter({ deadline, status, className = "" }) {
@@ -128,7 +131,7 @@ export function SaveButton({
 				size={pill ? 16 : 17}
 				className={`sk-save-icon ${saving ? "animate-spin" : ""}`}
 			/>
-			{pill && <span>{saved ? "Saved to shelf" : "Save"}</span>}
+			{pill && <span>{saved ? "Saved" : "Save"}</span>}
 			{burst > 0 &&
 				SPARKS.map((c, i) => (
 					<span
@@ -142,27 +145,84 @@ export function SaveButton({
 	);
 }
 
+const CARD_VERSIONS = 5;
+const versionsDiffer = (family) =>
+	new Set(family.versions.map(({ amount, closesAt, status }) => JSON.stringify([amount?.value, amount?.displayString, closesAt, status]))).size > 1;
+
+/** One scheme can be offered separately by department, category or level. Each version opens its own rules. */
+export function VersionChips({ family, onSelect, limit = Infinity, onMore }) {
+	const shown = family.versions.length > limit + 1 ? family.versions.slice(0, limit) : family.versions, hidden = family.versions.length - shown.length;
+	const chip = `min-h-[32px] rounded-full border-[1.5px] px-3 text-left text-[13px] font-semibold leading-snug ${focusRing}`;
+	return (
+		<div role="group" aria-label={versionsNote(family)}>
+			<p className="text-[13px] font-semibold text-emerald-950/70">{versionsNote(family)}. Pick yours:</p>
+			<ul className="mt-1.5 flex flex-wrap gap-1.5">
+				{shown.map((version) => (
+					<li key={version.id}>
+						<button
+							type="button"
+							onClick={() => onSelect(version.id)}
+							className={`${chip} cursor-pointer border-emerald-950/25 bg-emerald-50 py-1 text-emerald-950 transition-colors hover:border-emerald-950 hover:bg-yellow-100`}
+						>
+							{version.label}
+						</button>
+					</li>
+				))}
+				{hidden > 0 && (
+					<li>
+						<button type="button" onClick={onMore} className={`${chip} cursor-pointer border-transparent py-1 text-emerald-800 underline underline-offset-4`}>
+							{hidden} more
+						</button>
+					</li>
+				)}
+			</ul>
+		</div>
+	);
+}
+
+/** Where the details were read, and when they were last checked there. */
+export function SourceLine({ source, alsoListed = [], className = "" }) {
+	if (!source) return null;
+	const checked = checkedOn(source.checkedAt);
+	const link = `font-semibold text-emerald-900 underline decoration-emerald-950/30 underline-offset-[3px] hover:decoration-emerald-950 rounded-sm ${focusRing}`;
+	return (
+		<p className={`flex items-start gap-1.5 text-[13px] leading-relaxed text-emerald-950/70 ${className}`}>
+			<Landmark size={14} aria-hidden="true" className="mt-[3px] shrink-0" />
+			<span className="min-w-0">
+				From {source.gone ? source.site : <a href={source.url} target="_blank" rel="noopener noreferrer" className={link}>{source.site}<span className="sr-only"> (opens in a new tab)</span></a>}
+				{alsoListed.map((other) => (
+					<span key={other.url}> and <a href={other.url} target="_blank" rel="noopener noreferrer" className={link}>{other.site}<span className="sr-only"> (opens in a new tab)</span></a></span>
+				))}
+				{checked && <>, {source.gone ? "read" : "checked"} {checked}</>}{source.gone && ". That page has since been removed."}
+			</span>
+		</p>
+	);
+}
+
 export function ScholarshipCard({
 	s,
 	saved,
 	saving,
 	onSave,
 	onOpen,
+	onSelectVersion,
 	index = 0,
 	className = "",
 }) {
-	const summary = s.summary || s.description;
-	const why = s.discovery ? [] : whyItFits(s);
+	const listing = listingOf(s);
+	const { summary, family, action } = listing;
+	const fit = s.discovery?.personalized ? s.discovery : null;
+	const recorded = fit || family ? [] : whyItFits(s);
+	const why = fit || recorded.length ? recorded : family ? (family.shared || []).slice(0, 3) : listing.conditions.filter((item) => !item.indicative).slice(0, 3).map((item) => item.label);
 	const change = s.latestChangeSummary
 		? formatChangeNotice(s.latestChangeSummary)
 		: null;
-	const link = cleanOfficialUrl(s.applicationLink || s.sourceUrl);
 	const both = summary && why.length > 0;
 
 	const whyList = (
 		<div className={both ? "sk-why" : ""}>
-			<p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
-				Could fit you if
+			<p className="text-sm font-bold text-emerald-800">
+				It could fit you if
 			</p>
 			<ul className="mt-1.5 space-y-1">
 				{why.map((w) => (
@@ -189,14 +249,14 @@ export function ScholarshipCard({
 		>
 			<CategoryCardHeader
 				category={s.category}
-				sourceType={s.sourceType || "Official scheme"}
+				sourceType={s.sourceType}
 				hasChanges={s.hasChanges}
 				rightSlot={
 					onSave && (
 						<SaveButton
 							saved={saved}
 							saving={saving}
-							name={s.title}
+							name={listing.cardTitle}
 							onToggle={() => onSave(s._id || s.id, s)}
 						/>
 					)
@@ -207,16 +267,26 @@ export function ScholarshipCard({
 					<button
 						type="button"
 						onClick={onOpen}
-						className={`ud-display cursor-pointer rounded-sm text-left text-lg font-bold leading-tight text-emerald-950 decoration-yellow-300 decoration-2 underline-offset-4 group-hover:underline sm:text-xl ${focusRing}`}
+						className={`ud-display line-clamp-5 cursor-pointer rounded-sm text-left text-lg font-bold leading-tight text-emerald-950 decoration-yellow-300 decoration-2 underline-offset-4 group-hover:underline sm:text-xl ${focusRing}`}
 					>
-						{s.title}
+						{listing.cardTitle}
 					</button>
 				</h3>
-				<ScholarshipTranslator title={s.title} scholarshipId={s._id || s.id || s.slug} compact className="mt-1.5" />
-				{s.organization && (
-					<p className="mt-1 line-clamp-1 text-sm font-medium text-emerald-950/55">
-						{s.organization}
+				{listing.officialTitle && !family && (
+					<p className="mt-1.5 line-clamp-2 text-[13px] leading-relaxed text-emerald-950/65" title={listing.officialTitle}>
+						Official name: <span lang="und">{listing.officialTitle}</span>
 					</p>
+				)}
+				<ScholarshipTranslator title={s.title} scholarshipId={s._id || s.id || s.slug} compact className="mt-1.5" />
+				{listing.provider && (
+					<p className="mt-1 line-clamp-1 text-sm font-medium text-emerald-950/65">
+						{family && new Set(family.versions.map((version) => version.provider)).size > 1 ? s.state && s.state !== "All India" ? `${s.state}, several departments` : "Several departments" : listing.provider}
+					</p>
+				)}
+				{family && onSelectVersion && (
+					<div className="mt-3">
+						<VersionChips family={family} onSelect={onSelectVersion} limit={CARD_VERSIONS} onMore={onOpen} />
+					</div>
 				)}
 
 				<DeadlineMeter
@@ -224,13 +294,7 @@ export function ScholarshipCard({
 					status={s.status}
 					className="mt-4"
 				/>
-				{s.discovery && (
-					<div className={`mt-4 break-words rounded-xl border p-3 text-sm leading-relaxed ${s.discovery.status === "known_mismatch" ? "border-rose-200 bg-rose-50 text-rose-950" : s.discovery.status === "needs_verification" ? "border-amber-200 bg-amber-50 text-amber-950" : "border-emerald-200 bg-emerald-50 text-emerald-950"}`}>
-						<p className="font-bold">{s.discovery.label}</p>
-						<ul className="mt-1 space-y-1">{s.discovery.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>
-						<p className="mt-2 text-xs opacity-75">{s.discovery.caveat}</p>
-					</div>
-				)}
+				{fit && <FitChecklist fit={fit} version={family?.versions.find((version) => version.current)?.label} onOpen={onOpen} className="mt-4" />}
 
 				{(summary || why.length > 0) && (
 					<div className="sk-reveal mt-4">
@@ -257,27 +321,32 @@ export function ScholarshipCard({
 							<GrantAmount amount={s.amount} />
 							<AddToCalendarButton scholarship={s} variant="mini" />
 						</div>
+						{family && versionsDiffer(family) && (
+							<p className="mt-1 text-[13px] text-emerald-950/70">Amount and date shown for {family.versions.find((version) => version.current)?.label || "one version"}. Others may differ.</p>
+						)}
+						<SourceLine source={listing.source} alsoListed={listing.alsoListed} className="mt-3" />
 						<div className="mt-3 flex items-center justify-between gap-2">
 							<button
 								type="button"
 								onClick={onOpen}
 								className={`-ml-1 min-h-[40px] cursor-pointer rounded-full px-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 							>
-								Details
+								See details
 							</button>
-							{link && (
+							{action && (
 								<a
-									href={link}
+									href={action.url}
+									title={action.find ? `Look for “${action.find}” there` : undefined}
 									target="_blank"
 									rel="noopener noreferrer"
 									className={`group/apply inline-flex min-h-[40px] items-center gap-1 rounded-full border-[1.5px] border-emerald-950 bg-emerald-800 px-4 text-sm font-bold text-white shadow-[0_2px_0_#022c22] transition hover:bg-emerald-900 active:translate-y-[2px] active:shadow-none ${focusRing}`}
 								>
-									Apply
+									{action.kind === "apply" && s.status !== "closed" ? "Apply" : action.find && action.kind !== "apply" ? "Find it there" : "Official page"}
 									<ArrowUpRight
 										size={14}
 										className="transition-transform group-hover/apply:-translate-y-0.5 group-hover/apply:translate-x-0.5"
 									/>
-									<span className="sr-only">(opens official site)</span>
+									<span className="sr-only">(opens {action.site || "official site"} in a new tab)</span>
 								</a>
 							)}
 						</div>

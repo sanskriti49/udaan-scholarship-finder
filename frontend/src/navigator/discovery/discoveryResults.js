@@ -1,6 +1,6 @@
 /** Filtering, sorting and comparing search results. Pure functions, so every rule is testable. */
 export const VIEWS = [
-	["matches", "Worth checking"], ["eligible", "Eligible"], ["needs_info", "Potentially eligible"], ["ineligible", "Not eligible"],
+	["matches", "Worth checking"], ["eligible", "Eligible"], ["needs_info", "Potentially eligible"], ["past", "Closed or not confirmed"], ["ineligible", "Not eligible"],
 ];
 export const STATUS_LABELS = { eligible: "Eligible", needs_info: "Potentially eligible", ineligible: "Not eligible" };
 export const SORTS = [
@@ -27,7 +27,29 @@ const TESTS = {
 		return item.deadline.status === value;
 	},
 };
-const inView = (item, view) => (view === "matches" ? item.eligibility.status !== "ineligible" : item.eligibility.status === view);
+/** Searches saved before sessions were checked have no verdict on this, and are shown as they were. */
+const putForward = (item) => item.recommended !== false;
+const inView = (item, view) => {
+	if (view === "ineligible") return item.eligibility.status === "ineligible";
+	if (item.eligibility.status === "ineligible") return false;
+	return view === "past" ? !putForward(item) : putForward(item) && (view === "matches" || item.eligibility.status === view);
+};
+/** Schemes that fit what the applicant said, and those kept for a group they have not said they belong to. */
+export const splitByCertainty = (items) => ({ fits: items.filter((item) => !item.match?.dependsOn?.length), depends: items.filter((item) => item.match?.dependsOn?.length) });
+
+export const sessionText = (label) => (label ? String(label).replace("-", "–") : null);
+/** Which round a listing is for, in a few words. */
+export function roundText(cycle) {
+	if (!cycle) return null;
+	const session = sessionText(cycle.session), current = sessionText(cycle.currentSession);
+	return { open: `${session}, open now`, upcoming: `${session}, opening soon`, announced: `${session}, dates not confirmed`, closed: `${session}, closed`, previous: `No ${current} notice. Last listed for ${session}`, undated: `No ${current} notice found yet` }[cycle.phase];
+}
+/** The words on the button that leaves Udaan say what the student will find there. */
+export function applyText(item) {
+	const { apply } = item.source, phase = item.cycle?.phase;
+	if (phase === "closed" || phase === "previous" || item.deadline.status === "closed") return "Official page";
+	return apply?.kind === "portal" ? "Official portal" : phase === "open" ? "Apply" : "Official site";
+}
 
 export function matchesQuery(item, query) {
 	const words = fold(query).split(/\s+/).filter(Boolean);
@@ -88,6 +110,7 @@ export function comparisonRows(items, levelLabel = (value) => value) {
 	const rows = [
 		row("Eligibility", (item) => [{ text: STATUS_LABELS[item.eligibility.status], status: { eligible: "passed", ineligible: "failed" }[item.eligibility.status] ?? "unknown" }]),
 		row("Amount", (item) => [{ text: item.amount?.display ?? "Not stated in the listing" }]),
+		row("Session", (item) => [{ text: roundText(item.cycle) ?? "Not recorded" }]),
 		row("Deadline", (item) => [{ text: deadlineText(item.deadline) }]),
 		row("Provider", (item) => [{ text: `${item.providerEnglish ?? item.provider} (${item.providerType})` }]),
 		row("Where", (item) => [{ text: scopeText(item) }]),
@@ -99,17 +122,39 @@ export function comparisonRows(items, levelLabel = (value) => value) {
 	return rows;
 }
 
+/** The deadline as a date and, when it is near, how long is left. */
+export function deadlineParts(deadline) {
+	const { daysLeft } = deadline;
+	if (daysLeft !== null && deadline.closesAt) return { text: `Closes ${shortDate(deadline.closesAt)}`, left: daysLeft > 60 ? null : daysLeft === 0 ? "today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left` };
+	if (deadline.status === "closed" && deadline.closesAt) return { text: `Closed ${shortDate(deadline.closesAt)}`, left: null };
+	if (deadline.status === "upcoming" && deadline.opensAt) return { text: `Opens ${shortDate(deadline.opensAt)}`, left: null };
+	return { text: deadline.label, left: null };
+}
 export function deadlineText(deadline) {
-	if (deadline.daysLeft !== null && deadline.closesAt) return `Closes ${shortDate(deadline.closesAt)}${deadline.daysLeft <= 60 ? ` (${deadline.daysLeft === 0 ? "today" : `${deadline.daysLeft} day${deadline.daysLeft === 1 ? "" : "s"} left`})` : ""}`;
-	if (deadline.status === "closed" && deadline.closesAt) return `Closed ${shortDate(deadline.closesAt)}`;
-	if (deadline.status === "upcoming" && deadline.opensAt) return `Opens ${shortDate(deadline.opensAt)}`;
-	return deadline.label;
+	const { text, left } = deadlineParts(deadline);
+	return left ? `${text} (${left})` : text;
 }
 
-/** The few checks worth reading first: what decides this result, then what already fits. */
-export function keyChecks(item, limit = 4) {
-	const { status, checks } = item.eligibility, first = status === "ineligible" ? "failed" : "unknown";
-	return [...checks.filter((entry) => entry.status === first), ...checks.filter((entry) => entry.status === "passed")].slice(0, limit);
+/** A round that cannot be applied for, or that nobody has announced, is marked as such whatever the eligibility verdict. */
+export function lapsedText(item) {
+	const phase = item.cycle?.phase;
+	if (phase === "previous" || phase === "undated") return "No current notice";
+	return phase === "closed" || item.deadline.status === "closed" ? "Closed" : null;
+}
+/** How many conditions are met, open or not met. */
+export function checkTally(item) {
+	const count = (status) => item.eligibility.checks.filter((entry) => entry.status === status).length;
+	return { passed: count("passed"), unknown: count("unknown"), failed: count("failed") };
+}
+
+/** The checks worth reading first, under the question each one answers. */
+export function checkGroups(item, limit = 3) {
+	const { status, checks } = item.eligibility, of = (value) => checks.filter((entry) => entry.status === value).slice(0, limit);
+	return [
+		...(status === "ineligible" ? [["Why it doesn’t fit", of("failed")]] : []),
+		["Why you may qualify", status === "ineligible" ? [] : of("passed")],
+		["Still to confirm", status === "ineligible" ? [] : of("unknown")],
+	].filter(([, entries]) => entries.length);
 }
 export const CHECK_TEXT = { passed: "Met", failed: "Not met", unknown: "To confirm" };
 

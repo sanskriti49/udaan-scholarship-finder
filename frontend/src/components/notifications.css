@@ -1,0 +1,58 @@
+.nc-bell { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border: 1px solid #d5ddd0; border-radius: 50%; color: #193d34; background: #fffef9; cursor: pointer; transition: background .2s; }
+.nc-bell:hover, .nc-bell[aria-expanded=true] { background: #eaf5ee; border-color: #2f8a63; }
+.nc-count { position: absolute; top: -4px; right: -4px; min-width: 20px; padding: 2px 5px; border-radius: 10px; background: #a3362a; color: #fff; font-size: 12px; font-weight: 700; line-height: 1.45; }
+.nc-layer { position: fixed; inset: 0; z-index: 85; color: #193d34; }
+.nc-backdrop { position: absolute; inset: 0; background: #193d3426; }
+.nc-panel { position: absolute; top: var(--nc-top); right: var(--nc-right); width: min(430px, calc(100vw - 24px)); max-height: min(650px, calc(100dvh - var(--nc-top) - 20px)); display: flex; flex-direction: column; overflow: hidden; border: 1px solid #d5e5da; border-radius: 20px; background: #fff; box-shadow: 0 20px 60px #193d3433; animation: nc-enter .18s ease-out; }
+.nc-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px 10px; }
+.nc-header h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+.nc-header h2 span { display: inline-block; margin-left: 8px; padding: 4px 9px; border-radius: 99px; background: #eaf5ee; font-size: .8rem; font-weight: 650; vertical-align: middle; }
+.nc-icon-button { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; }
+.nc-icon-button:hover { background: #eaf5ee; }
+.nc-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 16px 14px; border-bottom: 1px solid #e3ede5; }
+.nc-tabs { display: flex; gap: 4px; }
+.nc-tabs button { min-height: 36px; padding: 6px 13px; border-radius: 99px; color: #526858; font-size: 14px; font-weight: 600; cursor: pointer; }
+.nc-tabs button:hover { background: #eaf5ee; }
+.nc-tabs button[aria-pressed=true] { background: #193d34; color: #fff; }
+.nc-text-action { display: flex; align-items: center; gap: 5px; min-height: 36px; white-space: nowrap; font-size: 13px; font-weight: 650; cursor: pointer; }
+.nc-text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nc-list { min-height: 0; overflow-y: auto; flex: 1; padding: 0 16px 16px; overscroll-behavior: contain; }
+.nc-group-title { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; color: #526858; font-size: 13px; font-weight: 650; }
+.nc-note { margin-top: 10px; padding: 14px 16px; border: 1.5px solid #cfe3d6; border-radius: 16px; background: #f3f8f4; }
+.nc-deadline { border-color: #f0dc9c; background: #fffaea; }
+.nc-urgent { border-color: #efc3bb; background: #fdf1ef; }
+.nc-note-read { border-color: #e3ede5; background: #fff; }
+.nc-note-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px; color: #526858; font-size: 12.5px; }
+.nc-note-meta > span { display: flex; align-items: center; gap: 5px; font-weight: 650; color: #24664b; }
+.nc-urgent .nc-note-meta > span { color: #a3362a; }
+.nc-note h4 { margin-top: 7px; font-size: 15px; font-weight: 700; line-height: 1.4; }
+.nc-note h4 button { text-align: left; cursor: pointer; }
+.nc-note h4 button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nc-note h4 svg { display: inline; margin-left: 3px; }
+.nc-note > p { margin-top: 5px; font-size: 14px; line-height: 1.55; color: #3e5a4d; }
+.nc-note .nc-reason { padding: 9px 11px; margin-top: 10px; border-radius: 10px; background: #fff; font-size: 13px; }
+.nc-note-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.nc-note-actions :is(button, span) { display: flex; align-items: center; gap: 5px; min-height: 34px; font-size: 13px; font-weight: 600; }
+.nc-note-actions button { cursor: pointer; }
+.nc-note-actions button:last-child { color: #526858; }
+.nc-note-actions button:last-child:hover { color: #a3362a; }
+.nc-empty { display: flex; align-items: center; flex-direction: column; padding: 44px 16px; text-align: center; }
+.nc-empty > svg { margin-bottom: 14px; color: #2f8a63; }
+.nc-empty h3 { font-size: 1.2rem; font-weight: 700; line-height: 1.3; }
+.nc-empty p { max-width: 300px; margin-top: 8px; color: #526858; font-size: 14.5px; line-height: 1.55; }
+.nc-primary { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 18px; padding: 10px 20px; border-radius: 12px; background: #193d34; color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; }
+.nc-footer { display: flex; justify-content: flex-end; padding: 10px 18px; border-top: 1px solid #e3ede5; font-size: 14px; }
+.nc-footer button { display: flex; align-items: center; gap: 4px; min-height: 36px; font-weight: 650; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.nc-impact { margin-top: 12px; padding: 12px; border: 1px solid #d5e5da; border-radius: 12px; background: #fff; font-size: 13.5px; overflow-wrap: anywhere; }
+.nc-impact summary { cursor: pointer; font-weight: 700; }
+.nc-impact section { margin-top: 14px; padding-top: 10px; border-top: 1px solid #e3ede5; }
+.nc-impact dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 5px 8px; margin-top: 8px; }
+.nc-impact dt { color: #526858; }
+.nc-impact dd { margin: 0; }
+.nc-impact ul { list-style: disc; padding-left: 18px; margin-top: 7px; }
+.nc-impact a { text-decoration: underline; text-underline-offset: 3px; }
+.nc-impact-source { margin-top: 10px; }
+.nc-impact-source blockquote { margin-top: 5px; padding-left: 9px; border-left: 2px solid #74c69d; color: #3e5a4d; white-space: pre-wrap; }
+@keyframes nc-enter { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (max-width: 639px) { .nc-panel { top: 80px; left: 12px; right: 12px; width: auto; max-height: calc(100dvh - 100px); } .nc-list { padding-inline: 12px; } }
+@media (prefers-reduced-motion: reduce) { .nc-panel { animation: none; } }

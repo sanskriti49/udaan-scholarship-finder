@@ -34,7 +34,7 @@ function startOCR(createWorker, languages, options, onSpawn) {
 
 export async function validateFile(file) {
   if (!file || file.size === 0 || file.size > limits.bytes)
-    throw new Error("Choose a non-empty file up to 10 MB.");
+    throw new Error("Choose a file up to 10 MB. This one is empty or too big.");
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   const pdf = String.fromCharCode(...bytes.slice(0, 5)) === "%PDF-";
   const png = [137, 80, 78, 71, 13, 10, 26, 10].every((v, i) => bytes[i] === v);
@@ -44,7 +44,7 @@ export async function validateFile(file) {
     !kind ||
     !{ pdf: /\.pdf$/i, png: /\.png$/i, jpeg: /\.jpe?g$/i }[kind].test(file.name)
   )
-    throw new Error("File content must match its PDF, PNG or JPG extension.");
+    throw new Error("This file can’t be opened as a PDF, PNG or JPG. Save it again in one of those formats, or take a photo of the paper.");
   return kind;
 }
 
@@ -82,7 +82,7 @@ async function checkImageDimensions(file, kind) {
   }
   if (!width || !height) throw new Error("Unreadable image header");
   if (width * height > limits.imagePixels)
-    throw new Error("Image is too large. Resize it below 20 megapixels.");
+    throw new Error("This image is too large to read here. Take a new photo, or make it smaller than 20 megapixels.");
 }
 
 function computeImageScale(width, height) {
@@ -314,7 +314,7 @@ export async function processDocument(
   async function ensureWorker() {
     check();
     if (worker) return;
-    progress(`Loading on-device ${reading.label} OCR…`, 10);
+    progress(`Getting ready to read ${reading.label}…`, 10);
     const { createWorker } = await import("tesseract.js");
     check();
     let rejectInitialization;
@@ -333,7 +333,7 @@ export async function processDocument(
         logger: (m) => {
           if (!signal.aborted && m.status === "recognizing text") {
             const pct = Math.round(m.progress * 100);
-            progress(`${pageLabelPrefix}Reading text: ${pct}%`, Math.max(15, pct));
+            progress(`${pageLabelPrefix}Reading the words…`, Math.max(15, pct));
           }
         },
         errorHandler: () =>
@@ -362,7 +362,7 @@ export async function processDocument(
   async function ocr(sourceCanvas, preview) {
     check();
     await ensureWorker();
-    progress(`${pageLabelPrefix}Enhancing image clarity…`, 15);
+    progress(`${pageLabelPrefix}Making the picture clearer…`, 15);
     await yieldFrame();
     check();
     enhanceCanvasForOcr(sourceCanvas);
@@ -374,7 +374,7 @@ export async function processDocument(
     let best = await recognizeBytes(pngBytes, { rotateAuto: true });
 
     if (!best.text.trim() || best.score.confidence < 55 || best.score.letters < 35) {
-      progress(`${pageLabelPrefix}Trying a second reading for faint or scattered text…`, 60);
+      progress(`${pageLabelPrefix}Some text is faint, so we’re reading it again…`, 60);
       const retry = await recognizeBytes(pngBytes, {
         rotateAuto: false,
         rotateRadians: best.data.rotateRadians || 0,
@@ -386,7 +386,7 @@ export async function processDocument(
     if (best.score.letters < 15 && best.score.confidence < 35) {
       for (const angle of [90, 270, 180]) {
         check();
-        progress(`${pageLabelPrefix}Checking rotated page (${angle}°)…`, 75);
+        progress(`${pageLabelPrefix}Checking if the page is sideways…`, 75);
         const rotatedCanvas = createRotatedCanvas(sourceCanvas, angle);
         try {
           const rotatedBytes = await abortable(canvasToPngBytes(rotatedCanvas));
@@ -421,7 +421,7 @@ export async function processDocument(
       bitmap = await createImageBitmap(file);
       check();
       if (bitmap.width * bitmap.height > limits.imagePixels)
-        throw new Error("Image is too large. Resize it below 20 megapixels.");
+        throw new Error("This image is too large to read here. Take a new photo, or make it smaller than 20 megapixels.");
       canvas = document.createElement("canvas");
       const scale = computeImageScale(bitmap.width, bitmap.height);
       canvas.width = Math.max(1, Math.floor(bitmap.width * scale));
@@ -434,7 +434,7 @@ export async function processDocument(
       return [{ page: 1, method: "ocr", ...(await ocr(canvas, preview)) }];
     }
 
-    progress("Opening PDF document…", 10);
+    progress("Opening your PDF…", 10);
     const pdfjs = await import("pdfjs-dist");
     const { default: workerUrl } = await import(
       "pdfjs-dist/build/pdf.worker.min.mjs?url"
@@ -457,12 +457,12 @@ export async function processDocument(
     const pdf = await loadingTask.promise;
     check();
     if (pdf.numPages > limits.pages)
-      throw new Error("Use a PDF with at most 5 pages.");
+      throw new Error("We can read PDFs with at most 5 pages. Save just the pages you need.");
 
     const pages = [];
     for (let i = 1; i <= pdf.numPages; i++) {
       check();
-      pageLabelPrefix = pdf.numPages > 1 ? `Page ${i}/${pdf.numPages} · ` : "";
+      pageLabelPrefix = pdf.numPages > 1 ? `Page ${i} of ${pdf.numPages}: ` : "";
       progress(`Reading page ${i} of ${pdf.numPages}…`, Math.round(((i - 1) / pdf.numPages) * 90) + 5);
       const page = await pdf.getPage(i);
       let content = { items: [] };
@@ -471,7 +471,7 @@ export async function processDocument(
           content = await abortable(page.getTextContent());
         } catch {
           check();
-          progress(`Text layer unavailable on page ${i}. Reading its image…`, 25);
+          progress(`Reading page ${i} as a picture…`, 25);
         }
       }
       check();
@@ -539,13 +539,13 @@ export async function processDocument(
     if (error.name === "PasswordException")
       // eslint-disable-next-line preserve-caught-error
       throw new Error(
-        "This PDF is password protected. Use an unlocked copy or manual entry.",
+        "This PDF has a password. Use a copy without one, or type the details yourself.",
       );
-    if (/Choose a|File content|too large|at most/.test(error.message))
+    if (/Choose a|can’t be opened|too large|at most/.test(error.message))
       throw error;
     // eslint-disable-next-line preserve-caught-error
     throw new Error(
-      "Could not read this document. It may be damaged, empty, or too difficult to read. Try a clearer copy or manual entry.",
+      "We couldn’t read this file. It may be damaged or too blurry. Try a clearer copy, or type the details yourself.",
     );
   } finally {
     signal.removeEventListener("abort", dispose);

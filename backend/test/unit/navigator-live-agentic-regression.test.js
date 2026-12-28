@@ -41,8 +41,10 @@ test('separate continuation and academic questions reuse typed renewal context w
   assert.equal(requirements.find(r => r.id === 'q1').topic, 'progression');
   assert.equal(result.intent.constraints.length, JSON.parse(live.modelResponses[0].message.content).constraints.length);
   assert.deepEqual(calls, ['research_intent', 'evidence_answer']);
-  assert.equal(result.events.filter(e => e.type === 'tool_completed' && e.tool === 'findGuidelinePassages').length, 2);
-  assert.equal(result.usage.toolCalls, 5);
+  // The question says the student is on a B.Tech, so the Diploma scheme is ruled out instead of read.
+  assert.deepEqual(result.plan.entries.map(e => e.schemeId), [PRAGATI]);
+  assert.equal(result.events.filter(e => e.type === 'tool_completed' && e.tool === 'findGuidelinePassages').length, 1);
+  assert.equal(result.usage.toolCalls, 4);
   const originalPacket = JSON.parse(live.packets.find(p => p.mode === 'evidence_answer').messages.at(-1).content);
   assert.ok(live.retrievedPassages.some(p => p.schemeId === PRAGATI && p.evidence.quote.includes(policyFacts.progress.quote)));
   assert.equal(originalPacket.candidates.find(c => c.schemeId === PRAGATI).passages.some(p => p.quote.includes(policyFacts.progress.quote)), false,
@@ -60,7 +62,7 @@ test('unchanged duration-only continuation claim is withheld; unrelated old evid
   assert.equal(main.status, 'unknown'); assert.equal(main.validationCode, 'QUESTION_SCOPE_MISSING');
   assert.ok(!main.explanation.includes('You can continue receiving'));
   assert.equal(entry.answer.conditions.find(c => c.requirementId === 'q1').validationCode, 'EVIDENCE_MISSING');
-  assert.match(entry.answer.scopeNotice, /current-year applicability.*full eligibility/);
+  assert.match(entry.answer.scopeNotice, /applies this year.*you’re eligible/);
   assert.equal(studentFindings(entry, result.plan.intent.requirements).visible[0].requirementId, 'q0');
   assert.equal(entry.matching.status, 'unknown');
 });

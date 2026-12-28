@@ -42,15 +42,15 @@ for (const width of [390, 1440]) test(`reported identical awards become a quiet 
 		const history = [0, 1, 2].map(number => ({ ...noop(record.amount), _id: `noop-${number}` }));
 		history.push({ _id: "initial", changeType: "FIRST_OBSERVED", observedAt: "2026-10-11", summary: "First observed", deltas: [] });
 		const { dialog, errors } = await fixture(page, record, history);
-		await expect(dialog.getByRole("heading", { name: "No changed terms recorded", exact: true })).toBeVisible();
+		await expect(dialog.getByRole("heading", { name: "Nothing has changed", exact: true })).toBeVisible();
 		await expect(dialog.locator("del, ins")).toHaveCount(0);
 		await expect(dialog.getByText("Award amount updated.", { exact: true })).toHaveCount(0);
-		await expect(dialog.getByRole("link", { name: /Add a profile to compare/ })).toHaveCount(0);
-		await expect(dialog.getByText("3 unchanged records", { exact: true })).toBeVisible();
+		await expect(dialog.getByRole("link", { name: /Add your details to compare/ })).toHaveCount(0);
+		await expect(dialog.getByText("3 checks with no change", { exact: true })).toBeVisible();
 		if (index === 0) await dialog.screenshot({ path: testInfo.outputPath(`unchanged-${width}.png`) });
-		await dialog.getByText("3 unchanged records", { exact: true }).click();
+		await dialog.getByText("3 checks with no change", { exact: true }).click();
 		const entry = dialog.locator(".sch-routine-entry").first();
-		await entry.getByText("Source excerpts for this update", { exact: false }).click();
+		await entry.getByText("Words from the official page", { exact: false }).click();
 		await expect(entry.locator("blockquote")).toHaveText(quotation);
 		await expect(entry.locator("blockquote")).toHaveCount(1);
 		await dialog.getByRole("tab", { name: "Overview", exact: true }).click();
@@ -66,7 +66,7 @@ test("a genuine link change survives a mixed record with no false award summary"
 	await expect(dialog.getByText("1 changed detail", { exact: false })).toBeVisible();
 	await expect(dialog.locator(".sch-diff-row")).toHaveCount(1);
 	await expect(dialog.getByRole("heading", { name: "Award amount", exact: true })).toHaveCount(0);
-	await expect(dialog.getByText(/No matching source excerpt was saved/)).toBeVisible();
+	await expect(dialog.getByText(/didn’t save the official wording/)).toBeVisible();
 	await expect(dialog.locator("blockquote")).toHaveCount(0);
 	await distinctRows(dialog);
 });
@@ -82,7 +82,7 @@ test("date-only changes explain the deadline and academic year without eligibili
 		await expect(dialog.getByText("Academic year 2026-27", { exact: true })).toBeVisible();
 		await expect(dialog.getByText(/It contains no eligibility changes/)).toBeVisible();
 		await expect(dialog.getByText(/Eligibility expanded|Eligibility narrowed/)).toHaveCount(0);
-		await expect(dialog.getByRole("link", { name: /Add a profile/ })).toHaveCount(0);
+		await expect(dialog.getByRole("link", { name: /Add your details to compare/ })).toHaveCount(0);
 		await distinctRows(dialog);
 		if (extension) await dialog.screenshot({ path: testInfo.outputPath("deadline-extension.png") });
 	}
@@ -107,7 +107,7 @@ test("same-day deadline-time changes remain distinguishable and existing project
 	await expect(dialog.getByText("Deadline extended", { exact: true })).toBeVisible();
 	await expect(dialog.locator(".sch-diff-before p")).toContainText("5:00:00.000");
 	await expect(dialog.locator(".sch-diff-after p")).toContainText("11:59:59.999");
-	await expect(dialog.getByText("1 unchanged record", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("1 check with no change", { exact: true })).toBeVisible();
 	await distinctRows(dialog);
 });
 
@@ -120,13 +120,13 @@ test("newly recorded facts, new cycles and incomplete histories are not dismisse
 	await expect(dialog.getByText("Details newly recorded", { exact: true })).toBeVisible();
 	await expect(dialog.getByText(/does not establish when the provider changed/)).toBeVisible();
 	await expect(dialog.getByText("New application cycle", { exact: true })).toBeVisible();
-	await expect(dialog.getByText(/unchanged record/)).toHaveCount(0);
+	await expect(dialog.getByText(/with no change/)).toHaveCount(0);
 	await distinctRows(dialog);
 });
 
 test("empty optional URLs are grouped as unchanged instead of an identical blank comparison", async ({ page }) => {
 	const { dialog } = await fixture(page, reported[0], [{ changeType: "LINK_UPDATED", observedAt: "2026-10-21", summary: "Guidelines updated", deltas: [{ field: "officialLinks.guidelinesUrl", oldValue: null, newValue: "" }] }]);
-	await expect(dialog.getByRole("heading", { name: "No changed terms recorded", exact: true })).toBeVisible();
+	await expect(dialog.getByRole("heading", { name: "Nothing has changed", exact: true })).toBeVisible();
 	await expect(dialog.locator("del, ins")).toHaveCount(0);
-	await expect(dialog.getByText("1 unchanged record", { exact: true })).toBeVisible();
+	await expect(dialog.getByText("1 check with no change", { exact: true })).toBeVisible();
 });

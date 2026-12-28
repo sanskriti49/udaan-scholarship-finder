@@ -21,6 +21,30 @@ export function getTranslationErrorMessage(error) {
 	return error?.message || "Translation is unavailable. Please try again.";
 }
 
+// The provider drops out for a second or two at a time, so these are worth another try.
+// Anything else (an unsupported language, a disabled service) would only fail again.
+const PASSING_FAILURES = new Set(["TRANSLATION_UNAVAILABLE", "TRANSLATION_TIMEOUT", "TRANSLATION_BUSY", "INVALID_TRANSLATION", "ERR_NETWORK"]);
+
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+	const cancel = () => { clearTimeout(timer); reject(abortError()); };
+	const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, ms);
+	signal?.addEventListener("abort", cancel, { once: true });
+});
+
+export function withTranslationRetry(request, { delays = [900, 2500], giveUpAfterMs = 15000, wait = pause, now = Date.now } = {}) {
+	return async (payload, signal) => {
+		const startedAt = now();
+		for (let attempt = 0; ; attempt++) {
+			try { return await request(payload, signal); }
+			catch (error) {
+				const passing = PASSING_FAILURES.has(error?.response?.data?.code ?? error?.code);
+				if (signal?.aborted || !passing || attempt >= delays.length || now() - startedAt >= giveUpAfterMs) throw error;
+				await wait(delays[attempt], signal);
+			}
+		}
+	};
+}
+
 const abortError = () => new DOMException("Translation cancelled", "AbortError");
 
 export function createTitleTranslator(request, { maxEntries = 100, ttlMs = 30 * 60 * 1000, now = Date.now } = {}) {

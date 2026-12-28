@@ -4,12 +4,9 @@ import { cleanPortalUrl } from "./urls.js";
 import { preferredSourceUrl } from "./sourceLinks.js";
 import { buildRequiredDocuments } from "./requiredDocuments.js";
 import { extractRulesFromEvidence } from "./extract.js";
+import { regionInTitle, statesForScope } from "../../engine/eligibilityLexicon.js";
 
 
-const REGION_FROM_TITLE = [
-	[/\bNER\b|north\s+eastern/i, "North Eastern Region"],
-	[/jammu\s+kashmir\s+and\s+ladakh/i, "Jammu & Kashmir and Ladakh"],
-];
 
 const CRITICAL_FIELDS = ["amount", "familyIncome", "deadline", "applicationLink", "guidelinesUrl"];
 
@@ -267,12 +264,12 @@ export function assembleRecord(candidate, { source, guideline, assertions = [] }
 		fieldEvidence: evidence,
 	};
 
-	for (const [re, region] of REGION_FROM_TITLE) {
-		if (re.test(record.officialTitle || "")) {
-			record.state = region;
-			const titleEv = evidence.find((e) => e.field === "title");
-			if (titleEv) evidence.push({ ...titleEv, field: "state", locator: "official scheme title" });
-		}
+	// National portals list schemes that are only for one region. Their titles say so; their listings do not.
+	const region = statesForScope(record.state) === null ? regionInTitle(record.officialTitle || record.title) : null;
+	if (region) {
+		record.state = region;
+		const titleEv = evidence.find((e) => e.field === "title");
+		if (titleEv) evidence.push({ ...titleEv, field: "state", locator: "official scheme title" });
 	}
 
 	record.requiredDocuments = buildRequiredDocuments(facts, candidate, guideline, record.state);

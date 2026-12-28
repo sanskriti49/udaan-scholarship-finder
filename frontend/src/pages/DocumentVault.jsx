@@ -1,11 +1,10 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-	Clock,
 	Printer,
 	Lock,
 	HelpCircle,
 	Calendar,
-	Sparkles,
 	X,
 	Check,
 	ArrowUpRight,
@@ -16,12 +15,17 @@ import {
 	FileText,
 	Landmark,
 	Receipt,
+	IdCard,
+	Camera,
+	ScanLine,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { PaperFolder } from "../components/DocumentVaultVisuals";
 import { MotionStyles, Reveal, ProgressRing } from "../components/MotionKit";
 import { Confetti, PageStyles, Stamp } from "../components/PageKit";
+import { loadPapers, savePapers } from "../utils/paperChecklist";
+import "./document-vault.css";
 
 function getFY(date) {
 	const y = date.getFullYear();
@@ -37,117 +41,152 @@ const NOW_FY = getFY(new Date());
 const ACADEMIC_YEAR = `${NOW_FY.start}-${NOW_FY.start + 1}`;
 
 const CATEGORIES = [
-	{ id: "all", label: "All essentials" },
-	{ id: "central", label: "Central Govt (NSP)" },
-	{ id: "state", label: "State DBT & fee waiver" },
-	{ id: "reserved", label: "SC / ST / OBC / EWS" },
-	{ id: "merit", label: "Merit & Women in STEM" },
+	{ id: "all", label: "All papers" },
+	{ id: "central", label: "Central schemes (NSP)" },
+	{ id: "state", label: "State schemes" },
+	{ id: "reserved", label: "SC, ST, OBC or EWS" },
+	{ id: "merit", label: "Merit or women in STEM" },
 ];
 
 const DOCUMENT_REGISTRY = [
 	{
-		id: "income_cert",
-		name: "Income Certificate (current FY)",
+		id: "aadhaar",
+		name: "Aadhaar card",
 		category: ["all", "central", "state", "reserved", "merit"],
-		authority: "Tehsildar / SDM / Revenue Officer",
-		validity: `Current financial year only (issued on or after April 1, ${NOW_FY.start})`,
+		authority: "UIDAI (you can download e-Aadhaar)",
+		validity: "Keep your name, date of birth and address up to date",
 		pitfall:
-			"Over 40% of rejections come from an Income Certificate issued in a past financial year. It must carry a digital barcode and official digital seal.",
+			"Your name and date of birth should be spelled the same here as on your marksheets and bank account.",
+	},
+	{
+		id: "income_cert",
+		name: "Income certificate",
+		category: ["all", "central", "state", "reserved", "merit"],
+		authority: "Tehsildar, SDM or revenue office",
+		validity: `Usually this financial year (issued on or after 1 April ${NOW_FY.start})`,
+		pitfall:
+			"Many portals ask for one issued this financial year. Check that the official seal, or the barcode if it has one, is clear in your copy.",
 	},
 	{
 		id: "domicile_cert",
-		name: "Domicile / Permanent Residence Certificate",
+		name: "Domicile (residence) certificate",
 		category: ["all", "state", "central"],
-		authority: "District Magistrate / SDM / Tehsildar",
+		authority: "Tehsildar, SDM or District Magistrate",
 		validity: "Permanent, or as prescribed by the state",
 		pitfall:
-			"The address must match your Aadhaar permanent address exactly. Every state grant quota asks for this.",
+			"Make sure the address matches your Aadhaar. State schemes often ask for this paper.",
 	},
 	{
 		id: "caste_cert",
-		name: "Caste / Category Certificate (SC / ST / OBC-NCL / EWS)",
+		name: "Caste or category certificate",
 		category: ["all", "reserved", "central", "state"],
-		authority: "Tehsildar / Deputy Commissioner",
+		authority: "Tehsildar or Deputy Commissioner",
 		validity:
-			"SC/ST: lifetime. OBC-NCL and EWS: issued in the active financial year",
+			"SC and ST: usually for life. OBC non-creamy layer and EWS: usually this financial year",
 		pitfall:
-			"For central NSP schemes, OBC certificates must be in the Central (NCL) format, not just the state format.",
+			"Central schemes usually want OBC certificates in the central non-creamy layer format. A state format may not be enough.",
 	},
 	{
 		id: "bonafide_cert",
-		name: "Bonafide Student Certificate",
+		name: "Bonafide certificate",
 		category: ["all", "central", "state", "merit"],
-		authority: "Principal / Dean / Registrar",
+		authority: "your school or college office",
 		validity: `Current academic year (${ACADEMIC_YEAR})`,
 		pitfall:
-			"It must be on official letterhead with the institute's AISHE code, stamp and registrar's signature.",
+			"Ask for it on official letterhead, with a stamp, a signature and the college’s AISHE code if it has one.",
 		hasGenerator: true,
 	},
 	{
 		id: "marksheet_prev",
-		name: "Previous Year Marksheet",
+		name: "Last year’s marksheet",
 		category: ["all", "central", "state", "merit"],
-		authority: "State Board / University Controller of Examinations",
+		authority: "your board or university",
 		validity: "Most recent qualifying exam",
 		pitfall:
-			"Internet copies need attestation by the nodal officer or principal. Check the minimum percentage the scheme asks for (50%, 60%, 75%).",
+			"A copy printed from the internet may need your principal’s signature. Check the lowest marks the scheme accepts.",
 	},
 	{
 		id: "bank_npci_dbt",
-		name: "Aadhaar-NPCI Bank Seeding",
+		name: "Bank account linked to Aadhaar",
 		category: ["all", "central", "state", "reserved", "merit"],
-		authority: "NPCI and your bank branch",
-		validity: "Must stay active and unblocked through the academic year",
+		authority: "your bank branch",
+		validity: "Keep the account open all year",
 		pitfall:
-			"The number one reason scholarship money fails to arrive: the bank account isn't mapped in the NPCI mapper for Direct Benefit Transfer.",
+			"If your account isn’t linked for direct payments (called NPCI seeding), the money may not reach you, even after you are approved.",
 		hasDbtGuide: true,
 	},
 	{
 		id: "fee_receipt",
-		name: "College Fee Receipt & Admission Letter",
+		name: "Fee receipt and admission letter",
 		category: ["all", "state", "central"],
-		authority: "Institute Accounts / Bursar Office",
+		authority: "your college accounts office",
 		validity: `Current academic year (${ACADEMIC_YEAR})`,
 		pitfall:
-			"Fee reimbursement schemes need the breakup of tuition, library and hostel charges, not just a total.",
+			"Schemes that pay back fees often need tuition, library and hostel charges shown separately, not just a total.",
+	},
+	{
+		id: "photos",
+		name: "Passport-size photo",
+		category: ["all", "central", "state", "reserved", "merit"],
+		authority: "any photo studio",
+		validity: "Use a recent photo",
+		pitfall:
+			"Use a plain background with your face clearly visible, and check the portal’s file size limit.",
 	},
 ];
 const DOCUMENT_UI = {
+	aadhaar: {
+		icon: IdCard,
+		risk: "Name differs from your other papers",
+		validShort: "Keep your details up to date",
+	},
+	photos: {
+		icon: Camera,
+		risk: "Blurry, or the file is too big",
+		validShort: "Use a recent one",
+	},
 	income_cert: {
 		icon: Wallet,
-		risk: "Issued in a past financial year",
-		validShort: "This FY only",
+		risk: "Issued in an earlier year",
+		validShort: "Often needs to be from this financial year",
 	},
 	domicile_cert: {
 		icon: Home,
-		risk: "Address doesn't match Aadhaar",
-		validShort: "Permanent",
+		risk: "Address doesn’t match Aadhaar",
+		validShort: "Usually stays valid",
 	},
 	caste_cert: {
 		icon: BadgeCheck,
-		risk: "State format, not Central NCL",
-		validShort: "Varies by category",
+		risk: "State format for a central scheme",
+		validShort: "How long it lasts depends on the category",
 	},
 	bonafide_cert: {
 		icon: GraduationCap,
-		risk: "No AISHE code or stamp",
-		validShort: "This academic year",
+		risk: "No stamp or signature",
+		validShort: "For this academic year",
 	},
 	marksheet_prev: {
 		icon: FileText,
-		risk: "Unattested internet copy",
-		validShort: "Latest exam",
+		risk: "Unsigned internet copy",
+		validShort: "From your latest exam",
 	},
 	bank_npci_dbt: {
 		icon: Landmark,
-		risk: "Account not NPCI-mapped",
-		validShort: "All year",
+		risk: "Account not linked for payments",
+		validShort: "Keep the account open all year",
 	},
 	fee_receipt: {
 		icon: Receipt,
-		risk: "Total only, no breakup",
-		validShort: "This academic year",
+		risk: "Shows only a total",
+		validShort: "For this academic year",
 	},
+};
+/** Papers the checker can read, and the type it opens with. */
+const CHECKABLE = {
+	income_cert: "income",
+	caste_cert: "caste",
+	bonafide_cert: "bonafide",
+	marksheet_prev: "identity",
 };
 const STATE_PORTALS = [
 	{
@@ -231,46 +270,53 @@ function Field({ label, children }) {
 	);
 }
 
-function StatusButton({ status, onClick }) {
-	const map = {
-		pending: {
-			label: "Not started",
-			cls: "border-emerald-950/40 bg-white text-emerald-950/60 hover:border-emerald-950",
-			icon: null,
-		},
-		in_progress: {
-			label: "In progress",
-			cls: "border-emerald-950 bg-yellow-200 text-emerald-950",
-			icon: <Clock size={13} />,
-		},
-		ready: {
-			label: "Ready",
-			cls: "border-emerald-950 bg-emerald-900 text-white",
-			icon: <Check size={13} strokeWidth={3.5} />,
-		},
-	};
-	const s = map[status];
+const STATUSES = [
+	["pending", "Need it"],
+	["in_progress", "Getting it"],
+	["ready", "Ready"],
+];
+
+function StatusPicker({ name, status, onChange }) {
 	return (
-		<button
-			key={status}
-			type="button"
-			onClick={onClick}
-			aria-label={`Status: ${s.label}. Click to change.`}
-			className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] px-3.5 py-1.5 text-sm font-bold transition-colors ${s.cls}${status === "ready" ? " mk-pop" : ""}`}
-		>
-			{s.icon}
-			{s.label}
-		</button>
+		<div className="dv-status" role="group" aria-label={`${name}: how is it going?`}>
+			{STATUSES.map(([id, label]) => (
+				<button
+					key={id}
+					type="button"
+					data-status={id}
+					aria-pressed={status === id}
+					onClick={() => onChange(id)}
+				>
+					{id === "ready" && status === id && (
+						<Check size={14} strokeWidth={3.5} aria-hidden />
+					)}
+					{label}
+				</button>
+			))}
+		</div>
 	);
 }
 
 function ModalShell({ title, subtitle, onClose, children }) {
+	const closeRef = useRef(null);
+	const onCloseRef = useRef(onClose);
+	useEffect(() => {
+		const opener = document.activeElement;
+		const onKey = (event) => event.key === "Escape" && onCloseRef.current();
+		closeRef.current?.focus();
+		document.addEventListener("keydown", onKey);
+		return () => {
+			document.removeEventListener("keydown", onKey);
+			opener?.focus?.();
+		};
+	}, []);
 	return (
 		<div
 			className="ud-fade-in fixed inset-0 z-50 flex items-center justify-center bg-emerald-950/45 p-4 backdrop-blur-[2px]"
 			onClick={onClose}
 			role="dialog"
 			aria-modal="true"
+			aria-label={title}
 		>
 			<div
 				onClick={(e) => e.stopPropagation()}
@@ -284,10 +330,11 @@ function ModalShell({ title, subtitle, onClose, children }) {
 						<p className="mt-0.5 text-sm text-emerald-950/65">{subtitle}</p>
 					</div>
 					<button
+						ref={closeRef}
 						type="button"
 						onClick={onClose}
 						aria-label="Close"
-						className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-emerald-950 bg-white hover:bg-yellow-200"
+						className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-emerald-950 bg-white hover:bg-yellow-200"
 					>
 						<X size={17} />
 					</button>
@@ -301,14 +348,7 @@ function ModalShell({ title, subtitle, onClose, children }) {
 export default function DocumentVault() {
 	const [activeCategory, setActiveCategory] = useState("all");
 	const [burst, setBurst] = useState(0);
-	const [docStatuses, setDocStatuses] = useState(() => {
-		try {
-			const saved = localStorage.getItem("udaan_doc_vault");
-			return saved ? JSON.parse(saved) : {};
-		} catch {
-			return {};
-		}
-	});
+	const [docStatuses, setDocStatuses] = useState(loadPapers);
 
 	const [incomeIssueDate, setIncomeIssueDate] = useState("");
 	const [expiryAuditResult, setExpiryAuditResult] = useState(null);
@@ -324,41 +364,24 @@ export default function DocumentVault() {
 
 	const [dbtModalOpen, setDbtModalOpen] = useState(false);
 
-	const toggleDocStatus = (docId) => {
-		const current = docStatuses[docId] || "pending";
-		const nextStatus =
-			current === "pending"
-				? "in_progress"
-				: current === "in_progress"
-					? "ready"
-					: "pending";
-
+	const setDocStatus = (docId, nextStatus) => {
 		const updated = { ...docStatuses, [docId]: nextStatus };
 		setDocStatuses(updated);
-		try {
-			localStorage.setItem("udaan_doc_vault", JSON.stringify(updated));
-		} catch {
-			/* Keep the checklist usable when browser storage is blocked. */
-		}
-
-		if (nextStatus === "ready")
-			toast.success(
-				"Marked ready by you. Check the scheme’s requirements before applying.",
-			);
+		savePapers(updated);
 		const allReady = DOCUMENT_REGISTRY.every((d) => updated[d.id] === "ready");
-		if (allReady) setBurst((b) => b + 1); // confetti only when the whole list is done
+		if (allReady && nextStatus === "ready") setBurst((b) => b + 1); // confetti only when the whole list is done
 	};
 
 	const handleAuditIncomeDate = (e) => {
 		e.preventDefault();
 		if (!incomeIssueDate) {
-			toast.error("Please enter the issue date from your Income Certificate.");
+			toast.error("Add the date printed on your certificate first.");
 			return;
 		}
 
 		const issueDate = new Date(incomeIssueDate);
 		if (isNaN(issueDate.getTime())) {
-			toast.error("Invalid date format.");
+			toast.error("We can’t read that date. Try picking it again.");
 			return;
 		}
 
@@ -375,10 +398,10 @@ export default function DocumentVault() {
 			isPastFY,
 			valid: isCurrentFY,
 			remedy: isPastFY
-				? `Your certificate was issued in FY ${cert.label}. NSP and state post-matric scholarships require an income certificate issued on or after April 1, ${current.start}. Renew it on your state e-District portal before you apply.`
+				? `It was issued in ${cert.label}. Many schemes ask for one issued on or after 1 April ${current.start}. Check your scheme’s rules, and get a new one from your state portal if you need it.`
 				: isCurrentFY
-					? `Your Income Certificate was issued in the active financial year (FY ${current.label}) and meets the verification criteria.`
-					: `This date falls in FY ${cert.label}, which hasn't started yet. Check that you entered the right date.`,
+					? `It was issued this financial year (${current.label}). Check the scholarship’s own rules too.`
+					: `This date is in ${cert.label}, which hasn’t started yet. Check the date on your paper.`,
 		});
 	};
 
@@ -402,56 +425,18 @@ export default function DocumentVault() {
 			<section className="mx-auto max-w-7xl px-5 pb-12 pt-12 sm:px-8 md:pb-16 md:pt-20">
 				<div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-14">
 					<div>
-						<div className="relative mt-6">
-							<h1 className="font-bricolage-grotesque text-5xl font-medium leading-[0.98] sm:text-6xl md:text-7xl">
-								Check your papers before the portal does.
-							</h1>
-							<Stamp
-								slam
-								delay={0.6}
-								tilt={-8}
-								className="absolute -bottom-6 right-0 hidden bg-white/60 text-2xl sm:block md:right-8"
-							>
-								Checked
-							</Stamp>
-						</div>
-
-						<p className="mt-5 max-w-md text-base leading-relaxed text-emerald-950/75 sm:text-lg">
-							Most rejections are paperwork, not merit. Tick papers off and
-							watch the folder fill.
+						<h1 className="font-bricolage-grotesque text-4xl font-medium leading-[1.05] sm:text-5xl md:text-6xl">
+							Get your papers ready before you apply.
+						</h1>
+						<p className="mt-5 max-w-lg text-base leading-relaxed text-emerald-950/75 sm:text-lg">
+							These are the papers most scholarships ask for. Mark what you
+							have, and see where to get the rest.
 						</p>
-
-						<ul className="mt-7 flex flex-wrap gap-2 text-sm font-semibold">
-							{[
-								[<Lock size={14} key="l" />, "Nothing uploaded"],
-								[null, "No account needed"],
-								[null, "Ticks stay in this browser"],
-								[null, "Your checklist, not verification"],
-							].map(([icon, text]) => (
-								<li
-									key={text}
-									className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-emerald-950 bg-white px-3.5 py-1.5"
-								>
-									{icon}
-									{text}
-								</li>
-							))}
-						</ul>
-
-						<div className="mt-8 flex max-w-xl items-start gap-3.5 border-t-[1.5px] border-dashed border-emerald-950/30 pt-6">
-							<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-emerald-950 bg-white">
-								<Lock size={17} />
-							</span>
-							<p className="text-sm leading-relaxed text-emerald-950/75">
-								<strong className="font-bold text-emerald-950">
-									Nothing is uploaded.
-								</strong>{" "}
-								We never ask for or store your Aadhaar, certificate files or
-								bank details. Your ticks live only in this browser, even when
-								signed in. No account is needed. Marking a paper ready is your
-								own checklist status, not document verification.
-							</p>
-						</div>
+						<p className="mt-6 flex max-w-lg items-start gap-2.5 text-sm leading-relaxed text-emerald-950/75">
+							<Lock size={17} className="mt-0.5 shrink-0" aria-hidden />
+							Nothing is uploaded. Your marks are saved only in this browser,
+							and no account is needed.
+						</p>
 					</div>
 
 					<div className="relative flex justify-center">
@@ -479,50 +464,28 @@ export default function DocumentVault() {
 								</Stamp>
 							)}
 						</div>
-						<p className="mt-3 max-w-xl text-base leading-relaxed text-emerald-950/75">
-							Tap a status to move it from not started, to in progress, to
-							ready.
-						</p>
 						<p
-							key={readyCount}
-							className="ud-fade-in mt-2 text-sm font-bold text-emerald-800"
+							className="mt-3 max-w-xl text-base leading-relaxed text-emerald-950/75"
 							aria-live="polite"
 						>
 							{progressPercent === 100
-								? "Every paper is in the folder. You're application-ready."
+								? "Every paper here is ready. Check each scholarship’s own list before you apply."
 								: readyCount === 0
-									? "Your folder is empty. Start with the one you already have in a drawer."
-									: `${filteredDocs.length - readyCount} more to go and this folder is application-ready.`}
+									? "Start with the ones you already have at home."
+									: `${filteredDocs.length - readyCount} more to go.`}
 						</p>
 					</div>
 
-					<div className="w-full max-w-xs">
-						<div className="flex items-baseline justify-between">
-							<span className="text-sm font-bold">
-								{readyCount} of {filteredDocs.length} ready
-							</span>
-							<span className="ud-display text-2xl font-extrabold">
-								<ProgressRing percent={progressPercent} />
-							</span>
-						</div>
-						<div className="mt-2 flex gap-1.5" aria-hidden>
-							{filteredDocs.map((d) => (
-								<span
-									key={d.id}
-									className={`h-2.5 flex-1 rounded-full border-[1.5px] border-emerald-950 transition-colors duration-300 ${
-										docStatuses[d.id] === "ready"
-											? "bg-emerald-900"
-											: docStatuses[d.id] === "in_progress"
-												? "bg-yellow-200"
-												: "bg-white"
-									}`}
-								/>
-							))}
-						</div>
+					<div className="flex items-center gap-4">
+						<ProgressRing percent={progressPercent} />
+						<span className="text-base font-bold">
+							{readyCount} of {filteredDocs.length} ready
+						</span>
 					</div>
 				</div>
 
 				<div className="no-scrollbar -mx-5 mt-8 flex gap-2 overflow-x-auto px-5 py-1 sm:mx-0 sm:flex-wrap sm:px-0">
+					<span className="sr-only">Show papers for</span>
 					{CATEGORIES.map((cat) => (
 						<Chip
 							key={cat.id}
@@ -545,7 +508,7 @@ export default function DocumentVault() {
 							} = DOCUMENT_UI[doc.id] ?? {
 								icon: FileText,
 								validShort: "Check scheme",
-								risk: "Requirements vary",
+								risk: "Rules can differ",
 							};
 							return (
 								<Reveal key={doc.id} delay={i * 60}>
@@ -558,52 +521,38 @@ export default function DocumentVault() {
 													: "border-l-transparent"
 										}`}
 									>
-										<div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center sm:gap-4">
+										<div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-4 md:grid-cols-[auto_minmax(0,1fr)_auto] md:items-center">
 											{/* Document icon */}
 											<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-emerald-950 bg-yellow-200">
 												<DocIcon size={20} />
 											</span>
 
 											{/* Document information */}
-											<div className="min-w-0 flex-1">
-												<h3 className="flex flex-wrap items-center gap-3 text-lg font-bold leading-tight">
+											<div className="min-w-0">
+												<h3 className="text-lg font-bold leading-tight">
 													{doc.name}
-
-													{status === "ready" && (
-														<Stamp slam tilt={-5} className="text-xs">
-															In the folder
-														</Stamp>
-													)}
 												</h3>
 
-												<div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-bold">
-													<span className="rounded-full border border-emerald-950/30 bg-emerald-50 px-2.5 py-1">
-														{doc.authority}
-													</span>
-
-													<span className="rounded-full border border-emerald-950/30 px-2.5 py-1">
-														Valid: {validShort}
-													</span>
-
-													<span className="rounded-sm bg-yellow-200 px-2 py-1">
-														Rejected for: {risk}
-													</span>
-												</div>
+												<p className="mt-1 flex flex-col gap-x-5 text-sm leading-relaxed text-emerald-950/75 sm:flex-row sm:flex-wrap">
+													<span>From: {doc.authority}</span>
+													<span>{validShort}</span>
+												</p>
 											</div>
 
 											{/* Status toggle */}
-											<span key={status} className="sk-pop shrink-0">
-												<StatusButton
+											<div className="col-span-2 md:col-span-1">
+												<StatusPicker
+													name={doc.name}
 													status={status}
-													onClick={() => toggleDocStatus(doc.id)}
+													onChange={(next) => setDocStatus(doc.id, next)}
 												/>
-											</span>
+											</div>
 										</div>
 
 										{/* Expandable rejection information */}
-										<details className="mt-3 sm:ml-16">
-											<summary className="cursor-pointer text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4">
-												Why it gets rejected
+										<details className="mt-3 md:ml-16">
+											<summary className="w-fit cursor-pointer py-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4">
+												Watch out: {risk.replace(/^[A-Z](?![A-Z])/, (letter) => letter.toLowerCase())}
 											</summary>
 
 											<p className="mt-2 max-w-prose text-[15px] leading-relaxed text-emerald-950/80">
@@ -611,14 +560,21 @@ export default function DocumentVault() {
 											</p>
 
 											<p className="mt-2 text-sm text-emerald-950/65">
-												Valid:{" "}
 												<span className="font-bold text-emerald-950">
 													{doc.validity}
 												</span>
 											</p>
 
-											{/* Keep existing action buttons */}
 											<div className="mt-3 flex flex-wrap gap-2">
+												{CHECKABLE[doc.id] && (
+													<Link
+														to={`/scanner?type=${CHECKABLE[doc.id]}`}
+														className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-emerald-950 bg-white px-4 py-2 text-sm font-bold hover:bg-emerald-50"
+													>
+														<ScanLine size={14} aria-hidden />
+														Check my copy
+													</Link>
+												)}
 												{doc.hasGenerator && (
 													<button
 														type="button"
@@ -626,7 +582,7 @@ export default function DocumentVault() {
 														className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-emerald-950 bg-white px-4 py-2 text-sm font-bold hover:bg-emerald-50"
 													>
 														<Printer size={14} />
-														Bonafide template
+														Get a template
 													</button>
 												)}
 
@@ -637,7 +593,7 @@ export default function DocumentVault() {
 														className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border-[1.5px] border-emerald-950 bg-white px-4 py-2 text-sm font-bold hover:bg-emerald-50"
 													>
 														<HelpCircle size={14} />
-														DBT seeding guide
+														How to link my account
 													</button>
 												)}
 											</div>
@@ -652,11 +608,11 @@ export default function DocumentVault() {
 
 			<section className="mx-auto max-w-7xl px-5 pb-20 sm:px-8 md:pb-28">
 				<h2 className="ud-display max-w-2xl text-4xl font-extrabold leading-[1.02] sm:text-5xl">
-					Is your income certificate still valid?
+					Is your income certificate recent enough?
 				</h2>
 				<p className="mt-4 max-w-xl text-base leading-relaxed text-emerald-950/75">
-					Government portals only accept one issued in the current financial
-					year. Enter the date printed on yours.
+					Many portals want one issued this financial year. Type the date
+					printed on yours to check.
 				</p>
 
 				<div className="relative mt-10 grid overflow-hidden rounded-2xl border-[1.5px] border-emerald-950 bg-white lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -667,17 +623,17 @@ export default function DocumentVault() {
 							</span>
 							<div>
 								<h3 className="ud-display text-2xl font-bold leading-tight">
-									Financial year check
+									When was it issued?
 								</h3>
 								<p className="mt-1 text-sm leading-relaxed text-emerald-950/70">
-									India's financial year runs April 1 to March 31. We're in FY{" "}
+									The financial year runs from 1 April to 31 March. This one is{" "}
 									{NOW_FY.label}.
 								</p>
 							</div>
 						</div>
 
 						<div className="max-w-xs">
-							<Field label="Certificate issue date">
+							<Field label="Date of issue">
 								<input
 									type="date"
 									value={incomeIssueDate}
@@ -691,8 +647,7 @@ export default function DocumentVault() {
 							type="submit"
 							className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-800 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 active:translate-y-px"
 						>
-							<Sparkles size={15} />
-							Check validity
+							Check the date
 						</button>
 					</form>
 
@@ -717,32 +672,28 @@ export default function DocumentVault() {
 											: "border-rose-700 bg-white/60 text-rose-700"
 									}`}
 								>
-									{expiryAuditResult.valid ? "Valid" : "Expired"}
+									{expiryAuditResult.valid ? "Recent" : expiryAuditResult.isPastFY ? "Older" : "Check date"}
 								</Stamp>
 
 								<p className="ud-display mt-5 text-2xl font-bold leading-tight">
 									{expiryAuditResult.valid
-										? "Good for this financial year."
+										? "Issued this financial year."
 										: expiryAuditResult.isPastFY
-											? "Needs renewing before you apply."
+											? "You may need a new one."
 											: "Check the date you entered."}
 								</p>
 								<p className="mt-3 text-[15px] leading-relaxed text-emerald-950/80">
 									{expiryAuditResult.remedy}
 								</p>
-								<p className="mt-4 text-sm font-semibold text-emerald-950/60">
-									Issued in FY {expiryAuditResult.certFY} · Current FY{" "}
-									{expiryAuditResult.currentFY}
-								</p>
 							</div>
 						) : (
 							<div>
 								<p className="ud-display text-xl font-bold">
-									Result appears here
+									Your answer will show here
 								</p>
 								<p className="mt-2 text-[15px] leading-relaxed text-emerald-950/70">
-									Enter the issue date and we'll tell you whether portals will
-									accept it, and what to do if they won't.
+									Add the date and we’ll tell you if it is from this financial
+									year, and what to do if it isn’t.
 								</p>
 							</div>
 						)}
@@ -757,8 +708,8 @@ export default function DocumentVault() {
 							Where to get them
 						</h2>
 						<p className="mt-4 text-base leading-relaxed text-emerald-950/75">
-							Official state portals for Income, Domicile and Caste
-							certificates. Apply here directly. No agent needed.
+							Apply for income, domicile and caste certificates on your state’s
+							official portal. You don’t need an agent.
 						</p>
 					</div>
 
@@ -798,7 +749,7 @@ export default function DocumentVault() {
 			{bonafideModalOpen && (
 				<ModalShell
 					title="Bonafide certificate template"
-					subtitle="A standard format to take to your college for signature."
+					subtitle="Fill it in, print it, and take it to your college to sign and stamp."
 					onClose={() => setBonafideModalOpen(false)}
 				>
 					<div className="space-y-4">
@@ -863,7 +814,7 @@ export default function DocumentVault() {
 					</div>
 
 					<div className="mt-6 rounded-md border-[1.5px] border-emerald-950/30 bg-[#FBFAF5] p-6 font-serif text-[13px] leading-relaxed text-emerald-950 shadow-[0_6px_0_-3px_rgba(2,44,34,0.12)]">
-						<p className="border-b border-emerald-950/20 pb-2 text-center font-sans text-[11px] font-bold uppercase tracking-[0.2em]">
+						<p className="border-b border-emerald-950/20 pb-2 text-center font-sans text-xs font-bold uppercase tracking-[0.2em]">
 							To whomsoever it may concern
 						</p>
 						<p className="mt-4">
@@ -885,7 +836,7 @@ export default function DocumentVault() {
 							satisfactory. This certificate is issued on the student's request
 							for official scholarship application verification.
 						</p>
-						<div className="mt-8 flex items-end justify-between font-sans text-[11px] text-emerald-950/70">
+						<div className="mt-8 flex items-end justify-between font-sans text-xs text-emerald-950/70">
 							<span>Date: {new Date().toLocaleDateString("en-IN")}</span>
 							<span className="text-right">
 								Signature & stamp of Principal / Registrar
@@ -900,7 +851,7 @@ export default function DocumentVault() {
 							className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-800 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 active:translate-y-px"
 						>
 							<Printer size={15} />
-							Print certificate
+							Print this
 						</button>
 					</div>
 				</ModalShell>
@@ -908,21 +859,20 @@ export default function DocumentVault() {
 
 			{dbtModalOpen && (
 				<ModalShell
-					title="Aadhaar-NPCI DBT seeding"
-					subtitle="The step that decides whether scholarship money reaches you."
+					title="Link your bank account for payments"
+					subtitle="Some schemes can only pay into an account linked to Aadhaar."
 					onClose={() => setDbtModalOpen(false)}
 				>
 					<div className="-rotate-[0.5deg] rounded-md bg-yellow-200 p-4 shadow-[0_6px_0_-3px_rgba(2,44,34,0.15)]">
 						<p className="text-sm leading-snug">
-							<strong className="font-bold">Not the same as KYC.</strong>{" "}
-							Linking Aadhaar to your bank for KYC is different from NPCI
-							seeding. Your bank must map your account in the NPCI mapper for
-							Direct Benefit Transfer.
+							<strong className="font-bold">This is not the same as KYC.</strong>{" "}
+							Ask your bank for “NPCI seeding”, also called “Aadhaar seeding for
+							DBT”. That is what lets the government pay you directly.
 						</p>
 					</div>
 
 					<p className="ud-display mt-6 text-lg font-bold">
-						Three ways to check your status
+						Three ways to check it
 					</p>
 					<ol className="mt-3 space-y-4">
 						{[

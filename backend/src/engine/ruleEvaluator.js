@@ -40,6 +40,8 @@ export function normalizeProfile(rawProfile = {}) {
 		cgpa: optionalNumber(rawProfile.cgpa),
 		percentage: optionalNumber(rawProfile.percentage),
 		hasDisability: optionalBoolean(rawProfile.hasDisability !== undefined ? rawProfile.hasDisability : rawProfile.disabilityRequired),
+		studyYear: optionalNumber(rawProfile.studyYear),
+		isMinority: optionalBoolean(rawProfile.isMinority),
 		documentsHeld: Array.isArray(rawProfile.documentsHeld)
 			? rawProfile.documentsHeld
 			: [],

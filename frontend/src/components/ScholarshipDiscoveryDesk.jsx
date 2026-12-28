@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { ArrowUpRight, FolderOpen } from "lucide-react";
-import { Stamp } from "./PageKit";
 import { CornerPeeker } from "./AnimatedIllustrations";
 import { GrantAmount } from "./ScholarshipKit";
+import { listingOf } from "../utils/listing";
 import { deadlineInfo } from "../utils/scholarshipMeta";
 
 export default function ScholarshipDiscoveryDesk({ items, loading, error, onOpen }) {
@@ -13,14 +13,13 @@ export default function ScholarshipDiscoveryDesk({ items, loading, error, onOpen
 
 	return (
 		<aside className="sd-desk" aria-label="Scholarship preview">
-			<div className="sd-desk-label"><FolderOpen size={16} /> Your discovery desk</div>
+			<div className="sd-desk-label"><FolderOpen size={16} /> A quick look</div>
 			<div className="sd-preview-sheet">
 				<div className="pointer-events-none absolute -top-8 right-6 z-20" aria-hidden="true">
 					<CornerPeeker size={64} />
 				</div>
 				<div className="flex items-center justify-between gap-3 border-b border-emerald-950/20 pb-4">
-					<p className="text-xs font-bold uppercase tracking-widest text-emerald-950/60">From these results</p>
-					<Stamp tilt={-5} className="text-[10px]">Take a closer look</Stamp>
+					<p className="text-sm font-semibold text-emerald-950/70">From this list</p>
 				</div>
 				{loading ? (
 					<div className="space-y-4 py-8" role="status" aria-label="Loading scholarship preview">
@@ -30,31 +29,30 @@ export default function ScholarshipDiscoveryDesk({ items, loading, error, onOpen
 					</div>
 				) : selected && !error ? (
 					<div className="sd-preview-body" aria-live="polite" aria-atomic="true">
-						<p className="text-xs font-semibold text-emerald-950/60">{selected.category || "Scholarship"} · {selected.level || "See eligibility"}</p>
-						<h2 className="sd-preview-title mt-3 font-georgia text-2xl leading-tight">{selected.title}</h2>
-						<p className="sd-preview-organization mt-2 text-sm text-emerald-950/60">{selected.organization}</p>
+						<p className="text-xs font-semibold text-emerald-950/60">{[selected.category || "Scholarship", selected.level].filter(Boolean).join(" · ")}</p>
+						<h2 className="sd-preview-title mt-3 font-georgia text-2xl leading-tight">{listingOf(selected).cardTitle}</h2>
+						<p className="sd-preview-organization mt-2 text-sm text-emerald-950/60">{listingOf(selected).provider}</p>
 						<div className="sd-preview-award"><GrantAmount amount={selected.amount} showDetails /></div>
 						<div className="mt-5 flex flex-wrap items-center justify-between gap-3">
 							<span className={`text-sm font-bold ${deadline.tone === "urgent" ? "text-rose-700" : "text-emerald-800"}`}>{deadline.text}</span>
-							<button type="button" onClick={() => onOpen(selected)} className="sd-text-link">Open this file <ArrowUpRight size={15} /></button>
+							<button type="button" onClick={() => onOpen(selected)} className="sd-text-link">See details <ArrowUpRight size={15} /></button>
 						</div>
 					</div>
 				) : (
 					<div className="py-8">
-						<h2 className="font-georgia text-3xl">Your next opportunity starts here.</h2>
-						<p className="mt-4 text-sm leading-relaxed text-emerald-950/65">{error ? "The catalog is taking a moment. Try loading the results again below." : "Search a scheme or choose a filter. Your results will appear here, ready for a closer look."}</p>
+						<h2 className="font-georgia text-3xl">Nothing to show yet.</h2>
+						<p className="mt-4 text-sm leading-relaxed text-emerald-950/65">{error ? "We couldn’t load the list. Try again below." : "Search or choose a filter and the first results will show here."}</p>
 					</div>
 				)}
 				{!loading && !error && previews.length > 1 && (
 					<div className="flex gap-2 border-t border-dashed border-emerald-950/25 pt-4" role="group" aria-label="Preview a scholarship">
 						{previews.map((s, i) => (
-							<button key={s._id || s.id} type="button" onClick={() => setSelectedId(s._id || s.id)} aria-label={`Preview ${s.title}`} aria-pressed={selected === s} className={`sd-file-tab ${selected === s ? "sd-file-tab-active" : ""}`}>0{i + 1}</button>
+							<button key={s._id || s.id} type="button" onClick={() => setSelectedId(s._id || s.id)} aria-label={`Preview ${listingOf(s).cardTitle}`} aria-pressed={selected === s} className={`sd-file-tab ${selected === s ? "sd-file-tab-active" : ""}`}>0{i + 1}</button>
 						))}
-						<span className="self-center pl-2 text-xs text-emerald-950/55">Pick a file to preview</span>
+						<span className="self-center pl-2 text-xs text-emerald-950/70">See another</span>
 					</div>
 				)}
 			</div>
-			<p className="sd-folder-caption">Find it. Check it. Make it yours.</p>
 		</aside>
 	);
 }

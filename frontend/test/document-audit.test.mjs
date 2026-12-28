@@ -48,7 +48,7 @@ test("SC/ST and a plain OBC status are not treated as FY-expiring NCL evidence",
 });
 
 test("missing, conflicting and future issue dates are explicit, with no invented date", () => {
-  for (const raw of ["", "31/02/2026"]) assert.equal(auditCertificate("income", fields("income", { issueDate: raw }), today).findings.find(f => f.id === "fy-issue").title, "Issue date needs review");
+  for (const raw of ["", "31/02/2026"]) assert.equal(auditCertificate("income", fields("income", { issueDate: raw }), today).findings.find(f => f.id === "fy-issue").title, "We need the date of issue");
   const conflicting = fields("income", { issueDate: "2026-04-01" });
   conflicting.issueDate.ambiguous = true;
   assert.equal(auditCertificate("income", conflicting, today).findings.find(f => f.id === "fy-issue").tone, "review");
@@ -65,7 +65,7 @@ test("explicit expiry includes the stated day, and conflicting dates remain visi
 });
 
 test("relative validity requires an explicit issue-date basis and handles leap/month ends", () => {
-  for (const [issueDate, validity, anniversary] of [["2024-02-29", "Valid for one year from issue", "2025-02-28"], ["2026-01-31", "Validity: 1 month from date of issue", "2026-02-28"], ["2026-10-01", "Valid for 30 days from issue date", "2026-10-31"]]) {
+  for (const [issueDate, validity, anniversary] of [["2024-02-29", "Valid for one year from issue", "28 February 2025"], ["2026-01-31", "Validity: 1 month from date of issue", "28 February 2026"], ["2026-10-01", "Valid for 30 days from issue date", "31 October 2026"]]) {
     const f = fields("income", { issueDate, validity });
     const finding = auditCertificate("income", f, today).findings.find(f => f.id === "relative-validity");
     assert.match(finding.detail, new RegExp(anniversary));

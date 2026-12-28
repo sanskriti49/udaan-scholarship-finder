@@ -47,29 +47,29 @@ export function evaluate(
     ([key, label]) => {
       const f = fields[key] || { value: "", ambiguous: false, evidence: [] };
       let issue = "";
-      if (f.ambiguous) issue = "Conflicting evidence was found.";
+      if (f.ambiguous) issue = "We found more than one answer for this on the paper.";
       else if (!String(f.value).trim())
         issue =
           ["aishe", "course", "expiryDate", "validity", "validForYear", "nonCreamyLayer", "subCaste"].includes(key)
-            ? "Optional detail not recorded. Check the original and the scheme’s requirements."
-            : "No reliable value was identified.";
+            ? "Not filled in. This one is optional."
+            : "Not filled in.";
       else if (/Date$/.test(key) && !parseDate(f.value))
-        issue = "Use a real date in YYYY-MM-DD or Indian day/month/year format.";
+        issue = "We can’t read this as a date. Write it like 14/01/2025.";
       else if (key === "annualIncome" && parseMoney(f.value) === null)
         issue =
-          "Enter a numeric annual family income; do not substitute monthly or individual income.";
+          "Write the whole family’s income for a year, in numbers.";
       else if (["period", "validForYear"].includes(key) && !parsePeriod(f.value))
-        issue = "Review the year range (for example 2024-2025).";
+        issue = "Write the year like 2024-25.";
       else if (key === "issueDate" && parseDate(f.value) > today)
-        issue = "The issue date is in the future.";
+        issue = "The date of issue is in the future.";
       else if (key === "expiryDate" && parseDate(f.value) < today)
-        issue = "The stated expiry date has passed.";
+        issue = "This paper has expired.";
       else if (
         key === "expiryDate" &&
         parseDate(fields.issueDate?.value) &&
         parseDate(f.value) < parseDate(fields.issueDate.value)
       )
-        issue = "Expiry precedes the issue date.";
+        issue = "The expiry date is before the date of issue.";
 
 
       return {
@@ -84,10 +84,10 @@ export function evaluate(
           : "Not verified",
         interpretation:
           issue ||
-          "Value recorded for review. This alone does not establish scholarship compliance.",
+          "Filled in.",
         next: issue
-          ? "Compare with the original certificate and correct the field if necessary."
-          : "Compare this detail with the current official guidelines.",
+          ? "Check it against your paper and correct it here."
+          : "Check it against what the scholarship asks for.",
       };
     },
   );
@@ -130,11 +130,11 @@ export function evaluate(
           ? "Looks good"
           : "Needs attention",
       interpretation: missing
-        ? "Insufficient evidence to evaluate this requirement."
+        ? "We need this detail before we can check this rule."
         : pass
-          ? "The reviewed value appears to satisfy this verified requirement."
-          : "The reviewed value differs from this requirement.",
-      next: "Check the source, applicable cycle and original certificate before applying.",
+          ? "This fits the scholarship’s rule."
+          : "This doesn’t fit the scholarship’s rule.",
+      next: "Read the official rule before you apply.",
     });
   }
 

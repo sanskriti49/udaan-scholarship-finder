@@ -8,11 +8,16 @@ import { formatIstDate } from '../../pipeline/core/time.js';
 import { CRITERIA_VERSION, deriveCriteria } from '../../engine/eligibilityCriteria.js';
 import { departmentInEnglish } from '../../engine/eligibilityLexicon.js';
 import { schemeIdentity } from '../navigator/candidateQualification.js';
+import { assessCycle } from '../../engine/academicCycle.js';
+import { isGone, linkRevision } from '../../links/goneLinks.js';
+import { applicationLink, isOfficialHost, safeUrl, verificationSource } from '../../engine/officialLink.js';
+export { safeUrl };
 
 const compact = value => String(value ?? '').normalize('NFKC').replace(/\s+/g, ' ').trim();
 const inr = value => `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-export const safeUrl = value => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) ? url.href : null; } catch { return null; } };
 
+/** How often the money is paid, in the applicant's terms. */
+export const FREQUENCY = { yearly: 'Every year', monthly: 'Every month', 'one-time': 'Once', total: 'In total, over the course' };
 const PERIOD_WORDS = { yearly: ' a year', monthly: ' a month', 'one-time': ', one time', total: ' in total' };
 const MONEY = /(?:(?:\brs\.?|₹|\binr)\s*([\d][\d,]*(?:\.\d+)?)\s*(?:\/-)?|\b([\d][\d,]*(?:\.\d+)?)\s*\/-)\s*(lakhs?|lacs?|crores?)?/gi;
 function periodNear(text, start, end) {
@@ -43,7 +48,7 @@ export function readAwardFigures(quotes) {
 }
 
 const yearlyValue = (value, period, months) => period === 'monthly' ? value * (months || 12) : value;
-const award = ({ min, max, period, months = null, display, basis, evidence = null, varies = false }) => ({ min, max, period, display, varies, basis, evidence, yearly: yearlyValue(max, period, months), ...(months ? { months } : {}) });
+const award = ({ min, max, period, months = null, display, basis, evidence = null, varies = false }) => ({ min, max, period, frequency: FREQUENCY[period] ?? null, display, varies, basis, evidence, yearly: yearlyValue(max, period, months), ...(months ? { months } : {}) });
 
 export function describeAmount(scheme) {
 	const evidenceFor = item => item ? { quote: compact(item.quote).slice(0, 400), url: item.url ?? null, page: item.page ?? null, section: item.locator ?? null, checkedAt: item.fetchedAt ?? null, snapshotId: item.snapshotId ? String(item.snapshotId) : null, authorityTier: item.authorityTier ?? null } : null;
@@ -69,14 +74,13 @@ export function describeAmount(scheme) {
 }
 
 export function describeDeadline(scheme, now) {
-	const cycle = scheme.currentCycle ?? null, status = computeStatus(scheme, now);
-	const years = [...compact(`${scheme.title} ${scheme.officialTitle ?? ''}`).matchAll(/\b(20\d{2})(?:\s*[-/–]\s*(\d{2,4}))?/g)].map(match => Number(match[1]));
-	const olderRound = !cycle && years.length && Math.max(...years) < now.getUTCFullYear() - 1 ? Math.max(...years) : null;
-	const label = { open: 'Open', closing_soon: 'Closing soon', upcoming: 'Opens soon', closed: 'Closed', unknown: 'Dates not confirmed' }[status.status];
+	const cycle = scheme.currentCycle ?? null, status = computeStatus(scheme, now), session = assessCycle(scheme, now);
+	const olderRound = session.phase === 'previous' ? session.session : null;
+	const label = olderRound ? `No ${session.currentSession} notice found` : { open: 'Open', closing_soon: 'Closing soon', upcoming: 'Opens soon', closed: 'Closed', unknown: 'Dates not confirmed' }[status.status];
 	return { status: status.status, label, opensAt: cycle?.opensAt ?? null, closesAt: cycle?.closesAt ?? null,
 		daysLeft: ['open', 'closing_soon'].includes(status.status) && cycle?.closesAt ? Math.max(0, Math.ceil((new Date(cycle.closesAt) - now) / 86400000)) : null,
 		text: cycle?.closesAt ? formatIstDate(new Date(cycle.closesAt)) : null,
-		reason: olderRound ? `The official page describes the ${olderRound} round. Check whether a new round has opened.` : status.reason, olderRound,
+		reason: ['previous', 'announced', 'undated'].includes(session.phase) && !cycle?.hasConflict ? session.notice : status.reason, olderRound,
 		renewalOnly: cycle?.applicationType === 'renewal', conflict: cycle?.hasConflict === true, academicYear: cycle?.academicYear ?? null };
 }
 
@@ -118,14 +122,14 @@ export function buildRecord(scheme, snapshot, now) {
 	const derived = deriveCriteria(scheme, snapshot), title = compact(scheme.title);
 	const { derived: criteria, amount, evidence } = internEvidence(derived, describeAmount(scheme));
 	const value = field => derived.criteria.find(item => item.field === field && !item.indicative)?.value ?? null;
-	const links = scheme.officialLinks ?? {}, applyUrl = safeUrl(links.applyUrl) ?? safeUrl(scheme.applicationLink);
-	const detailUrl = safeUrl(links.detailUrl) ?? safeUrl(scheme.sourceUrl) ?? safeUrl(links.listingUrl);
+	const links = scheme.officialLinks ?? {}, apply = applicationLink(scheme);
+	const pages = [links.detailUrl, scheme.sourceUrl, links.listingUrl].map(safeUrl).filter(Boolean), detailUrl = pages.find(url => !isGone(url)) ?? pages[0] ?? null;
 	return {
 		id: String(scheme._id), slug: scheme.slug ?? null, title, englishSummary: englishSummary(title, derived), provider: compact(scheme.organization) || 'Provider not recorded', providerEnglish: departmentInEnglish(scheme.organization),
 		providerType: PROVIDER_TYPES[scheme.sourceType] ?? 'Government', states: value('state'), levels: value('educationLevel'), benefit: derived.benefit, merit: derived.merit,
-		description: compact(scheme.summary || scheme.description).slice(0, 500) || null, amount, deadline: describeDeadline(scheme, now), criteria, evidence,
+		description: compact(scheme.summary || scheme.description).slice(0, 500) || null, amount, deadline: describeDeadline(scheme, now), cycle: assessCycle(scheme, now), criteria, evidence,
 		documents: (scheme.requiredDocuments ?? []).map(item => ({ name: item.name, mandatory: item.mandatory !== false, cited: item.verificationStatus === 'source_cited' })).slice(0, 20),
-		source: { tier: scheme.authorityTier ?? null, verifiedAt: scheme.freshness?.lastVerifiedAt ?? null, stale: computeStatus(scheme, now).stale, detailUrl, guidelinesUrl: safeUrl(links.guidelinesUrl), applyUrl: applyUrl ?? detailUrl },
+		source: { tier: scheme.authorityTier ?? null, verifiedAt: scheme.freshness?.lastVerifiedAt ?? null, stale: computeStatus(scheme, now).stale, detailUrl, guidelinesUrl: isGone(links.guidelinesUrl) ? null : safeUrl(links.guidelinesUrl), applyUrl: apply?.url ?? null, apply, verification: verificationSource(scheme) },
 		identity: schemeIdentity(scheme), alternates: [], conflicts: [],
 		...(scheme.ruleTree ? { reviewed: { ruleTree: scheme.ruleTree, provenanceQuotes: scheme.provenanceQuotes ?? [], title: scheme.title, state: scheme.state } } : {}),
 	};
@@ -137,7 +141,7 @@ export function createRecordCache(limit = 1500) {
 	return {
 		key(scheme, version, now) {
 			// Dates move a record between open and closed, so the day is part of the key.
-			return createHash('sha1').update([scheme._id, scheme.dataHash ?? '', scheme.reviewVersion ?? 0, scheme.updatedAt ? new Date(scheme.updatedAt).getTime() : '', scheme.freshness?.lastVerifiedAt ? new Date(scheme.freshness.lastVerifiedAt).getTime() : '', version?.textHash ?? '', CRITERIA_VERSION, Math.floor(now.getTime() / 3600000)].join('|')).digest('hex');
+			return createHash('sha1').update([scheme._id, scheme.dataHash ?? '', scheme.reviewVersion ?? 0, scheme.updatedAt ? new Date(scheme.updatedAt).getTime() : '', scheme.freshness?.lastVerifiedAt ? new Date(scheme.freshness.lastVerifiedAt).getTime() : '', version?.textHash ?? '', CRITERIA_VERSION, linkRevision(), Math.floor(now.getTime() / 3600000)].join('|')).digest('hex');
 		},
 		get(key) { const value = entries.get(key); if (value) { entries.delete(key); entries.set(key, value); } return value ? structuredClone(value) : null; },
 		set(key, value) { entries.set(key, structuredClone(value)); if (entries.size > limit) entries.delete(entries.keys().next().value); },
@@ -148,6 +152,8 @@ export function createRecordCache(limit = 1500) {
 const COVERAGE = { conditions_read: 2, recorded_rules: 1, headline_only: 0 };
 const richness = record => COVERAGE[record.criteria.coverage] * 20 + record.criteria.criteria.length * 2 + (record.amount ? 5 : 0) + (record.deadline.status === 'unknown' ? 0 : 8) + Math.max(0, 5 - (record.source.tier ?? 5)) + (record.source.stale ? 0 : 1);
 const overlap = (a, b) => !a || !b || a.some(value => b.includes(value));
+/** How much a record says about the present round. A listing with live dates speaks for the same scheme listed elsewhere without them. */
+const currency = record => ({ open: 5, upcoming: 4, closed: 3, announced: 2, undated: 1, previous: 0 }[record.cycle.phase] ?? 0);
 const alternate = record => ({ id: record.id, title: record.title, provider: record.provider, url: record.source.applyUrl, guidelinesUrl: record.source.guidelinesUrl });
 
 function absorb(winner, other) {
@@ -155,7 +161,7 @@ function absorb(winner, other) {
 	if (!winner.amount && other.amount) { winner.evidence.push(...(other.amount.evidence === null ? [] : [other.evidence[other.amount.evidence]])); winner.amount = { ...other.amount, evidence: other.amount.evidence === null ? null : winner.evidence.length - 1 }; }
 	const a = winner.deadline.closesAt, b = other.deadline.closesAt;
 	if (a && b && Math.abs(new Date(a) - new Date(b)) > 36e5) winner.conflicts.push({ field: 'deadline', label: 'Closing date', values: [formatIstDate(new Date(a)), formatIstDate(new Date(b))] });
-	else if (winner.deadline.status === 'unknown' && other.deadline.status !== 'unknown') winner.deadline = other.deadline;
+	else if (currency(other) > currency(winner)) { winner.deadline = other.deadline; winner.cycle = other.cycle; if (other.source.apply?.kind === 'apply') Object.assign(winner.source, { apply: other.source.apply, applyUrl: other.source.applyUrl }); }
 	const income = record => record.criteria.criteria.find(item => item.field === 'familyIncome');
 	const own = income(winner), theirs = income(other);
 	if (own && theirs && (own.value !== theirs.value || own.operator !== theirs.operator)) winner.conflicts.push({ field: 'familyIncome', label: 'Income limit', values: [own.label, theirs.label] });

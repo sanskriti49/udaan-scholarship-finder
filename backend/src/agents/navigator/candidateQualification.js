@@ -1,6 +1,7 @@
 import { queryTerms, normalizeRetrievalText, answerablePassage } from './passages.js';
 import { evaluateResearchEligibility } from './researchEligibility.js';
 import { normalizeState, STATE_ALIASES } from '../../engine/stateVocabulary.js';
+import { asksForState } from './opportunityCheck.js';
 
 export function ruleReasons(result) {
   return { supported: result.passedRules.map(rule => rule.required || rule.description).filter(Boolean).slice(0, 12),
@@ -101,6 +102,19 @@ export function canonicalSchemeKey(scheme) {
   return `${provider}|${core}|${level}`;
 }
 
+/**
+ * Portals list the same scheme more than once, and often only one listing carries dates. A listing
+ * that says nothing about its session gives way to one that does, so a closed round cannot
+ * reappear as "not dated yet".
+ */
+export function supersededListings(cards) {
+  const dated = cards.filter(card => card.check && !['undated', 'previous'].includes(card.check.phase)).map(schemeIdentity);
+  return new Set(cards.filter(card => ['undated', 'previous'].includes(card.check?.phase)).filter(card => {
+    const own = schemeIdentity(card);
+    return own.core && dated.some(other => other.provider === own.provider && other.core === own.core && (own.level === 'any' || own.level === other.level));
+  }).map(card => card.schemeId));
+}
+
 export function deduplicateSchemes(cards) {
   const byKey = new Map();
   const score = card => (card.rulesCount ?? (card.qualification?.supported?.length || 0)) * 4
@@ -129,20 +143,34 @@ export function deduplicateSchemes(cards) {
   return [...byKey.values()];
 }
 
-export function qualifyCandidate(scheme, profile, coverage, citations = []) {
+/** A scheme region named in the question is a deliberate choice, so the applicant's home state never overrules it. Where they study or live is not such a choice. */
+
+/** `check` is the reading of official wording and dates from `checkOpportunity`. */
+export function qualifyCandidate(scheme, profile, coverage, citations = [], plan = null, check = null) {
   const result = evaluateResearchEligibility(profile, scheme), reasons = ruleReasons(result);
   const scope = scopeCompatibility(scheme, profile);
   const conditions = coverage?.conditions ?? [];
   const contradictions = conditions.filter(item => item.status === 'mismatch').map(item => item.explanation || item.label);
   const supported = [...conditions.filter(item => item.status === 'match').map(item => item.label), ...reasons.supported];
-  const unresolved = [...conditions.filter(item => item.status === 'unknown' && item.id !== 't0').map(item => `Confirm: ${item.label}`), ...reasons.unresolved];
+  const selecting = Boolean(check?.selecting);
+  // When schemes are being chosen, the reading of official wording already covers the applicant's own details, so they are not listed a second time as open points.
+  const settledElsewhere = new Set(selecting ? (plan?.requirements ?? []).filter(item => item.id !== 't0' && item.field !== 'question' && item.field !== 'other').map(item => item.id) : []);
+  const unresolved = [...conditions.filter(item => item.status === 'unknown' && item.id !== 't0' && !settledElsewhere.has(item.id)).map(item => `Confirm: ${item.label}`), ...reasons.unresolved];
   if (!coverage || !conditions.some(item => item.id !== 't0')) unresolved.push('Confirm that this scholarship addresses your request.');
   if (conditions.some(item => item.id === 't0' && item.status === 'unknown')) unresolved.push('Confirm that the scheme covers the requested funding purpose or subject.');
   if (!citations.length) unresolved.push('Check the official guideline for supporting conditions.');
   else if (!citations.some(answerablePassage)) unresolved.push('The saved excerpts do not establish eligibility conditions. Check the official guideline.');
+  if (scope.regionStatus === 'incompatible' && !asksForState(plan)) unresolved.unshift(`This scheme is recorded under ${scheme.state}, which is not your home state. Check whether applicants from other states are accepted.`);
   if (citations.some(item => item.extractionNeedsReview)) unresolved.push('The source text needs manual review.');
-  const scopeReasons = [scope.levelStatus === 'incompatible' ? scope.levelReason : null].filter(Boolean);
-  const excluded = result.status === 'failed' || contradictions.length > 0 || scope.levelStatus === 'incompatible';
+  const unmet = (check?.failed ?? []).map(item => `Official condition not met: ${item.requirement}`);
+  const outdated = check?.heldBack ?? null;
+  // Someone asking about one scheme by name still gets its answer, with the conflict spelled out.
+  if (!selecting) unresolved.unshift(...unmet.map(text => text.replace('not met', 'you may not meet')));
+  // Whatever was asked, an old edition is never shown without saying so.
+  if (check && (selecting ? ['announced', 'undated'] : ['previous']).includes(check.cycle.phase)) unresolved.push(check.cycle.notice);
+  if (check?.cycle.available && check.cycle.renewalOnly) unresolved.push('This round only accepts renewals, so you need to hold this scholarship already.');
+  const scopeReasons = [scope.levelStatus === 'incompatible' ? scope.levelReason : null, outdated, ...(selecting ? unmet : [])].filter(Boolean);
+  const excluded = result.status === 'failed' || contradictions.length > 0 || scopeReasons.length > 0;
   const applicantMissingFields = [...new Set(result.unknownRules.filter(rule => rule.field && rule.field !== 'eligibility' && profile[rule.field] == null).map(r => r.field))];
   const schemeRuleMissing = result.unknownRules.some(rule => rule.reason === 'criteria_not_recorded' || rule.field === 'eligibility') || scope.levelSource === 'missing';
   const hasUsableEvidence = citations.some(answerablePassage) || result.passedRules.length > 0 || result.failedRules.length > 0;
@@ -150,7 +178,8 @@ export function qualifyCandidate(scheme, profile, coverage, citations = []) {
     : !hasUsableEvidence ? 'insufficient_evidence'
       : applicantMissingFields.length > 0 || result.status !== 'passed' ? 'conditionally_eligible'
         : 'good_potential_match';
-  return { status: excluded ? 'excluded' : unresolved.length || result.status !== 'passed' ? 'needs_verification' : 'supported',
+  return { status: excluded ? 'excluded' : unresolved.length || result.status !== 'passed' || selecting && coverage?.status !== 'match' ? 'needs_verification' : 'supported',
+    ...(selecting && excluded ? { roundOnly: Boolean(outdated) && !unmet.length && scope.levelStatus !== 'incompatible' && result.status !== 'failed' && !contradictions.length } : {}),
     classification,
     scope,
     uncertaintyKind: excluded ? 'rule_contradicted' : applicantMissingFields.length > 0 ? 'applicant_info_missing' : schemeRuleMissing ? 'scheme_rule_missing' : null,
@@ -203,13 +232,27 @@ export function diversifyByProvider(cards) {
   return result;
 }
 
+/** Conditions from the applicant's own details that a scheme's recorded rules already meet. */
+const profileMatches = card => (card.retrieval?.conditions ?? []).filter(item => item.origin === 'profile' && item.status === 'match').length;
+const outsideRegion = card => Number((card.retrieval?.conditions ?? []).some(item => item.origin === 'profile') && card.qualification.scope?.regionStatus === 'incompatible');
+
+/** 1 when a scheme is kept for a group the applicant has not said they belong to. Such schemes are read after the ones already known to fit. */
+const reservedFor = card => Number(Boolean(card.check?.reserved));
+const ROUND_ORDER = { open: 0, upcoming: 1, announced: 2, undated: 3, closed: 4, previous: 5 };
+const roundOrder = card => ROUND_ORDER[card.check?.phase] ?? 0;
 export function prioritizeCandidates(cards) {
   return cards.filter(card => card.qualification.status !== 'excluded').sort((a, b) =>
     Number(a.research?.identityUnresolved ?? false) - Number(b.research?.identityUnresolved ?? false)
     ||
+    reservedFor(a) - reservedFor(b)
+    ||
     Number(b.research?.evidenceAvailable ?? false) - Number(a.research?.evidenceAvailable ?? false)
+    || (b.check?.fit ?? 0) - (a.check?.fit ?? 0)
     || Number((b.research?.contextAffinity ?? 1) > 0) - Number((a.research?.contextAffinity ?? 1) > 0)
+    || roundOrder(a) - roundOrder(b)
     || (b.research?.subjectMatches ?? b.research?.topicMatches ?? 0) - (a.research?.subjectMatches ?? a.research?.topicMatches ?? 0)
+    || outsideRegion(a) - outsideRegion(b)
+    || profileMatches(b) - profileMatches(a)
     || (b.research?.addressable.length ?? 0) - (a.research?.addressable.length ?? 0)
     || (b.research?.recordedMatches ?? 0) - (a.research?.recordedMatches ?? 0)
     || (b.research?.contextAffinity ?? 0) - (a.research?.contextAffinity ?? 0)

@@ -30,6 +30,22 @@ export async function up({ db, models, log = console.log }) {
 		);
 	}
 
+	// Mongoose may already have built the same index under its default name; MongoDB rejects a second copy.
+	const indexes = await users.indexes().catch((error) => {
+		if (error.codeName === "NamespaceNotFound") return [];
+		throw error;
+	});
+	const existing = indexes.find(
+		(index) =>
+			index.unique &&
+			JSON.stringify(index.key) === JSON.stringify({ googleId: 1 }) &&
+			JSON.stringify(index.partialFilterExpression) === JSON.stringify({ googleId: { $type: "string" } }),
+	);
+	if (existing) {
+		log(`[${id}] equivalent index '${existing.name}' already exists on users`);
+		return { created: false, name: existing.name };
+	}
+
 	await users.createIndex(
 		{ googleId: 1 },
 		{

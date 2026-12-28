@@ -13,7 +13,7 @@ test('related programmes retain a separate identity in public results and export
   plan.entries[0] = { ...plan.entries[0], relationship: 'alternative', alternativeFor: ['s0'], targetIds: [] };
   const result = { ...run(), plan };
   assert.equal(parseRun(result).plan.entries[0].relationship, 'alternative');
-  assert.match(planText(result), /Alternative programme: separate from the requested scheme/);
+  assert.match(planText(result), /This is a different scheme from the one you asked about/);
   for (const patch of [{ relationship: 'requested' }, { alternativeFor: ['s9'] }, { targetIds: ['s0'] }, { alternativeFor: [] }]) {
     const copy = structuredClone(result); Object.assign(copy.plan.entries[0], patch); assert.throws(() => parseRun(copy));
   }
@@ -37,7 +37,7 @@ test('adaptive coverage gaps survive public parsing and notes without becoming e
   const result = await memoryJourney(adaptiveFixture({ missing: true, unavailable: true }));
   const r = { ...run(), status: 'completed', workflow: 'adaptive_v2', plan: result.session.plan };
   assert.equal(parseRun(r).plan.research.gaps[0].kind, 'missing_source');
-  assert.match(planText(r), /official source was attempted/);
+  assert.match(planText(r), /tried the official source/);
   for (const mutate of [copy => { copy.plan.research.gaps = {}; }, copy => { copy.plan.research.gaps[0].missingFields = ['secretField']; }, copy => { copy.plan.research.decisions = 100; }]) {
     const copy = structuredClone(r); mutate(copy); assert.throws(() => parseRun(copy), /unsupported research result/);
   }
@@ -49,7 +49,7 @@ test('source answers survive the public contract and export without turning sour
   assert.deepEqual(parsed.plan.entries[0].answer.conditions.map(c => c.status), ['supported', 'contradicted', 'unknown']);
   assert.equal(parsed.plan.entries[0].qualification.status, 'needs_verification');
   assert.equal(parsed.plan.entries[0].answer.concern, true);
-  const text = planText(r); assert.match(text, /fourth-year renewal/); assert.match(text, /Source: https:/); assert.match(text, /not certified/);
+  const text = planText(r); assert.match(text, /fourth-year renewal/); assert.match(text, /Source: https:/); assert.match(text, /Only the scholarship provider can confirm/);
   for (const mutate of [v => { v.plan.entries[0].answer.conditions[0].evidence[0].quote = 'A fabricated official quotation'; },
     v => { v.plan.entries[0].answer.conditions[0].evidence = []; }, v => { v.plan.answer.cacheHit = 'yes'; }]) {
     const copy = structuredClone(r); mutate(copy); assert.throws(() => parseRun(copy));
@@ -59,7 +59,7 @@ test('source answers survive the public contract and export without turning sour
 test('partial findings export no rejected claims and cannot be forged into an answered result', async () => {
   const r = { ...run(), status: 'completed', plan: await answerPlanFixture({ invalidRenewal: true }) };
   const result = parseRun(r); assert.equal(result.plan.answer.acceptedAssessments, 2); assert.equal(result.plan.answer.rejectedAssessments, 1);
-  const text = planText(result); assert.match(text, /Class 12/); assert.match(text, /Technical validation details/); assert.match(text, /QUOTE_NOT_FOUND/); assert.doesNotMatch(text, /PRIVATE_UNSUPPORTED|guaranteed for every year/);
+  const text = planText(result); assert.match(text, /Class 12/); assert.match(text, /Technical details/); assert.match(text, /QUOTE_NOT_FOUND/); assert.doesNotMatch(text, /PRIVATE_UNSUPPORTED|guaranteed for every year/);
   const forged = structuredClone(r); forged.plan.answer.status = 'answered'; assert.throws(() => parseRun(forged));
   const altered = structuredClone(r); altered.plan.entries[0].answer.conditions[0].evidence[0].span.charStart++; assert.throws(() => parseRun(altered));
   const legacy = structuredClone(r); legacy.plan.answer.version = 1;
@@ -81,8 +81,8 @@ test('real coverage plans preserve unknown applicability independently from pass
   const r = { ...run(), status: 'completed', plan };
   assert.equal(parseRun(r).plan.entries[0].matching.status, 'passed');
   assert.equal(parseRun(r).plan.entries[0].retrieval.status, 'unknown');
-  assert.match(planText(r), /Important details still need checking/);
-  assert.match(planText(r), /Education level: UG: unknown/);
+  assert.match(planText(r), /Some details still need checking/);
+  assert.match(planText(r), /Education level: UG: to check/);
   const forged = structuredClone(r); forged.plan.entries[0].retrieval.status = 'match';
   assert.throws(() => parseRun(forged));
   const badCitation = structuredClone(r); badCitation.plan.entries[0].retrieval.conditions[0].evidenceIds = ['ev_' + 'a'.repeat(40)];
@@ -104,9 +104,9 @@ test("evidence availability uses a bounded server count and accepts an honest em
 
 test("daily application allowances and provider limits have different notices and an explicit India reset time", () => {
 	const daily = researchQuotaNotice({ status: "quota_exhausted", error: { code: "QUOTA_EXHAUSTED" } });
-	assert.equal(daily.label, "Today’s research allowance is used up"); assert.match(daily.message, /shared daily/); assert.match(daily.message, /does not reset/);
+	assert.equal(daily.label, "Today’s limit has been reached"); assert.match(daily.message, /shared by everyone/); assert.match(daily.message, /won’t reset/);
 	const provider = researchQuotaNotice({ status: "quota_exhausted", error: { code: "PROVIDER_QUOTA" } });
-	assert.equal(provider.label, "Research needs a short pause"); assert.match(provider.message, /temporarily/); assert.match(provider.message, /sources already collected/);
+	assert.equal(provider.label, "The AI service is busy"); assert.match(provider.message, /limit for now/); assert.match(provider.message, /progress is saved/);
 	assert.equal(researchQuotaNotice({ status: "cancelled", error: { code: "QUOTA_EXHAUSTED" } }), null);
 	assert.equal(researchQuotaNotice({ status: "quota_exhausted", error: { code: "UNKNOWN" } }), null);
 	assert.match(researchRetryTime("2026-10-24T00:00:00.000Z"), /24 Oct 2026/); assert.match(researchRetryTime("2026-10-24T00:00:00.000Z"), /5:30/);
@@ -125,17 +125,17 @@ test("unknown clarification fields and unsafe source links fail closed", () => {
 test("empty real plans export evidence gaps and research boundaries", () => {
 	const r = { ...run(), status: "completed", plan: { kind: "plan", generatedAt: run().createdAt, entries: [], outcome: "insufficient_evidence", caveat: "Research aid; official eligibility not confirmed." } };
 	assert.equal(parseRun(r).plan.entries.length, 0);
-	assert.match(planText(r), /No sufficiently supported shortlist/); assert.match(planText(r), /official eligibility not confirmed/);
+	assert.match(planText(r), /couldn’t find a scholarship that clearly fits/); assert.match(planText(r), /official eligibility not confirmed|Everything here comes from official text/);
 });
 
 test("intent reports preserve unresolved conditions and failure reasons in exports without declaring them verified", () => {
 	const r = { ...run(), status: "completed", plan: { kind: "plan", generatedAt: run().createdAt, entries: [], outcome: "insufficient_evidence", caveat: "Research aid.",
 		intent: { status: "interpreted", reason: null, constraints: ["fourth year"], questions: ["Can the award be renewed?"], unresolved: ["fourth year"], ambiguities: [] } } };
 	assert.equal(parseRun(r).plan.intent.unresolved[0], "fourth year");
-	assert.match(planText(r), /Condition not resolved by catalogue filters: fourth year/);
-	assert.match(planText(r), /Research question: Can the award be renewed/);
+	assert.match(planText(r), /Still to check: fourth year/);
+	assert.match(planText(r), /You wanted to know: Can the award be renewed/);
 	r.plan.intent = { ...r.plan.intent, status: "unavailable", reason: "INVALID_RESEARCH_INTENT" };
-	assert.match(planText(parseRun(r)), /unavailable \(INVALID_RESEARCH_INTENT\)/);
+	assert.match(planText(parseRun(r)), /weren’t sure what you meant/);
 	for (const patch of [{ status: "confirmed_eligible" }, { unresolved: Array(13).fill("too much") }, { questions: [123] }, { reason: {} }]) {
 		assert.throws(() => parseRun({ ...r, plan: { ...r.plan, intent: { ...r.plan.intent, ...patch } } }));
 	}
@@ -148,11 +148,11 @@ test("source receipts validate and export real outcomes while old plans remain r
 	const plan = await tools.execute("finishInvestigation", { selections: [{ schemeId: SCHEME_ID, evidenceIds: [passages[0].id] }] });
 	const r = { ...run(), status: "completed", plan }, entry = plan.entries[0];
 	delete entry.sourceChecks; assert.equal(parseRun(r).plan.entries.length, 1);
-	assert.match(planText(r), /Official source check: Not performed/);
+	assert.match(planText(r), /Only the scholarship provider can confirm/);
 	const check = { snapshotId: fixture.snapshot._id, url: fixture.snapshot.url, checkedAt: run().createdAt, status: "changed", reason: "different_bytes" };
 	entry.sourceChecks = [check]; assert.equal(parseRun(r).plan.entries[0].sourceChecks[0].status, "changed");
-	assert.match(planText(r), /Source content changed/); assert.match(planText(r), /2026-10-22/);
-	assert.match(sourceCheckText({ reason: "unsupported_snapshot" }), /cannot be compared/);
+	assert.match(planText(r), /has changed since we saved it/); assert.match(planText(r), /22 Oct 2026/);
+	assert.match(sourceCheckText({ reason: "unsupported_snapshot" }), /can’t be compared/);
 	for (const patch of [{ status: "unchanged" }, { url: "javascript:alert(1)" }, { reason: "made_up" }, { checkedAt: "unknown" }, { snapshotId: "invalid" }]) {
 		entry.sourceChecks = [{ ...check, ...patch }]; assert.throws(() => parseRun(r));
 	}
@@ -167,7 +167,7 @@ test('qualification crosses the real backend contract, explains rejection, and r
   const plan = await tools.execute('finishInvestigation', { selections: [{ schemeId: SCHEME_ID, evidenceIds: found.passages.map(p => p.id) }] });
   const r = { ...run(), status: 'completed', plan };
   assert.equal(parseRun(r).plan.entries[0].qualification.status, 'excluded');
-  assert.match(planText(r), /Not suitable for this request/); assert.match(planText(r), /Annual family income/);
+  assert.match(planText(r), /Doesn’t fit/); assert.match(planText(r), /Annual family income/);
   assert.doesNotMatch(planText(r), /500000/);
   const forged = structuredClone(r); forged.plan.entries[0].qualification = { status: 'supported', supported: [], unresolved: [], reasons: [] };
   assert.throws(() => parseRun(forged));
@@ -187,5 +187,5 @@ test('typed category support and pre-inspection exclusions round-trip through th
   plan.coverage = { reviewed: [], deferred: [], excluded: search.excluded.map(item => ({ schemeId: item.schemeId, title: item.title, ...item.retrieval, qualification: item.qualification, examined: false })) };
   const r = parseRun({ ...run(), status: 'completed', plan });
   assert.equal(r.plan.entries[0].qualification.status, 'supported');
-  assert.match(planText(r), /Promising candidate/); assert.match(planText(r), /Not suitable:.*SC/);
+  assert.match(planText(r), /Looks promising/); assert.match(planText(r), /Doesn’t fit:.*SC/);
 });

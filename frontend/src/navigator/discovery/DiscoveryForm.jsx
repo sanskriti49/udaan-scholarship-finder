@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+	BedDouble,
+	BookOpen,
+	Check,
 	ChevronDown,
+	FileCheck,
+	GraduationCap,
+	Laptop,
 	Search,
 	ShieldCheck,
 	UserRound,
@@ -14,20 +20,22 @@ import {
 	CoinHugger,
 	ConfusedDetective,
 	CornerPeeker,
-	DoodleSparkle,
 	PaperReader,
 } from "../../components/AnimatedIllustrations";
+import { PaperPlane, PlaneTrail } from "../FlightPath";
+import { updateUserProfile } from "../../services/scholarshipService";
 import {
-	getUserProfile,
-	updateUserProfile,
-} from "../../services/scholarshipService";
-import { findDomicile } from "../../utils/indianStates";
+	clearEligibilityDraft,
+	readEligibilityDraft,
+} from "../../utils/eligibilityDraft";
+import { isHomeState } from "../../utils/indianStates";
 import {
 	answered,
 	CATEGORIES,
 	CIRCUMSTANCES,
 	COMMUNITIES,
-	EMPTY_FORM,
+	describeField,
+	FIELD_LABELS,
 	formErrors,
 	fromApplicant,
 	GENDERS,
@@ -40,10 +48,6 @@ import {
 import "./DiscoveryForm.css";
 import RecentSearches from "./RecentSearches";
 
-const isState = (value) => {
-	const found = findDomicile(value);
-	return Boolean(found) && found.type !== "national";
-};
 const BASICS = [
 	"educationLevel",
 	"stream",
@@ -54,7 +58,20 @@ const BASICS = [
 	"gender",
 ];
 const MORE = ["studyYear", "cgpa", "age", "hasDisability", "isMinority"];
-const GOALS = ["Hostel fees", "Tuition fees", "Books and supplies", "A laptop"];
+const GOALS = [
+	["Tuition fees", GraduationCap],
+	["Hostel fees", BedDouble],
+	["Books and supplies", BookOpen],
+	["A laptop", Laptop],
+];
+const cheer = (done) =>
+	done === BASICS.length
+		? "All set. Let’s see what fits."
+		: done > 3
+			? `Looking good, ${BASICS.length - done} to go`
+			: done
+				? "Good start. Add what you know."
+				: "Start anywhere. It’s all optional.";
 const hasMore = (f) =>
 	MORE.some((field) => f[field] !== "") ||
 	f.communities.length > 0 ||
@@ -75,56 +92,115 @@ function Field({ label, hint, error, id, children }) {
 	);
 }
 
-function Section({ art, title, note, children }) {
+function Step({ number, art, title, note, children }) {
 	return (
-		<section className="dsx-card">
-			<div className="dsx-card-head">
-				<span aria-hidden="true">{art}</span>
+		<section className={`dsx-card dsx-step is-${number}`}>
+			<header>
+				<span className="dsx-num" aria-hidden="true">
+					{number}
+				</span>
 				<div>
 					<h2>{title}</h2>
 					<p>{note}</p>
 				</div>
-			</div>
+				<span className="dsx-art" aria-hidden="true">
+					{art}
+				</span>
+			</header>
 			{children}
 		</section>
 	);
 }
 
+/** Fills in as the student answers, so the form gives something back. */
+function Pass({ form, done, children }) {
+	const full = done === BASICS.length;
+	return (
+		<div className={`dsx-pass${full ? " is-full" : ""}`}>
+			<div className="dsx-pass-head" aria-hidden="true">
+				<div>
+					<strong>Your scholarship pass</strong>
+					<span>It fills in as you go</span>
+				</div>
+				{full ? <CheeringStudent size={62} /> : <CornerPeeker size={62} />}
+			</div>
+			<dl>
+				{BASICS.map((field) => (
+					<div key={field} className={form[field] === "" ? "" : "is-in"}>
+						<dt>
+							<i aria-hidden="true">
+								{form[field] !== "" && <Check size={11} strokeWidth={3.5} />}
+							</i>
+							{FIELD_LABELS[field]}
+						</dt>
+						<dd>
+							{form[field] === "" ? (
+								<span className="nvd-sr">Not added</span>
+							) : field === "familyIncome" && !/^\d+$/.test(form[field]) ? (
+								form[field]
+							) : (
+								describeField(field, form[field])
+							)}
+						</dd>
+					</div>
+				))}
+			</dl>
+			<div className="dsx-pass-foot">
+				<div className="dsx-progress">
+					<p>
+						<strong>
+							{full
+								? "All basics added"
+								: `${done} of ${BASICS.length} basics added`}
+						</strong>
+						<span>{cheer(done)}</span>
+					</p>
+					<div
+						className="dsx-track"
+						style={{ "--at": `${(done / BASICS.length) * 100}%` }}
+					>
+						<progress
+							value={done}
+							max={BASICS.length}
+							aria-label="Basic details added"
+						/>
+						<PaperPlane size={24} />
+					</div>
+				</div>
+				{children}
+			</div>
+		</div>
+	);
+}
+
 export default function DiscoveryForm({ discovery }) {
 	const navigate = useNavigate(),
-		{ form, setForm, goal, setGoal, signedIn } = discovery;
-	const formRef = useRef(null),
-		touched = useRef(answered(form) > 0);
+		{ form, edit, loadProfile, clearForm, prefilled, goal, setGoal, signedIn } = discovery;
+	const formRef = useRef(null);
 	const [errors, setErrors] = useState({}),
-		[keep, setKeep] = useState(false),
-		[prefilled, setPrefilled] = useState(false);
-	const [more, setMore] = useState(() => hasMore(form));
+		[keep, setKeep] = useState(false);
+	const [opened, setMore] = useState(null), more = opened ?? hasMore(form);
+	// A detail the student chose to bring over from a paper they just checked.
+	const [paper] = useState(() => {
+		const draft = readEligibilityDraft();
+		if (!draft) return null;
+		const values = Object.entries(fromApplicant(draft.prefill, isHomeState));
+		return {
+			label: draft.sourceDocLabel,
+			form: Object.fromEntries(values.filter(([, value]) => value.length)),
+		};
+	});
 
 	useEffect(() => {
-		if (!signedIn) return;
-		let live = true;
-		getUserProfile()
-			.then((response) => {
-				// A profile that arrives late never overwrites something already typed.
-				if (!live || touched.current) return;
-				const saved = fromApplicant(
-					response?.data ?? response?.profile,
-					isState,
-				);
-				if (!answered(saved)) return;
-				setForm(saved);
-				setPrefilled(true);
-				setMore(hasMore(saved));
-			})
-			.catch(() => {});
-		return () => {
-			live = false;
-		};
-	}, [setForm, signedIn]);
+		if (!paper) return;
+		clearEligibilityDraft();
+		for (const [field, value] of Object.entries(paper.form)) edit(field, value);
+	}, [paper, edit]);
+
+	useEffect(() => loadProfile(), [loadProfile]);
 
 	const set = (field, value) => {
-		touched.current = true;
-		setForm((current) => ({ ...current, [field]: value }));
+		edit(field, value);
 		setErrors((current) => ({ ...current, [field]: undefined }));
 	};
 	const toggle = (field, value) =>
@@ -225,28 +301,41 @@ export default function DiscoveryForm({ discovery }) {
 			<header className="dsx-hero">
 				<div>
 					<h1>
-						Find scholarships you can{" "}
-						<span className="nv-highlight">actually apply for.</span>
+						Let’s find scholarships <em className="nv-swash">that fit you.</em>
 					</h1>
 					<p>
-						Tell us about yourself once. Udaan checks the official conditions of
-						every scheme it holds and shows why each one fits, or doesn’t.
+						Tell us a little about yourself. We’ll check the official rules and
+						show you why each one fits, or doesn’t.
 					</p>
+					<ul>
+						<li>No account needed</li>
+						<li>Skip anything</li>
+					</ul>
 				</div>
 				<div className="dsx-hero-art" aria-hidden="true">
-					<DoodleSparkle size={28} />
-					<BoardCurator size={170} />
+					<PlaneTrail />
+					<BoardCurator size={168} />
 				</div>
 			</header>
 
-			<div className="dsx-layout">
-				<form
-					ref={formRef}
-					className="dsx-form"
-					onSubmit={submit}
-					noValidate
-					aria-label="Your details"
-				>
+			<form
+				ref={formRef}
+				className="dsx-form"
+				onSubmit={submit}
+				noValidate
+				aria-label="Your details"
+			>
+				<div className="dsx-steps">
+					{paper && (
+						<p className="dsx-banner" role="status">
+							<FileCheck size={16} aria-hidden="true" />
+							{Object.keys(paper.form)
+								.map((field) => FIELD_LABELS[field])
+								.join(", ")}{" "}
+							added from your {paper.label.toLowerCase()}. Add the rest, then
+							search.
+						</p>
+					)}
 					{prefilled && (
 						<p className="dsx-banner">
 							<UserRound size={16} aria-hidden="true" /> Filled in from your
@@ -254,10 +343,8 @@ export default function DiscoveryForm({ discovery }) {
 							<button
 								type="button"
 								onClick={() => {
-									touched.current = true;
-									setPrefilled(false);
 									setErrors({});
-									setForm(EMPTY_FORM);
+									clearForm();
 								}}
 							>
 								Clear
@@ -265,37 +352,76 @@ export default function DiscoveryForm({ discovery }) {
 						</p>
 					)}
 
-					<div className="dsx-pair">
-						<Section
-							art={<PaperReader size={64} />}
-							title="Your studies"
-							note="What you’re studying and where you’re from."
-						>
-							<div className="dsx-grid">
-								<Field id="dsc-educationLevel" label="Education level">
-									{select("educationLevel", LEVELS)}
-								</Field>
-								<Field id="dsc-stream" label="Course">
-									{select("stream", STREAMS)}
-								</Field>
-								<Field id="dsc-state" label="Home state">
-									<HomeStateSelect {...props("state")} />
-								</Field>
-								<Field
-									id="dsc-percentage"
-									label="Last exam marks (%)"
-									error={errors.percentage}
-								>
-									{number("percentage", "e.g. 78")}
-								</Field>
+					<section className="dsx-card dsx-step is-1">
+						<header>
+							<span className="dsx-num" aria-hidden="true">
+								1
+							</span>
+							<div>
+								<label className="dsx-title" htmlFor="dsc-goal">
+									What do you need help with?
+								</label>
+								<p>Pick one, or tell us in your own words. Optional.</p>
 							</div>
-						</Section>
+						</header>
+						<div className="dsx-goals">
+							{GOALS.map(([item, Icon]) => (
+								<button
+									type="button"
+									key={item}
+									aria-pressed={goal === item}
+									onClick={() => setGoal(goal === item ? "" : item)}
+								>
+									<span aria-hidden="true">
+										<Icon size={22} />
+									</span>
+									{item}
+								</button>
+							))}
+						</div>
+						<textarea
+							id="dsc-goal"
+							rows={goal.length > 90 ? 4 : 1}
+							maxLength={1000}
+							value={goal}
+							onChange={(event) => setGoal(event.target.value)}
+							placeholder="e.g. 2nd year of B.Tech, need help with hostel fees"
+						/>
+					</section>
 
-						<Section
-							art={<CoinHugger size={64} />}
-							title="You and your family"
-							note="Many schemes depend on income and category."
-						>
+					<Step
+						number={2}
+						art={<PaperReader size={72} />}
+						title="Your studies"
+						note="What you’re studying and where you’re from."
+					>
+						<div className="dsx-grid">
+							<Field id="dsc-educationLevel" label="Education level">
+								{select("educationLevel", LEVELS)}
+							</Field>
+							<Field id="dsc-stream" label="Course">
+								{select("stream", STREAMS)}
+							</Field>
+							<Field id="dsc-state" label="Home state">
+								<HomeStateSelect {...props("state")} placeholder="Choose one" />
+							</Field>
+							<Field
+								id="dsc-percentage"
+								label="Last exam marks (%)"
+								error={errors.percentage}
+							>
+								{number("percentage", "e.g. 78")}
+							</Field>
+						</div>
+					</Step>
+
+					<Step
+						number={3}
+						art={<CoinHugger size={72} />}
+						title="You and your family"
+						note="Many schemes depend on income and category."
+					>
+						<div className="dsx-family">
 							<Field
 								id="dsc-familyIncome"
 								label="Family income a year (₹)"
@@ -306,8 +432,8 @@ export default function DiscoveryForm({ discovery }) {
 							</Field>
 							{pills("casteCategory", "Category", CATEGORIES)}
 							{pills("gender", "Gender", GENDERS)}
-						</Section>
-					</div>
+						</div>
+					</Step>
 
 					<details
 						className="dsx-card dsx-more"
@@ -315,172 +441,132 @@ export default function DiscoveryForm({ discovery }) {
 						onToggle={(event) => setMore(event.currentTarget.open)}
 					>
 						<summary>
+							<span className="dsx-num" aria-hidden="true">
+								+
+							</span>
 							<div>
 								<strong>More about you</strong>
-								<span>Optional. Unlocks targeted schemes.</span>
+								<span>
+									Some schemes are kept for particular groups. Add what applies.
+								</span>
 							</div>
 							<ChevronDown size={20} aria-hidden="true" />
 						</summary>
-						<div className="dsx-grid">
-							<Field
-								id="dsc-studyYear"
-								label="Year of study"
-								error={errors.studyYear}
-							>
-								{select("studyYear", YEARS)}
-							</Field>
-							<Field id="dsc-cgpa" label="CGPA (out of 10)" error={errors.cgpa}>
-								{number("cgpa", "e.g. 7.8")}
-							</Field>
-							<Field id="dsc-age" label="Age" error={errors.age}>
-								{number("age", "e.g. 19")}
-							</Field>
-						</div>
-						<div className="dsx-pair dsx-pair-plain">
-							{pills("hasDisability", "Do you have a disability?", YES_NO)}
-							{pills("isMinority", "From a minority community?", YES_NO)}
-						</div>
-						{checks("communities", "Community, if any apply", COMMUNITIES)}
-						{checks(
-							"circumstances",
-							"Anything else about you or your family",
-							CIRCUMSTANCES,
-						)}
-						<label className="dsx-check">
-							<input
-								type="checkbox"
-								checked={form.circumstancesComplete}
-								onChange={(event) =>
-									set("circumstancesComplete", event.target.checked)
-								}
-							/>
-							<span>
-								That’s everything that applies. Rule out schemes for other
-								situations.
-							</span>
-						</label>
-					</details>
-
-					<div className="dsx-card dsx-field">
-						<label htmlFor="dsc-goal">
-							What do you need help with? (optional)
-						</label>
-						<textarea
-							id="dsc-goal"
-							rows={2}
-							maxLength={1000}
-							value={goal}
-							onChange={(event) => {
-								touched.current = true;
-								setGoal(event.target.value);
-							}}
-							placeholder="e.g. Hostel fees for my second year"
-						/>
-						{!goal && (
-							<div className="dsx-suggest">
-								{GOALS.map((item) => (
-									<button
-										type="button"
-										key={item}
-										onClick={() => {
-											touched.current = true;
-											setGoal(item);
-										}}
-									>
-										{item}
-									</button>
-								))}
+						<div className="dsx-more-body">
+							<div className="dsx-grid is-three">
+								<Field
+									id="dsc-studyYear"
+									label="Year of study"
+									error={errors.studyYear}
+								>
+									{select("studyYear", YEARS)}
+								</Field>
+								<Field
+									id="dsc-cgpa"
+									label="CGPA (out of 10)"
+									error={errors.cgpa}
+								>
+									{number("cgpa", "e.g. 7.8")}
+								</Field>
+								<Field id="dsc-age" label="Age" error={errors.age}>
+									{number("age", "e.g. 19")}
+								</Field>
 							</div>
-						)}
-					</div>
-
-					<div className="dsx-bar">
-						{problemCount > 0 && (
-							<p className="dsx-alert" role="alert">
-								<ConfusedDetective size={44} /> Check the highlighted{" "}
-								{problemCount === 1 ? "field" : "fields"} above.
-							</p>
-						)}
-						<div className="dsx-progress">
-							{done === BASICS.length ? (
-								<CheeringStudent size={48} />
-							) : (
-								<CornerPeeker size={48} />
+							<div className="dsx-family">
+								{pills("hasDisability", "Do you have a disability?", YES_NO)}
+								{pills("isMinority", "From a minority community?", YES_NO)}
+							</div>
+							{checks("communities", "Community, if any apply", COMMUNITIES)}
+							{checks(
+								"circumstances",
+								"Anything else about you or your family",
+								CIRCUMSTANCES,
 							)}
-							<div>
-								<span>
-									{done === BASICS.length
-										? "All basics added"
-										: `${done} of ${BASICS.length} basics added`}
-								</span>
-								<progress
-									value={done}
-									max={BASICS.length}
-									aria-label="Basic details added"
-								/>
-							</div>
-						</div>
-						{signedIn && answered(form) > 0 && (
 							<label className="dsx-check">
 								<input
 									type="checkbox"
-									checked={keep}
-									onChange={(event) => setKeep(event.target.checked)}
+									checked={form.circumstancesComplete}
+									onChange={(event) =>
+										set("circumstancesComplete", event.target.checked)
+									}
 								/>
-								<span>Save to my profile</span>
+								<span>
+									That’s everything that applies. Rule out schemes for other
+									situations.
+								</span>
 							</label>
-						)}
-						<button type="submit" className="nv-button dsc-primary">
-							<Search size={18} aria-hidden="true" /> Find scholarships
-						</button>
-					</div>
-				</form>
+						</div>
+					</details>
+				</div>
 
-				<aside className="dsx-side">
-					{signedIn && <RecentSearches />}
-					<section
-						className="dsx-card dsx-legend"
-						aria-labelledby="dsx-legend-title"
-					>
-						<h2 id="dsx-legend-title">How results are sorted</h2>
-						<dl>
-							<div className="is-eligible-tile">
-								<dt>
-									<span className="dsc-status is-eligible">Eligible</span>
-								</dt>
-								<dd>You meet every condition we could read.</dd>
-							</div>
-							<div className="is-maybe-tile">
-								<dt>
-									<span className="dsc-status is-needs_info">
-										Potentially eligible
-									</span>
-								</dt>
-								<dd>
-									Nothing rules you out, but something still needs checking.
-								</dd>
-							</div>
-							<div className="is-no-tile">
-								<dt>
-									<span className="dsc-status is-ineligible">Not eligible</span>
-								</dt>
-								<dd>
-									A stated condition conflicts with your details. We show which
-									one.
-								</dd>
-							</div>
-						</dl>
-					</section>
-					<p className="dsx-privacy">
-						<ShieldCheck size={16} aria-hidden="true" />
-						<span>
-							Searches run on Udaan’s own servers without an AI provider.{" "}
-							{signedIn
-								? "They stay private to your account and expire after 7 days."
-								: "Yours is not stored unless you sign in."}
-						</span>
-					</p>
-				</aside>
+				<Pass form={form} done={done}>
+					{problemCount > 0 && (
+						<p className="dsx-alert" role="alert">
+							<ConfusedDetective size={44} />
+							<span>
+								Almost. Check the highlighted{" "}
+								{problemCount === 1 ? "field" : "fields"} first.
+							</span>
+						</p>
+					)}
+					{signedIn && answered(form) > 0 && (
+						<label className="dsx-check">
+							<input
+								type="checkbox"
+								checked={keep}
+								onChange={(event) => setKeep(event.target.checked)}
+							/>
+							<span>Save to my profile</span>
+						</label>
+					)}
+					<button type="submit" className="dsc-go">
+						<Search size={18} aria-hidden="true" /> Find scholarships
+					</button>
+				</Pass>
+			</form>
+
+			{signedIn && <RecentSearches />}
+
+			<div className="dsx-after">
+				<details className="dsx-legend">
+					<summary>
+						How we decide what fits <ChevronDown size={18} aria-hidden="true" />
+					</summary>
+					<dl>
+						<div>
+							<dt>
+								<span className="dsc-status is-eligible">Eligible</span>
+							</dt>
+							<dd>You meet every condition we could read.</dd>
+						</div>
+						<div>
+							<dt>
+								<span className="dsc-status is-needs_info">
+									Potentially eligible
+								</span>
+							</dt>
+							<dd>Nothing rules you out, but something still needs checking.</dd>
+						</div>
+						<div>
+							<dt>
+								<span className="dsc-status is-ineligible">Not eligible</span>
+							</dt>
+							<dd>
+								A stated condition conflicts with your details. We show which
+								one.
+							</dd>
+						</div>
+					</dl>
+				</details>
+				<p className="dsx-privacy">
+					<ShieldCheck size={16} aria-hidden="true" />
+					<span>
+						Searches run on Udaan’s own servers without an AI provider.{" "}
+						{signedIn
+							? "They stay private to your account and expire after 7 days."
+							: "Yours is not stored unless you sign in."}
+					</span>
+				</p>
 			</div>
 		</div>
 	);

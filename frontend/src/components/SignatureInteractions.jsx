@@ -151,7 +151,7 @@ function DeadlineCountdown({ deadline, compact }) {
 		>
 			<div className="mb-1 flex w-full items-center justify-between border-b border-dashed border-emerald-950/20 px-1 pb-1">
 				<span className="h-1.5 w-1.5 rounded-full bg-emerald-950/30" />
-				<span className={`text-[10px] font-bold ${tone.icon}`}>{tone.tag}</span>
+				<span className={`text-xs font-bold ${tone.icon}`}>{tone.tag}</span>
 				<span className="h-1.5 w-1.5 rounded-full bg-emerald-950/30" />
 			</div>
 
@@ -161,17 +161,17 @@ function DeadlineCountdown({ deadline, compact }) {
 				>
 					{String(t.days).padStart(2, "0")}
 				</div>
-				<span className="mt-0.5 block text-[11px] font-semibold text-emerald-950/60">
+				<span className="mt-0.5 block text-xs font-semibold text-emerald-950/60">
 					{t.days === 1 ? "day left" : "days left"}
 				</span>
 			</div>
 
 			{tier === "urgent" && (
-				<div className="mt-1 w-full rounded border border-red-300 bg-red-100 py-0.5 text-center text-[11px] font-extrabold text-red-900">
+				<div className="mt-1 w-full rounded border border-red-300 bg-red-100 py-0.5 text-center text-xs font-extrabold text-red-900">
 					{t.hours}h {t.minutes}m
 				</div>
 			)}
-			<span className="mt-1 text-[10px] font-medium text-emerald-950/50">
+			<span className="mt-1 text-xs font-medium text-emerald-950/50">
 				{fmtDate(deadline)}
 			</span>
 		</div>
@@ -354,7 +354,7 @@ export function TypewriterMatchCheck({
 							className={`flex items-start gap-2.5 transition-opacity duration-200 ${done || current ? "opacity-100" : "opacity-40"}`}
 						>
 							<span
-								className={`mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px] text-[10px] ${
+								className={`mt-px flex h-4 w-4 shrink-0 items-center justify-center rounded border-[1.5px] text-xs ${
 									bad
 										? "border-red-700 bg-red-100 text-red-800"
 										: done
@@ -380,7 +380,7 @@ export function TypewriterMatchCheck({
 									<span className="ml-1 inline-block animate-pulse">_</span>
 								)}
 								{bad && c.fix && (
-									<span className="mt-0.5 block font-sans text-[11px] font-medium text-red-800">
+									<span className="mt-0.5 block font-sans text-xs font-medium text-red-800">
 										{c.fix}
 									</span>
 								)}
@@ -410,12 +410,12 @@ export function TypewriterMatchCheck({
 									<span className="block text-sm font-black leading-none">
 										{v.title}
 									</span>
-									<span className="text-[11px] font-semibold">{v.sub}</span>
+									<span className="text-xs font-semibold">{v.sub}</span>
 								</div>
 							</div>
 						</div>
 					</div>
-					<p className="mt-3 text-[11px] text-emerald-950/55">
+					<p className="mt-3 text-xs text-emerald-950/55">
 						This is a rule check on what you told us. The official portal makes
 						the final call.
 					</p>
@@ -463,7 +463,7 @@ export function PaperStackProgress({ steps = DEFAULT_STEPS, onToggle }) {
 							<div className="h-1 w-5 rounded bg-emerald-950/30" />
 							<div className="h-1 w-7 rounded bg-emerald-950/20" />
 						</div>
-						<div className="text-right font-mono text-[10px] font-bold text-emerald-800">
+						<div className="text-right font-mono text-xs font-bold text-emerald-800">
 							{doneCount}/{total}
 						</div>
 					</div>
@@ -494,13 +494,13 @@ export function PaperStackProgress({ steps = DEFAULT_STEPS, onToggle }) {
 								}`}
 							>
 								<span
-									className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${s.done ? "bg-emerald-800 text-white" : isNext ? "bg-amber-400 text-amber-950" : "bg-slate-200 text-slate-600"}`}
+									className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-xs font-bold ${s.done ? "bg-emerald-800 text-white" : isNext ? "bg-amber-400 text-amber-950" : "bg-slate-200 text-slate-600"}`}
 								>
 									{s.done ? <Check size={10} strokeWidth={3} /> : i + 1}
 								</span>
 								<span className="truncate">{s.title}</span>
 								{isNext && (
-									<span className="ml-auto shrink-0 rounded bg-amber-200 px-1.5 text-[10px] font-bold">
+									<span className="ml-auto shrink-0 rounded bg-amber-200 px-1.5 text-xs font-bold">
 										Next
 									</span>
 								)}
@@ -593,7 +593,7 @@ export function PostmarkSubmission({
 						aria-hidden="true"
 					>
 						<span className="text-[8px] font-black tracking-widest">SENT</span>
-						<span className="my-0.5 text-[11px] font-extrabold">NSP</span>
+						<span className="my-0.5 text-xs font-extrabold">NSP</span>
 						<span className="font-mono text-[7px] font-bold">{today}</span>
 					</div>
 				</div>

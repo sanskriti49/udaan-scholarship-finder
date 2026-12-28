@@ -37,7 +37,7 @@ test('Class 12 completion and intended diploma are different roles; a cited answ
   assert.equal(plan.entries[0].answer.conditions[0].basis, 'source_interpretation');
   assert.equal(plan.entries[0].answer.conditions[1].status, 'unknown');
   assert.equal(plan.entries[0].qualification.status, 'needs_verification');
-  assert.match(plan.entries[0].answer.limitation, /not certified/);
+  assert.match(plan.entries[0].answer.limitation, /Only the scholarship provider can confirm/);
 });
 
 test('SC/ST-exclusive recorded rule excludes an OBC applicant before inference regardless of title relevance', async () => {
@@ -165,7 +165,7 @@ test('a rejected AI explanation does not invalidate an independently recorded co
   const result = applyEvidenceAnswer(prepared.plan, prepared.packet, response([assessment(prepared, 'supported', { evidence: [{ evidenceId: prepared.found.passages[0].id, quote: 'PRIVATE_FABRICATED_QUOTE', relation: 'supports' }] })]));
   const conditionResult = result.entries[0].answer.conditions[0];
   assert.equal(conditionResult.status, 'supported'); assert.equal(conditionResult.basis, 'recorded_check');
-  assert.match(conditionResult.explanation, /recorded check/); assert.doesNotMatch(conditionResult.explanation, /remains unconfirmed/);
+  assert.match(conditionResult.explanation, /rules we have on record|You meet this rule/); assert.doesNotMatch(conditionResult.explanation, /still open/);
   assert.equal(result.answer.status, 'partial'); assert.ok(!JSON.stringify(result).includes('PRIVATE_FABRICATED'));
 });
 

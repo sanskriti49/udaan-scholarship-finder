@@ -63,14 +63,14 @@ export default function HeroScamDemo({ onScan }) {
 					slam
 					delay={0.2 + (HIGHLIGHT_START + HIGHLIGHT_STEP * 3) / 1000}
 					tilt={6}
-					className="absolute -top-4 right-4 border-rose-700 bg-white/90 text-sm text-rose-700"
+					className="ud-stamp-solid ud-stamp-bad absolute -top-4 right-4 bg-white text-sm"
 				>
 					Do not pay
 				</Stamp>
 
 				<div className="flex items-center gap-2 border-b-[1.5px] border-dashed border-emerald-950/20 pb-3 text-xs font-semibold text-emerald-950/60">
 					<Forward size={14} className="shrink-0 text-emerald-800" />
-					<span>Forwarded many times</span>
+					<span>Example: a message many students get</span>
 				</div>
 
 				<blockquote className="mt-4 rounded-2xl rounded-tl-sm border-[1.5px] border-emerald-950/15 bg-[#E9F0EA] p-4 text-[15px] leading-[1.75] text-emerald-950">
@@ -89,7 +89,7 @@ export default function HeroScamDemo({ onScan }) {
 							</mark>
 						),
 					)}
-					<span className="mt-2 flex items-center justify-end gap-1 text-[11px] font-semibold text-emerald-950/45">
+					<span className="mt-2 flex items-center justify-end gap-1 text-xs font-semibold text-emerald-950/60">
 						<span>10:42</span>
 						<CheckCheck size={13} className="text-emerald-800" />
 					</span>
@@ -119,7 +119,7 @@ export default function HeroScamDemo({ onScan }) {
 					className="mt-5 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-900 active:translate-y-px focus:outline-none focus-visible:ring-4 focus-visible:ring-yellow-200"
 				>
 					<Search size={14} />
-					<span>Scan this message</span>
+					<span>See why it’s a scam</span>
 				</button>
 			</figure>
 		</div>

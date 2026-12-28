@@ -81,6 +81,6 @@ export async function inspectCandidateEvidence(schemes, repository, plan, { sign
     const passages = findPassages(scheme, relevant, '', { includeContext: true, queries: evidenceQueries(scheme, plan, targets), targets });
     return [String(scheme._id ?? scheme.id), { ...researchOpportunity(scheme, plan, passages, assessRetrieval(scheme, plan, passages)),
       preflightComplete: relevant.length === sourceIds.length }];
-  })), diagnostics: { candidates: schemes.length, snapshots: snapshots.length, characters,
+  })), snapshots, diagnostics: { candidates: schemes.length, snapshots: snapshots.length, characters,
     sourceLimitReached: ids.size >= SOURCE_PREFLIGHT.snapshots || snapshots.length < admitted.length } };
 }

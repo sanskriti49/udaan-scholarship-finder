@@ -20,7 +20,7 @@ for (const code of ['ESERVFAIL', 'ECONNREFUSED', 'ETIMEOUT', 'EAI_AGAIN']) test(
   let attempts = 0;
   const f = fixture(async (_, options) => { assert.equal(options.serverSelectionTimeoutMS, 5000); if (++attempts === 1) throw failure(code); return 'connected'; });
   const first = f.connection.connect(uri); assert.equal(first, f.connection.connect(uri));
-  assert.equal(await first, 'connected'); assert.equal(attempts, 2); assert.deepEqual(f.waits, [500]);
+  assert.equal(await first, 'connected'); assert.equal(attempts, 2); assert.deepEqual(f.waits, [250]);
   assert.deepEqual(f.resolvers, [['1.1.1.1', '8.8.8.8']]); assert.equal(f.connection.status().state, 'ready');
   assert.ok(!JSON.stringify(f.messages).includes('PRIVATE'));
 });
@@ -35,7 +35,7 @@ test('TXT failure and wrapped DNS causes recover; production/private hosts keep 
 test('exhausted recovery restores DNS, fails safely, and cannot be restarted by incoming callers', async () => {
   let calls = 0; const f = fixture(async () => { calls++; throw failure(); });
   await assert.rejects(f.connection.connect(uri), error => error.code === 'DATABASE_UNAVAILABLE' && !error.message.includes('PRIVATE'));
-  await assert.rejects(f.connection.connect(uri)); assert.equal(calls, 3); assert.deepEqual(f.waits, [500, 1000]);
+  await assert.rejects(f.connection.connect(uri)); assert.equal(calls, 3); assert.deepEqual(f.waits, [250, 1000]);
   assert.deepEqual(f.resolvers.at(-1), ['192.0.2.1']); assert.deepEqual(f.connection.status(), { state: 'failed', attempt: 3, retryable: false, lastFailure: 'dns', nextRetryAt: null });
 });
 

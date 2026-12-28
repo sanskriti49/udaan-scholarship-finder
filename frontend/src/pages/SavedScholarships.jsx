@@ -27,16 +27,17 @@ import EvidenceModal from "../components/EvidenceModal";
 import AuthPromptModal from "../components/AuthPromptModal";
 import { formatGrant } from "../utils/formatGrant";
 import useBodyScrollLock from "../hooks/useBodyScrollLock";
-import { cleanOfficialUrl } from "../utils/formatEvidence";
+import useDialogFocus from "../hooks/useDialogFocus";
 import { emitBookmarkChanged, onBookmarkChanged } from "../utils/bookmarkSync";
 import { PageStyles } from "../components/PageKit";
 import { ScholarshipCard, CardSkeleton } from "../components/ScholarshipKit";
+import { CouldNotLoad, StartingUp } from "../components/StartupStatus";
+import { listingOf } from "../utils/listing";
 import { CountUp } from "../components/MotionKit";
 import { deadlineInfo } from "../utils/scholarshipMeta";
 import { CategoryMotifIcon } from "../components/CategoryMotif";
 import {
 	BoardCurator,
-	CablesDoctor,
 	ConfusedDetective,
 } from "../components/AnimatedIllustrations";
 import PreFlightChecklist from "../components/PreFlightChecklist";
@@ -49,7 +50,7 @@ const SHELVES = [
 	{
 		id: "closing",
 		title: "Closing soon",
-		note: "Deadline within 14 days. Do these first.",
+		note: "Closes in the next 2 weeks. Do these first.",
 		plate: "bg-yellow-200",
 		tilt: "-rotate-1",
 		test: (s, d) => d.days !== null && d.days <= 14 && d.tone !== "closed",
@@ -57,7 +58,7 @@ const SHELVES = [
 	{
 		id: "updated",
 		title: "Recently updated",
-		note: "Rules, dates or amounts changed. Worth a re-read.",
+		note: "The rules, dates or amount changed. Read them again.",
 		plate: "bg-rose-100",
 		tilt: "rotate-1",
 		test: (s, d) => s.hasChanges && d.tone !== "closed",
@@ -65,7 +66,7 @@ const SHELVES = [
 	{
 		id: "ready",
 		title: "Ready to apply",
-		note: "Open now, with a direct official link.",
+		note: "Open now, with a link to the official page.",
 		plate: "bg-emerald-200",
 		tilt: "-rotate-[0.5deg]",
 		test: (s, d) =>
@@ -73,8 +74,8 @@ const SHELVES = [
 	},
 	{
 		id: "later",
-		title: "On the shelf",
-		note: "Opening later or no fixed date yet.",
+		title: "Later",
+		note: "Opens later, or has no fixed last date yet.",
 		plate: "bg-white",
 		tilt: "rotate-[0.5deg]",
 		test: (s, d) => d.tone !== "closed",
@@ -82,7 +83,7 @@ const SHELVES = [
 	{
 		id: "past",
 		title: "Past deadline",
-		note: "Kept for next year's cycle.",
+		note: "Kept so you can try again next year.",
 		plate: "bg-emerald-950/10",
 		tilt: "-rotate-1",
 		test: () => true,
@@ -130,7 +131,7 @@ function DeadlineChip({ deadline }) {
 	if (!deadline) {
 		return (
 			<span className="inline-flex shrink-0 items-center rounded-md border-[1.5px] border-emerald-950/20 bg-white px-2.5 py-1 text-xs font-bold">
-				Check portal
+				Check official site
 			</span>
 		);
 	}
@@ -268,13 +269,13 @@ function DeadlineRuler({ items, onOpen }) {
 					The next 90 days
 				</h2>
 				<p className="text-sm text-emerald-950/65">
-					Each flag is a deadline, counted in days from today.
+					Each flag is a last date. Tap one to open it.
 				</p>
 			</div>
 
 			<div className="-mx-1 mt-4 overflow-x-auto px-1">
 				<div className="min-w-[720px]">
-					<div className="relative mr-12" style={{ height }}>
+					<div className="relative mr-14" style={{ height }}>
 						<div
 							className="absolute inset-x-0 overflow-hidden rounded-md border-[1.5px] border-emerald-950 bg-yellow-200"
 							style={{ bottom: rulerBottom, height: RULER_H, ...RULER_TICKS }}
@@ -288,7 +289,7 @@ function DeadlineRuler({ items, onOpen }) {
 										"repeating-linear-gradient(135deg, rgba(225,29,72,.18) 0 5px, transparent 5px 10px)",
 								}}
 							/>
-							<span className="absolute left-2 top-1 text-[11px] font-bold text-rose-800">
+							<span className="absolute left-2 top-1 text-xs font-bold text-rose-800">
 								Next 14 days
 							</span>
 						</div>
@@ -296,7 +297,7 @@ function DeadlineRuler({ items, onOpen }) {
 						{MARKS.map((m) => (
 							<span
 								key={m.d}
-								className={`absolute bottom-0 text-xs font-semibold text-emerald-950/70 ${
+								className={`absolute bottom-0 whitespace-nowrap text-xs font-semibold text-emerald-950/70 ${
 									m.d === 0
 										? ""
 										: m.d === HORIZON
@@ -364,9 +365,9 @@ function DeadlineRuler({ items, onOpen }) {
 							<p className="font-georgia text-3xl leading-none">
 								{daysText(focus.days)}
 							</p>
-							<p className="mt-1.5 truncate font-semibold">{focus.s.title}</p>
+							<p className="mt-1.5 truncate font-semibold">{listingOf(focus.s).title}</p>
 							<p className="text-sm text-emerald-950/60">
-								{focus.s.organization}
+								{listingOf(focus.s).provider}
 								{focus.s.deadline &&
 									`, closes ${new Date(focus.s.deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`}
 							</p>
@@ -382,7 +383,7 @@ function DeadlineRuler({ items, onOpen }) {
 				) : (
 					<p className="text-[15px] text-emerald-950/75">
 						{items.length === 0
-							? "Save a scholarship and its deadline lands on this ruler."
+							? "Save a scholarship to see its last date here."
 							: "Nothing you saved closes in the next 90 days."}
 					</p>
 				)}
@@ -414,6 +415,7 @@ export default function SavedScholarships() {
 	const [loading, setLoading] = useState(true);
 	const bookmarksRequestRef = useRef(null);
 	const [error, setError] = useState(null);
+	const [starting, setStarting] = useState(false);
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [selectedCategory, setSelectedCategory] = useState("All");
@@ -443,7 +445,7 @@ export default function SavedScholarships() {
 		try {
 			setLoading(true);
 			setError(null);
-			const res = await getBookmarks({ signal: controller.signal });
+			const res = await getBookmarks({ signal: controller.signal, patienceMs: 90000, onWaiting: () => { if (!controller.signal.aborted) setStarting(true); } });
 			if (controller.signal.aborted) return;
 			if (res && res.success && Array.isArray(res.data)) {
 				setSavedItems(res.data);
@@ -456,12 +458,10 @@ export default function SavedScholarships() {
 			if (err.response?.status === 401) {
 				setSavedItems([]);
 			} else {
-				setError(err.response?.data?.error?.code === 'DATABASE_INITIALIZING'
-					? 'Udaan is still connecting. Please try again in a moment.'
-					: 'Could not load saved scholarships. Please try again.');
+				setError('We couldn’t load your saved list just now.');
 			}
 		} finally {
-			if (!controller.signal.aborted) setLoading(false);
+			if (!controller.signal.aborted) { setLoading(false); setStarting(false); }
 		}
 	}, [user]);
 
@@ -516,9 +516,9 @@ export default function SavedScholarships() {
 								}
 								return copy;
 							});
-							toast.success("Bookmark restored!");
+							toast.success("Saved again.");
 						} catch {
-							toast.error("Could not restore bookmark");
+							toast.error("We couldn’t save it again. Please try once more.");
 						}
 					},
 				},
@@ -532,7 +532,7 @@ export default function SavedScholarships() {
 				});
 				emitBookmarkChanged(id, true);
 			}
-			toast.error("Failed to remove bookmark. Please try again.");
+			toast.error("We couldn’t remove it. Please try again.");
 		} finally {
 			setRemovingSet((prev) => {
 				const next = new Set(prev);
@@ -548,6 +548,13 @@ export default function SavedScholarships() {
 	};
 
 	const closeDrawer = () => setIsDrawerOpen(false);
+	const drawerRef = useDialogFocus(isDrawerOpen);
+	useEffect(() => {
+		if (!isDrawerOpen) return;
+		const onKey = (event) => event.key === "Escape" && setIsDrawerOpen(false);
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [isDrawerOpen]);
 
 	const categories = [
 		"All",
@@ -560,6 +567,7 @@ export default function SavedScholarships() {
 			!q ||
 			(s.title || "").toLowerCase().includes(q) ||
 			(s.organization || "").toLowerCase().includes(q) ||
+			`${listingOf(s).title} ${listingOf(s).provider}`.toLowerCase().includes(q) ||
 			(s.state || "").toLowerCase().includes(q);
 		const matchesCat =
 			selectedCategory === "All" || s.category === selectedCategory;
@@ -614,25 +622,26 @@ export default function SavedScholarships() {
 				<div className="grid items-end gap-10 lg:grid-cols-[1.25fr_1fr]">
 					<div>
 						<h1
-							className="font-bricolage-grotesque text-5xl font-medium leading-[1.02] tracking-tight sm:text-6xl lg:text-7xl"
+							className="font-bricolage-grotesque text-4xl font-medium leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl"
 							style={{ textWrap: "balance" }}
 						>
-							Your shortlist, with the clock on it.
+							Your saved scholarships
 						</h1>
 						<p className="mt-5 max-w-xl text-base leading-relaxed text-emerald-950/75 sm:text-lg">
-							Everything you&rsquo;ve saved, ordered by what closes first, so
-							nothing slips past a deadline.
+							{savedItems.length > 0
+								? "The ones closing first are at the top."
+								: "Keep the ones you like here and come back to them any time."}
 						</p>
 					</div>
 
-					{hasData && (
-						<dl className="flex gap-8 sm:gap-10 lg:justify-end">
+					{hasData && savedItems.length > 0 && (
+						<dl className="grid grid-cols-3 items-start gap-6 sm:gap-10 lg:justify-end">
 							{[
 								["Saved", savedItems.length, false],
-								["Closing within 14 days", count("closing"), true],
+								["Closing in 2 weeks", count("closing"), true],
 								["Ready to apply", count("ready"), false],
 							].map(([label, n, hl]) => (
-								<div key={label} className="flex flex-col-reverse">
+								<div key={label} className="flex flex-col-reverse justify-end">
 									<dt className="mt-2 max-w-[8rem] text-sm font-semibold leading-snug text-emerald-950/65">
 										{label}
 									</dt>
@@ -647,7 +656,7 @@ export default function SavedScholarships() {
 					)}
 				</div>
 
-				{hasData && (
+				{hasData && savedItems.length > 0 && (
 					<div className="mt-12">
 						<DeadlineRuler items={savedItems} onOpen={openDetails} />
 					</div>
@@ -671,11 +680,11 @@ export default function SavedScholarships() {
 						<ShelfRail />
 
 						<h2 className="mt-10 font-georgia text-3xl leading-tight sm:text-4xl">
-							Sign in to see your shelf
+							Sign in to see what you saved
 						</h2>
 						<p className="mt-3 text-[15px] leading-relaxed text-emerald-950/75">
-							Your saved scholarships and their countdowns are tied to your
-							student account. Sign in to pick up where you left off.
+							Your saved scholarships and their last dates are kept in your
+							account.
 						</p>
 
 						<div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -713,7 +722,7 @@ export default function SavedScholarships() {
 
 				{user && (
 					<>
-						<div className="mb-8 flex flex-col items-stretch justify-between gap-4 lg:flex-row lg:items-center">
+						{savedItems.length > 0 && <div className="mb-8 flex flex-col items-stretch justify-between gap-4 lg:flex-row lg:items-center">
 							<div className="relative max-w-md flex-1">
 								<Search
 									size={16}
@@ -724,7 +733,7 @@ export default function SavedScholarships() {
 									value={searchQuery}
 									onChange={(e) => setSearchQuery(e.target.value)}
 									aria-label="Search saved scholarships"
-									placeholder="Search saved schemes, providers, states"
+									placeholder="Search your saved scholarships"
 									className={`w-full rounded-md border-[1.5px] border-emerald-950 bg-white py-2.5 pl-10 pr-9 text-sm font-medium placeholder:text-emerald-950/45 ${focusRing}`}
 								/>
 								{searchQuery && (
@@ -742,8 +751,8 @@ export default function SavedScholarships() {
 							<div className="flex flex-wrap items-center gap-x-5 gap-y-3">
 								<div role="group" aria-label="Layout" className="flex gap-4">
 									{[
-										{ id: "shelf", label: "Shelves" },
-										{ id: "list", label: "All in one list" },
+										{ id: "shelf", label: "In groups" },
+										{ id: "list", label: "One list" },
 									].map((v) => (
 										<button
 											key={v.id}
@@ -783,7 +792,7 @@ export default function SavedScholarships() {
 									className={`cursor-pointer rounded-md border-[1.5px] border-emerald-950 bg-white px-3 py-2 text-sm font-semibold ${focusRing}`}
 								>
 									<option value="deadline">Closing soonest</option>
-									<option value="amount">Highest benefit</option>
+									<option value="amount">Biggest amount</option>
 									<option value="alphabetical">A to Z</option>
 								</select>
 
@@ -794,7 +803,9 @@ export default function SavedScholarships() {
 									<Compass size={14} /> Browse all
 								</Link>
 							</div>
-						</div>
+						</div>}
+
+						{loading && starting && <div className="mb-6"><StartingUp what="saved list" /></div>}
 
 						{loading && (
 							<div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
@@ -805,25 +816,7 @@ export default function SavedScholarships() {
 						)}
 
 						{!loading && error && (
-							<div className="mx-auto my-8 max-w-lg space-y-4 rounded-lg border-[1.5px] border-rose-300 bg-white p-7 text-center sm:p-9">
-								<div className="flex justify-center">
-									<CablesDoctor size={76} />
-								</div>
-								<div>
-									<h3 className="font-georgia text-2xl">{error}</h3>
-									<p className="mt-1 text-sm font-medium text-emerald-950/70">
-										We couldn&rsquo;t reach the server. Your saved list is safe,
-										so try again in a moment.
-									</p>
-								</div>
-								<button
-									type="button"
-									onClick={fetchBookmarks}
-									className={`cursor-pointer rounded-md bg-emerald-800 px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900 ${focusRing}`}
-								>
-									Try again
-								</button>
-							</div>
+							<CouldNotLoad title={error} onRetry={fetchBookmarks}>Your saved list is safe. We’ll show it as soon as we can reach the server.</CouldNotLoad>
 						)}
 
 						{!loading && !error && savedItems.length === 0 && (
@@ -836,22 +829,22 @@ export default function SavedScholarships() {
 								<ShelfRail />
 
 								<h3 className="mt-10 font-georgia text-3xl leading-tight sm:text-4xl">
-									Nothing on the shelf yet
+									Nothing saved yet
 								</h3>
 								<p className="mx-auto mt-3 max-w-md text-[15px] leading-relaxed text-emerald-950/75">
-									Save the schemes you qualify for. Their deadlines land on the
-									ruler above, and their rules and documents stay one tap away.
+									Tap the bookmark on any scholarship to keep it here, with its
+									last date and the papers it needs.
 								</p>
 
 								<p className="mt-6 text-sm font-semibold">
-									Popular places to start
+									Try one of these
 								</p>
 								<div className="mt-2 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold">
 									{[
 										{ label: "AICTE Pragati", query: "Pragati" },
-										{ label: "Central Sector CSSS", query: "CSSS" },
+										{ label: "Central Sector (CSSS)", query: "CSSS" },
 										{ label: "Post-Matric", query: "Post-Matric" },
-										{ label: "STEM grants", query: "STEM" },
+										{ label: "Science and engineering", query: "STEM" },
 									].map((item) => (
 										<Link
 											key={item.label}
@@ -867,7 +860,7 @@ export default function SavedScholarships() {
 									to="/scholarships"
 									className={`mt-8 inline-flex items-center gap-2 rounded-md bg-emerald-800 px-7 py-3 text-sm font-semibold text-white transition hover:bg-emerald-900 active:translate-y-px ${focusRing}`}
 								>
-									<Compass size={16} /> Explore verified scholarships
+									<Compass size={16} /> Browse scholarships
 								</Link>
 							</div>
 						)}
@@ -881,7 +874,7 @@ export default function SavedScholarships() {
 										<ConfusedDetective size={72} />
 									</div>
 									<h3 className="font-georgia text-2xl">
-										No saved schemes match
+										Nothing you saved matches
 									</h3>
 									<p className="mt-1.5 text-sm font-medium text-emerald-950/70">
 										Try different search words or another category.
@@ -945,6 +938,8 @@ export default function SavedScholarships() {
 				selectedScholarship &&
 				createPortal(
 					<div
+						ref={drawerRef}
+						tabIndex={-1}
 						className="fixed inset-0 z-50 overflow-hidden"
 						role="dialog"
 						aria-modal="true"
@@ -999,8 +994,8 @@ export default function SavedScholarships() {
 													<span className="inline-flex items-center gap-1 rounded-md border border-emerald-950/20 bg-white/80 px-2 py-0.5 text-xs font-bold text-emerald-800">
 														<ShieldCheck size={13} />
 														{selectedScholarship.verified === true
-															? "Source checked"
-															: "Not verified"}
+															? "Checked with official page"
+															: "Check the official page"}
 													</span>
 												</div>
 
@@ -1008,12 +1003,12 @@ export default function SavedScholarships() {
 													id="saved-drawer-title"
 													className="font-georgia text-3xl leading-tight"
 												>
-													{selectedScholarship.title}
+													{listingOf(selectedScholarship).title}
 												</h2>
 
 												<div className="mt-2.5 flex flex-wrap items-center gap-3">
 													<p className="text-sm font-medium text-emerald-950/65">
-														{selectedScholarship.organization}
+														{listingOf(selectedScholarship).provider}
 													</p>
 													<DeadlineChip
 														deadline={selectedScholarship.deadline}
@@ -1057,7 +1052,7 @@ export default function SavedScholarships() {
 									<div className="rounded-md border-[1.5px] border-emerald-950/15 bg-yellow-200 p-4">
 										<p className="flex items-center gap-1.5 text-xs font-bold">
 											<History size={13} />
-											Rules or dates for this scheme were recently updated
+											The rules or dates changed recently
 										</p>
 									</div>
 								)}
@@ -1069,10 +1064,10 @@ export default function SavedScholarships() {
 										</p>
 										<p className="mt-1 font-georgia text-4xl leading-tight">
 											{grant?.main ? (
-												<Highlight>{`\u20B9${grant.main}`}</Highlight>
+												<Highlight>{grant.main}</Highlight>
 											) : (
 												<span className="text-2xl">
-													Set out in the circular
+													See the official notice
 												</span>
 											)}
 											{grant?.period && (
@@ -1082,7 +1077,7 @@ export default function SavedScholarships() {
 											)}
 										</p>
 										<p className="mt-2 text-xs text-emerald-950/60">
-											Check the official circular for how and when it is paid.
+											Check the official notice for how and when it is paid.
 										</p>
 									</div>
 								)}
@@ -1099,14 +1094,14 @@ export default function SavedScholarships() {
 							</div>
 
 							<div className="flex shrink-0 flex-wrap items-center gap-3 border-t-[1.5px] border-emerald-950 bg-emerald-50 px-6 py-4">
-								{selectedScholarship.applicationLink && (
+								{listingOf(selectedScholarship).action && (
 									<a
-										href={cleanOfficialUrl(selectedScholarship.applicationLink)}
+										href={listingOf(selectedScholarship).action.url}
 										target="_blank"
 										rel="noopener noreferrer"
 										className={`group inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-900 ${focusRing}`}
 									>
-										<span>Apply on official site</span>
+										<span>{listingOf(selectedScholarship).action.label}</span>
 										<ArrowUpRight
 											size={15}
 											className="transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
@@ -1126,7 +1121,7 @@ export default function SavedScholarships() {
 									className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border-[1.5px] border-emerald-950 bg-white px-5 py-2.5 text-sm font-semibold transition hover:bg-emerald-100 ${focusRing}`}
 								>
 									<FileText size={15} />
-									<span>Full rules</span>
+									<span>See all the rules</span>
 								</button>
 							</div>
 						</div>

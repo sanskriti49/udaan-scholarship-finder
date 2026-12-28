@@ -74,7 +74,7 @@ test('blocked official documents yield an actionable coverage gap, not an infere
   assert.equal(result.session.plan.answer.reason, 'SOURCE_COVERAGE_GAP');
   assert.equal(result.session.plan.research.stopReason, 'source_coverage_gap');
   assert.equal(result.session.plan.research.gaps[0].attemptedOfficialSource, true);
-  assert.match(result.session.plan.research.gaps[0].message, /official source was attempted/);
+  assert.match(result.session.plan.research.gaps[0].message, /tried the official source/);
   assert.equal(result.provider.calls.filter(c => c === 'evidence_answer').length, 0);
   assert.equal(new Set(f.captures).size, f.captures.length); assert.ok(result.run.sourceCheckAttempts <= 2);
   assert.equal(researchSummary(result.session.plan).counts.excluded, 0);

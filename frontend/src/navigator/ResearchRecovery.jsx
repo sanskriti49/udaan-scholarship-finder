@@ -3,11 +3,11 @@ import { PaperReader, BoardCurator } from '../components/AnimatedIllustrations';
 
 export default function ResearchRecovery({ hasEvidence, count, disabled, onRecover }) {
   const Actor = hasEvidence ? PaperReader : BoardCurator;
-  return <section className="nv-recovery-pocket" aria-label="Continue without another AI call">
+  return <section className="nv-recovery-pocket" aria-label="Another way forward">
     <div className="nv-recovery-art" aria-hidden="true"><Actor size={115} /></div>
-    <div><span className="nv-recovery-stamp">{hasEvidence ? 'SAVED FINDINGS' : 'CATALOGUE ONLY'}</span><h3>{hasEvidence ? 'There’s something on your desk.' : 'A different way forward.'}</h3>
-      <p>{hasEvidence ? `${count} saved source excerpt${count === 1 ? '' : 's'}. Open the partial findings and the questions still unanswered.` : 'Browse saved scholarships and check recorded conditions. This will not confirm every condition in your question.'}</p>
-      <button type="button" className="nv-button" disabled={disabled} aria-label={hasEvidence ? 'Use collected evidence — no AI call' : 'Search catalogue without AI'} onClick={onRecover}><BookOpen size={16} />{hasEvidence ? 'Use collected evidence' : 'Search catalogue without AI'}<ArrowRight size={16} /></button>
+    <div><span className="nv-recovery-stamp">{hasEvidence ? 'Saved so far' : 'Without AI'}</span><h3>{hasEvidence ? 'See what we’ve found so far' : 'Search without AI instead'}</h3>
+      <p>{hasEvidence ? `We’ve read ${count} official ${count === 1 ? 'extract' : 'extracts'}. See a partial answer now, with the open points marked.` : 'We’ll match scholarships using the conditions we have on record. Some parts of your question may stay unanswered.'}</p>
+      <button type="button" className="nv-button" disabled={disabled} onClick={onRecover}><BookOpen size={16} />{hasEvidence ? 'Show me what you have' : 'Search without AI'}<ArrowRight size={16} /></button>
     </div>
   </section>;
 }

@@ -54,7 +54,7 @@ test('uncited unknowns name the actual question without preserving unsupported m
  const p = await prepared('Annual family income must not exceed Rs 300000.');
  const result = applyEvidenceAnswer(p.plan, p.packet, response([row(p, 'q2', '', { status: 'unknown', explanation: 'PRIVATE_UNSUPPORTED_CLAIM', evidence: [] })]));
  const explanation = result.entries[0].answer.conditions[2].explanation;
- assert.match(explanation, /checked excerpts.*renewal/i);
+ assert.match(explanation, /official text we read doesn’t settle.*renewal/i);
  assert.ok(!explanation.includes('PRIVATE_UNSUPPORTED'));
  assert.equal(result.entries[0].answer.conditions[2].status, 'unknown');
 });

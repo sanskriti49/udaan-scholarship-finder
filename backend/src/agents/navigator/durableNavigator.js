@@ -22,6 +22,7 @@ import {
 } from "./catalogueWorkflow.js";
 import { intentMessages, validateResearchIntent } from "./researchIntent.js";
 import { ADAPTIVE_WORKFLOW } from "./adaptiveResearch.js";
+import { resolveApplicant } from "./applicantProfile.js";
 import { MAX_ADVANCE_MS, mayRetryIntent } from "./executionBudgets.js";
 const workflows = new Set([CATALOGUE_WORKFLOW, ADAPTIVE_WORKFLOW]);
 const incompatible = () =>
@@ -41,6 +42,7 @@ export function createDurableNavigator({
 	background = false,
 	step = false,
 	now = () => new Date(),
+	loadProfile = null,
 } = {}) {
 	if (!config?.enabled)
 		throw new NavigatorError("NAVIGATOR_DISABLED", "Navigator is disabled.");
@@ -138,9 +140,25 @@ export function createDurableNavigator({
 			parseContract(ownerSchema, ownerId);
 			const request = parseContract(startRunSchema, input);
 			await store.recoverStaleRuns?.({ ownerId });
+			// Research can still start from the submitted details if the saved profile cannot be read.
+			let saved = null,
+				unavailable = false;
+			try {
+				saved = (await loadProfile?.(ownerId)) ?? null;
+			} catch {
+				unavailable = request.useSavedProfile;
+			}
+			const applicant = resolveApplicant({
+				saved,
+				submitted: request.profile,
+				useSaved: request.useSavedProfile,
+				now: now(),
+			});
+			if (unavailable) applicant.summary.savedUnavailable = true;
 			return publicRun(
 				await store.create({
 					...request,
+					applicant,
 					ownerId,
 					provider: provider.name,
 					model: provider.model,
@@ -486,7 +504,7 @@ export function createDurableNavigator({
 						...(sessionCoverage(savedSession)
 							? { coverage: sessionCoverage(savedSession) }
 							: {}),
-						caveat: `These notes use up to five schemes with already collected excerpts, without another AI call. They are not a completed AI investigation or a relevance ranking. ${plan.caveat}`,
+						caveat: `We stopped early, so this only covers what we’d already read. ${plan.caveat}`,
 					},
 				});
 			}

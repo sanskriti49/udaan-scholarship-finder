@@ -19,7 +19,7 @@ export const REGIONS = {
 };
 const REGION_PATTERNS = [
 	[/\bNER\b|\bnorth[\s-]*east(?:ern)?\b/i, 'North Eastern Region'],
-	[/\bjammu\s*(?:&|and)?\s*kashmir\s*(?:&|and|,)\s*ladakh\b/i, 'Jammu & Kashmir and Ladakh'],
+	[/\bjammu\s*(?:&|and|,)?\s*kashmir\s*(?:&|and|,)\s*ladakh\b|\bJ\s*&\s*K\s*(?:&|and|,)\s*ladakh\b/i, 'Jammu & Kashmir and Ladakh'],
 ];
 
 /** Canonical state names mentioned in text; regions expand to their member states. */
@@ -30,7 +30,17 @@ export function statesIn(text) {
 	const plain = value.toLowerCase().replace(/\bassam\s+rifles\b/g, ' ').replace(/&/g, ' and ').replace(/\s+/g, ' ');
 	for (const state of STATES) if (new RegExp(`\\b${state.toLowerCase()}\\b`).test(plain)) found.add(state);
 	if (/\borissa\b/.test(plain)) found.add('Odisha');
+	if (/\bJ\s*&\s*K\b/.test(value)) found.add('Jammu and Kashmir');
 	return [...found];
+}
+
+/** The region an official title limits a scheme to, as the catalogue records it. Null when the title names none. */
+export function regionInTitle(title) {
+	const text = String(title ?? '');
+	if (/\bout\s*side\b/i.test(text)) return null;
+	const states = statesIn(text);
+	const region = Object.keys(REGIONS).find(name => REGIONS[name].length === states.length && REGIONS[name].every(state => states.includes(state)));
+	return region ?? (states.length === 1 ? states[0] : null);
 }
 
 /** States covered by a catalogue `state` value. `null` means open to all India. */
@@ -150,7 +160,7 @@ const STREAMS = [
 	['Design', /\bdesign\b(?!ated)/i],
 	['Arts', /\b[Aa]rts\b|\bB\.?\s?A\b|\bM\.?\s?A\b|\b[Hh]umanities\b/],
 	['Commerce', /\bcommerce\b|\bB\.?\s?com\b|\bM\.?\s?com\b/i],
-	['Science', /\bB\.?\s?sc\b(?!\s*\.?\s*nursing)|\bM\.?\s?sc\b|\bscience\b(?!s?\s+and\s+tech)|\bmathematics\b|\bphysics\b/i],
+	['Science', /\bB\.?\s?sc\b(?!\s*\.?\s*nursing)|\bM\.?\s?sc\b|\bscience\b(?!s?\s+and\s+tech)|\b(?:natural|basic|pure|physical|life)\s+(?:(?:and|&)\s+\w+\s+)?sciences\b|\bmathematics\b|\bphysics\b/i],
 	['Education', /\bB\.?\s?ed\b|\bM\.?\s?ed\b/i],
 ];
 export const STREAM_NAMES = [...STREAMS.map(([name]) => name), 'Other'];

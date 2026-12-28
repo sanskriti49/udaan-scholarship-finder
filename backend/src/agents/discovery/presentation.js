@@ -1,6 +1,7 @@
 /** Turns ranked records into the response contract. Wording is assembled from checks, never generated. */
 import { FIELD_LABELS } from '../../engine/eligibilityAssessment.js';
 import { circumstance } from '../../engine/eligibilityLexicon.js';
+import { currentSession } from '../../engine/academicCycle.js';
 import { LIMITS } from './contracts.js';
 
 const REASON_ORDER = ['casteCategory', 'hasDisability', 'isMinority', 'circumstances', 'gender', 'state', 'stream', 'educationLevel', 'familyIncome', 'percentage', 'cgpa', 'studyYear', 'age'];
@@ -21,20 +22,24 @@ function summarise(assessment) {
 
 const reasonsFor = checks => REASON_ORDER.flatMap(field => checks.filter(item => item.field === field && item.status === 'passed').slice(0, 1)).slice(0, 4).map(item => ({ field: item.field, name: item.name, requirement: item.requirement, yours: item.yours }));
 
-export function presentCard({ record, assessment, score, components }) {
+/** The conditions that most often decide an award. When the text Udaan read is silent on one, the applicant is told to check it. */
+const DECISIVE = [['familyIncome', 'family income limit'], ['educationLevel', 'course level'], ['studyYear', 'year of study'], ['percentage', 'minimum marks']];
+const unread = assessment => assessment.coverage === 'conditions_read' ? [] : DECISIVE.filter(([field]) => !assessment.checks.some(item => item.field === field)).map(([, label]) => label);
+
+export function presentCard({ record, assessment, score, components, recommended, reason, dependsOn }) {
 	const evidence = [...record.evidence];
 	const index = value => value && typeof value === 'object' ? evidence.push({ ...value, quote: String(value.quote).slice(0, 420) }) - 1 : value ?? null;
 	const { identity, criteria, reviewed, evidence: table, ...rest } = record;
 	const checks = assessment.checks.map(item => ({ ...item, evidence: index(item.evidence) }));
-	return { ...rest, eligibility: { status: assessment.status, summary: summarise(assessment), coverage: assessment.coverage, counts: assessment.counts, checks, notes: assessment.notes, missingFromYou: assessment.missingFromYou },
-		match: { score, components, reasons: reasonsFor(checks) }, evidence };
+	return { ...rest, eligibility: { status: assessment.status, summary: summarise(assessment), coverage: assessment.coverage, counts: assessment.counts, checks, notes: assessment.notes, missingFromYou: assessment.missingFromYou, notStated: unread(assessment) },
+		recommended, heldBack: reason, match: { score, components, reasons: reasonsFor(checks), dependsOn }, evidence };
 }
 
 /** Which missing details would settle the most results, most useful first. */
 export function usefulDetails(entries) {
 	const fields = new Map(), circumstances = new Map(), communities = new Map();
 	for (const { record, assessment } of entries) {
-		if (assessment.status !== 'needs_info' || record.deadline.status === 'closed') continue;
+		if (assessment.status !== 'needs_info' || !record.cycle.available) continue;
 		const missing = assessment.checks.filter(item => item.status === 'unknown' && item.missing === 'applicant');
 		for (const field of new Set(missing.filter(item => item.yours === null && !['circumstances', 'eligibility'].includes(item.field)).map(item => item.field))) fields.set(field, (fields.get(field) ?? 0) + 1);
 		for (const key of new Set(missing.flatMap(item => item.anyOf ?? []))) circumstances.set(key, (circumstances.get(key) ?? 0) + 1);
@@ -48,13 +53,16 @@ export function usefulDetails(entries) {
 
 export function presentResponse({ applicant, interpretation, scope, lanes, entries, warnings, now, evaluated }) {
 	const of = status => entries.filter(item => item.assessment.status === status);
-	const relevant = [...of('eligible'), ...of('needs_info')].sort((a, b) => b.score - a.score), unsuitable = of('ineligible');
 	const order = new Map(entries.map((entry, position) => [entry.record.id, position]));
+	const relevant = [...of('eligible'), ...of('needs_info')].sort((a, b) => order.get(a.record.id) - order.get(b.record.id)), unsuitable = of('ineligible');
+	const recommended = relevant.filter(item => item.recommended), countOf = status => recommended.filter(item => item.assessment.status === status).length;
 	const shown = [...relevant.slice(0, LIMITS.results), ...unsuitable.slice(0, LIMITS.ineligibleResults)].sort((a, b) => order.get(a.record.id) - order.get(b.record.id));
 	const failed = Object.values(lanes).filter(item => item.status === 'failed');
 	return {
 		status: failed.length || warnings.length ? 'partial' : 'complete', generatedAt: now.toISOString(), applicant, interpretation,
-		counts: { eligible: of('eligible').length, needsInfo: of('needs_info').length, ineligible: unsuitable.length },
+		// Only schemes that can be applied for now count as found. The rest are listed apart, with the reason.
+		counts: { eligible: countOf('eligible'), needsInfo: countOf('needs_info'), ineligible: unsuitable.length, notCurrent: relevant.length - recommended.length },
+		session: { current: currentSession(now).label, confirmedOpen: recommended.filter(item => item.record.cycle.phase === 'open').length },
 		results: shown.map(presentCard), hidden: { relevant: Math.max(0, relevant.length - LIMITS.results), ineligible: Math.max(0, unsuitable.length - LIMITS.ineligibleResults) },
 		improve: usefulDetails(entries),
 		coverage: { catalogueSize: scope?.catalogueSize ?? null, evaluated, otherStates: applicant.state ? scope?.otherStates ?? 0 : 0,

@@ -36,8 +36,8 @@ const STEPS = [
 		title: "Tell us about you",
 		tag: "About a minute",
 		description:
-			"Your degree, category, state and family income range. That's all. No passwords, no Aadhaar number.",
-		footer: { Icon: Clock, text: "Three questions, one tap each" },
+			"Your course, home state, category and family income. Skip anything you don’t know. We never ask for your Aadhaar number.",
+		footer: { Icon: Clock, text: "No account needed" },
 		art: (
 			<Scene label="A student profile card with a graduation cap">
 				<rect
@@ -94,11 +94,11 @@ const STEPS = [
 		),
 	},
 	{
-		title: "We read the fine print",
-		tag: "Rule check",
+		title: "We check the rules",
+		tag: "We do this part",
 		description:
-			"Your answers are checked against 55+ rules taken from official AICTE, UGC, NSP, state and CSR circulars. Same answers, same result, every time.",
-		footer: { Icon: Check, text: "Matched to the official notice" },
+			"We compare your details with the rules on official scholarship pages, and show you what matches and what doesn’t.",
+		footer: { Icon: Check, text: "With a link to where each rule comes from" },
 		art: (
 			<Scene
 				label="A checklist window with three ticked rules"
@@ -169,11 +169,11 @@ const STEPS = [
 		),
 	},
 	{
-		title: "Apply on the real portal",
-		tag: "Direct links",
+		title: "Apply on the official website",
+		tag: "You do this part",
 		description:
-			"See which rule matched, which certificate you're missing, and jump straight to the official application page.",
-		footer: { Icon: ArrowUpRight, text: "No middlemen, no fees" },
+			"See which papers you need and the last date, then go straight to the official page to apply.",
+		footer: { Icon: ArrowUpRight, text: "No agents and no fees" },
 		art: (
 			<Scene
 				label="An application form with a tick and a paper plane"
@@ -276,8 +276,7 @@ export default function HowItWorks() {
 							</span>
 						</h2>
 						<p className="mt-3 text-base font-medium leading-relaxed text-emerald-950/70">
-							We turn dense government circulars into a short checklist you can
-							actually finish.
+							We read the long notices and tell you what matters.
 						</p>
 					</div>
 					<StudentDoodles
@@ -315,7 +314,7 @@ export default function HowItWorks() {
 									</p>
 								</div>
 
-								<div className="mt-5 flex items-center gap-2 border-t-[1.5px] border-dashed border-emerald-950/20 pt-5 text-xs font-bold text-emerald-950">
+								<div className="mt-5 flex items-center gap-2 border-t-[1.5px] border-dashed border-emerald-950/20 pt-5 text-sm font-bold text-emerald-950">
 									<span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-md border-[1.5px] border-emerald-950 bg-white">
 										<step.footer.Icon
 											size={11}
@@ -341,10 +340,10 @@ export default function HowItWorks() {
 
 				<div className="mt-12 flex flex-col items-start gap-3 sm:flex-row sm:items-center">
 					<Link
-						to="/eligibility"
+						to="/navigator"
 						className={`group inline-flex min-h-[44px] items-center gap-2 rounded-full border-[1.5px] border-emerald-950 bg-emerald-800 px-6 py-2.5 text-sm font-bold text-white shadow-[3px_3px_0px_0px_rgba(2,44,34,1)] transition hover:-translate-y-0.5 hover:bg-emerald-900 active:translate-y-0 ${focusRing}`}
 					>
-						<span>Check what I qualify for</span>
+						<span>See what fits me</span>
 						<ArrowRight
 							size={16}
 							className="transition-transform group-hover:translate-x-1"

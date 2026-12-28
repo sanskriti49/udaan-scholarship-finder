@@ -13,13 +13,15 @@ import { createDiscoveryCatalogue } from './catalogue.js';
 import { DiscoveryError } from './contracts.js';
 import { createSearchStore } from './searchStore.js';
 import { createDiscoveryService } from './service.js';
+import UserProfile from '../../models/UserProfile.js';
 
 const STATUS = { INVALID_SEARCH_INPUT: 400, SEARCH_NOT_FOUND: 404, SEARCH_BUSY: 409, SEARCH_UNAVAILABLE: 503 };
 const publicError = error => error instanceof DiscoveryError ? { code: error.code, message: error.message, ...(error.field ? { field: error.field } : {}) } : { code: 'SEARCH_FAILED', message: 'The search could not be completed. Try again in a moment.' };
 
 export function createDiscoveryRouter({ getService, optional = optionalAuth, required = protect, limiter = rateLimiter({ windowMs: 5 * 60 * 1000, max: 40, keyPrefix: 'discovery', message: 'Too many searches. Wait a few minutes and try again.' }) } = {}) {
 	let service;
-	const current = getService ?? (() => service ??= createDiscoveryService({ catalogue: createDiscoveryCatalogue(), store: createSearchStore({ db: mongoose.connection.db }) }));
+	const current = getService ?? (() => service ??= createDiscoveryService({ catalogue: createDiscoveryCatalogue(), store: createSearchStore({ db: mongoose.connection.db }),
+		loadProfile: ownerId => UserProfile.findOne({ user: ownerId }).maxTimeMS(3000).lean() }));
 	const router = express.Router();
 	router.use((req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 	router.use(express.json({ limit: '12kb' }));

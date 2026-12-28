@@ -41,11 +41,11 @@ export default function PreFlightChecklist({ scholarship }) {
 							<ShieldCheck size={13} strokeWidth={2.8} />
 						</span>
 						<h3 className="ud-display text-lg font-bold text-emerald-950">
-							Pre-Flight Readiness Checklist
+							Papers you may need
 						</h3>
 					</div>
 					<p className="text-xs text-emerald-950/70 font-medium">
-						Preparation suggestions based on this listing. Ticks record your progress; confirm requirements with the provider.
+						Suggested from this scholarship’s rules. Check the official list before you apply.
 					</p>
 				</div>
 
@@ -100,18 +100,18 @@ export default function PreFlightChecklist({ scholarship }) {
 										<span className="text-sm font-bold text-emerald-950">
 											{item.documentName}
 										</span>
-										<span className="rounded-full bg-amber-100 border border-amber-300/80 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+										<span className="rounded-full bg-amber-100 border border-amber-300/80 px-2 py-0.5 text-xs font-bold text-amber-900">
 											{item.tag}
 										</span>
 									</div>
 
 									<p className="mt-1 text-xs font-semibold text-emerald-900/85">
-										✓ {item.criteria}
+										{item.criteria}
 									</p>
 
 									<div className="mt-2 rounded-lg bg-white/90 border border-emerald-950/10 p-2 text-xs leading-relaxed text-emerald-950/75">
 										<span className="font-bold text-rose-800">
-												Confirm with the provider:{" "}
+												Watch out:{" "}
 										</span>
 										{item.rejectionTrap}
 									</div>
@@ -123,7 +123,7 @@ export default function PreFlightChecklist({ scholarship }) {
 												className={`inline-flex items-center gap-1 text-xs font-bold text-emerald-800 underline decoration-yellow-400 decoration-2 underline-offset-4 hover:text-emerald-950 ${focusRing}`}
 											>
 												<FileCheck2 size={13} />
-												<span>Review in document scanner</span>
+												<span>Check my copy</span>
 												<ArrowUpRight size={12} />
 											</Link>
 										</div>
@@ -138,7 +138,7 @@ export default function PreFlightChecklist({ scholarship }) {
 			<div className="rounded-xl border border-emerald-800/20 bg-emerald-50/60 p-3 flex items-start gap-2.5 text-xs text-emerald-950/75">
 				<LockKeyhole size={15} className="text-emerald-800 shrink-0 mt-0.5" />
 				<div>
-					<strong>Zero-Knowledge Guarantee:</strong> Document tests run in-memory inside your browser Web Worker. No Aadhaar numbers or personal certificates are ever uploaded or saved.
+					Papers you check are read on your own device. They are never uploaded or saved.
 				</div>
 			</div>
 		</div>

@@ -15,7 +15,13 @@ function TitleTranslation({ title, scholarshipId, compact = false, className = "
 	const [source, setSource] = useState("auto");
 	const [state, setState] = useState({ status: "idle" });
 	const controllerRef = useRef(null);
+	const [slow, setSlow] = useState(false);
 	const id = useId();
+	useEffect(() => {
+		if (state.status !== "loading") return undefined;
+		const timer = setTimeout(() => setSlow(true), 3000);
+		return () => { clearTimeout(timer); setSlow(false); };
+	}, [state]);
 	useEffect(() => () => controllerRef.current?.abort(), []);
 
 	async function translate(targetLanguage = target, sourceLanguage = source) {
@@ -49,7 +55,7 @@ function TitleTranslation({ title, scholarshipId, compact = false, className = "
 				</select>
 			</div>
 			<div aria-live="polite" aria-atomic="true" className="sch-translation-result" aria-busy={state.status === "loading"}>
-				{state.status === "loading" && <p className="sch-translation-note"><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> Translating title…</p>}
+				{state.status === "loading" && <p className="sch-translation-note"><LoaderCircle size={14} className="animate-spin" aria-hidden="true" /> {slow ? "Still trying. Google Translate hasn’t answered yet…" : "Translating title…"}</p>}
 				{state.status === "ready" && <>
 					<p className="sch-translation-label">{result.status === "same-language" ? `Already in ${getLanguageName(target)}` : `Machine translation · ${getLanguageName(target)}`}</p>
 					<p className="sch-translated-title" lang={target} dir="auto">{result.translatedText}</p>

@@ -25,7 +25,7 @@ import { gsap } from "gsap";
 import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { toast } from "sonner";
 import { faqs } from "../utils/faqs";
-import { PageStyles, Stamp } from "../components/PageKit";
+import { PageStyles } from "../components/PageKit";
 
 gsap.registerPlugin(ScrollToPlugin);
 
@@ -44,44 +44,44 @@ const POPULAR = ["documents", "income", "deadline", "eligibility", "reject"];
 const QUICK_HELP = [
 	{
 		icon: BookOpen,
-		title: "Scholarship matching",
-		desc: "How schemes are matched to your degree, category and family income.",
-		cta: "Ask about matching",
+		title: "My results look wrong",
+		desc: "Ask how we matched scholarships to your course, category or family income.",
+		cta: "Ask about results",
 		tab: "message",
 		topic: "Eligibility question",
 	},
 	{
 		icon: FileText,
-		title: "Required documents",
-		desc: "The certificates you need (income, domicile, bonafide) before you apply.",
+		title: "Which papers do I need?",
+		desc: "Income, domicile, bonafide and more, and where to get each one.",
 		cta: "Open the checklist",
-		to: "/resources",
+		to: "/documents",
 	},
 	{
 		icon: ShieldCheck,
-		title: "Eligibility criteria",
-		desc: "Minimum marks, income cutoffs and what the official circular really says.",
-		cta: "Check my eligibility",
-		to: "/eligibility",
+		title: "Can I apply?",
+		desc: "Add your details and see which scholarships fit you, and why.",
+		cta: "Find scholarships",
+		to: "/navigator",
 	},
 	{
 		icon: Flag,
-		title: "Report a wrong listing",
-		desc: "Old deadline or broken circular link? Tell us and we'll re-check it.",
+		title: "Something is wrong on Udaan",
+		desc: "An old deadline or a link that doesn’t work? Tell us which one.",
 		cta: "Report it",
 		tab: "report",
 	},
 	{
 		icon: Lightbulb,
 		title: "Suggest a scholarship",
-		desc: "Know a university grant or state scheme we haven't listed yet?",
+		desc: "Know one that isn’t on Udaan yet?",
 		cta: "Suggest one",
 		tab: "suggest",
 	},
 	{
 		icon: MessageCircle,
-		title: "Talk to the team",
-		desc: "Still stuck? Prepare a message with the details you need help with.",
+		title: "Something else",
+		desc: "Still stuck? Write to us and tell us what happened.",
 		cta: "Write a message",
 		tab: "message",
 		topic: "Scholarship issue",
@@ -92,24 +92,24 @@ const QUICK_HELP = [
 const TAB_INFO = {
 	message: {
 		icon: MessageCircle,
-		short: "Message",
-		long: "Message",
-		title: "Prepare a support message",
-		desc: "Include the scheme name and the details you need help with.",
+		short: "Question",
+		long: "Ask a question",
+		title: "Ask us a question",
+		desc: "Tell us which scholarship it is about and what went wrong.",
 	},
 	report: {
 		icon: Flag,
 		short: "Report",
-		long: "Report a listing",
-		title: "Report a wrong listing",
-		desc: "Wrong deadline, broken link, or an income cutoff that doesn't match the circular?",
+		long: "Report a mistake",
+		title: "Report a mistake",
+		desc: "A wrong deadline, a broken link, or a rule that doesn’t match the official notice.",
 	},
 	suggest: {
 		icon: Lightbulb,
 		short: "Suggest",
-		long: "Suggest a scheme",
+		long: "Suggest a scholarship",
 		title: "Suggest a scholarship",
-		desc: "From an NGO, a state department or a company foundation. We'll verify it before listing.",
+		desc: "It can be from the government, a college, a company or a charity.",
 	},
 };
 
@@ -119,12 +119,22 @@ const BLANK = {
 	suggest: { org: "", name: "", website: "", notes: "" },
 };
 
-const SUCCESS_COPY = {
-	message: (email) => `We'll reply to ${email} within 24 business hours.`,
-	report: () =>
-		"Thanks for keeping Udaan accurate. We'll re-check the listing against the official circular.",
-	suggest: () =>
-		"Thanks! We'll verify it against the official source before it goes live.",
+const SUPPORT_EMAIL = "support@udaan.com";
+const SUBJECTS = {
+	message: "Question for Udaan",
+	report: "Mistake on Udaan",
+	suggest: "Scholarship to add to Udaan",
+};
+const FIELD_LABELS = {
+	name: "Name",
+	email: "Email",
+	topic: "About",
+	message: "Message",
+	link: "Scholarship",
+	issue: "What is wrong",
+	org: "Given by",
+	website: "Official page",
+	notes: "Who it is for",
 };
 
 const scrollToId = (id) =>
@@ -139,13 +149,12 @@ function getSupportStatus() {
 		timeZone: "Asia/Kolkata",
 		weekday: "short",
 		hour: "2-digit",
-		minute: "2-digit",
 		hourCycle: "h23",
 	}).formatToParts(new Date());
 	const v = (t) => parts.find((p) => p.type === t)?.value;
 	const hour = Number(v("hour"));
 	const open = !["Sat", "Sun"].includes(v("weekday")) && hour >= 9 && hour < 18;
-	return { open, time: `${v("hour")}:${v("minute")}` };
+	return { open };
 }
 
 function useSupportStatus() {
@@ -176,15 +185,15 @@ function getChecks(tab, { contact, report, suggest }) {
 	if (tab === "report") {
 		return [
 			{
-				label: "Named the scheme or pasted its link",
+				label: "Which scholarship it is",
 				done: report.link.trim().length > 3,
 			},
 			{
-				label: "Explained what's wrong (30+ characters)",
+				label: "What is wrong, in a sentence or two",
 				done: report.issue.trim().length >= 30,
 			},
 			{
-				label: "Included the official circular link",
+				label: "A link to the official notice",
 				done: /https?:\/\//i.test(`${report.link} ${report.issue}`),
 			},
 		];
@@ -192,30 +201,30 @@ function getChecks(tab, { contact, report, suggest }) {
 	if (tab === "suggest") {
 		return [
 			{
-				label: "Added the issuing body and scheme name",
+				label: "Who gives it, and its name",
 				done: !!(suggest.org.trim() && suggest.name.trim()),
 			},
 			{
-				label: "Linked the official page",
+				label: "A link to the official page",
 				done: /^https?:\/\//i.test(suggest.website.trim()),
 			},
 			{
-				label: "Said who it's for (20+ characters)",
+				label: "Who it is for",
 				done: suggest.notes.trim().length >= 20,
 			},
 		];
 	}
 	return [
 		{
-			label: "Added your name and email",
+			label: "Your name and email",
 			done: !!(contact.name.trim() && /\S+@\S+\.\S+/.test(contact.email)),
 		},
 		{
-			label: "Described the problem (40+ characters)",
+			label: "What happened, in a sentence or two",
 			done: contact.message.trim().length >= 40,
 		},
 		{
-			label: "Mentioned the scheme or pasted a link",
+			label: "The scholarship’s name or a link",
 			done: /(https?:\/\/|scheme|scholarship|nsp|aicte|ugc)/i.test(
 				contact.message,
 			),
@@ -232,14 +241,14 @@ function Field({ label, hint, error, children }) {
 			<span className="flex items-baseline justify-between text-sm font-bold text-emerald-950">
 				{label}
 				{hint && (
-					<span className="text-xs font-medium text-emerald-950/55">
+					<span className="text-sm font-medium text-emerald-950/65">
 						{hint}
 					</span>
 				)}
 			</span>
 			{children}
 			{error && (
-				<span className="text-xs font-semibold text-red-700">{error}</span>
+				<span className="text-sm font-semibold text-red-700">{error}</span>
 			)}
 		</label>
 	);
@@ -262,16 +271,29 @@ function Chip({ active, onClick, children }) {
 	);
 }
 
-function SubmitButton({ busy, children }) {
+function SendRow({ onCopy }) {
 	return (
-		<button
-			type="submit"
-			disabled={busy}
-			className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-emerald-800 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-900 active:translate-y-px disabled:cursor-wait disabled:opacity-70"
-		>
-			{busy ? <span className="ud-spin" /> : <Copy size={15} />}
-			{busy ? "Copying" : children}
-		</button>
+		<div>
+			<div className="flex flex-wrap items-center gap-3">
+				<button
+					type="submit"
+					className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full bg-emerald-800 px-6 text-sm font-bold text-white transition hover:bg-emerald-900 active:translate-y-px"
+				>
+					<Mail size={16} aria-hidden /> Open in my email app
+				</button>
+				<button
+					type="button"
+					onClick={onCopy}
+					className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-[1.5px] border-emerald-950 bg-white px-5 text-sm font-bold hover:bg-emerald-50"
+				>
+					<Copy size={15} aria-hidden /> Copy it instead
+				</button>
+			</div>
+			<p className="mt-3 text-sm leading-relaxed text-emerald-950/70">
+				Your email app opens with everything filled in. Nothing is sent until
+				you press send there.
+			</p>
+		</div>
 	);
 }
 
@@ -357,7 +379,13 @@ function FaqRow({ item, query, isOpen, onToggle, vote, onVote, onAsk }) {
 						<p className="max-w-prose text-sm leading-relaxed text-emerald-950/80 sm:text-[15px]">
 							<Highlight text={item.answer} query={query} />
 						</p>
-						<Link to={item.path} className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-emerald-950 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800">{item.linkLabel}<ArrowUpRight size={15} aria-hidden="true" /></Link>
+						<Link
+							to={item.path}
+							className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-emerald-950 underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800"
+						>
+							{item.linkLabel}
+							<ArrowUpRight size={15} aria-hidden="true" />
+						</Link>
 						<div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
 							{!vote && (
 								<>
@@ -393,7 +421,7 @@ function FaqRow({ item, query, isOpen, onToggle, vote, onVote, onAsk }) {
 										onClick={onAsk}
 										className="cursor-pointer rounded-full bg-emerald-800 px-4 py-1.5 text-white hover:bg-emerald-900"
 									>
-										Prepare a question about this
+										Ask us about this
 									</button>
 								</span>
 							)}
@@ -458,8 +486,6 @@ function Support() {
 	const [report, setReport] = useState(BLANK.report);
 	const [suggest, setSuggest] = useState(BLANK.suggest);
 	const [emailTouched, setEmailTouched] = useState(false);
-	const [busy, setBusy] = useState(false);
-	const [sent, setSent] = useState(null);
 
 	useEffect(() => {
 		gsap.set(window, { scrollTo: 0 });
@@ -499,7 +525,6 @@ function Support() {
 
 	const openTicket = (nextTab, { topic, message } = {}) => {
 		setTab(nextTab);
-		setSent(null);
 		if (topic) setContact((c) => ({ ...c, topic }));
 		if (message) setContact((c) => ({ ...c, message }));
 		scrollToId("contact");
@@ -516,17 +541,25 @@ function Support() {
 	const emailInvalid =
 		emailTouched && contact.email && !/\S+@\S+\.\S+/.test(contact.email);
 
-	const submit = async (e, kind) => {
+	const draft = () => {
+		const fields =
+			tab === "message" ? contact : tab === "report" ? report : suggest;
+		return Object.entries(fields)
+			.filter(([, value]) => value.trim())
+			.map(
+				([key, value]) =>
+					`${tab === "suggest" && key === "name" ? "Scholarship" : FIELD_LABELS[key]}: ${value.trim()}`,
+			)
+			.join("\n");
+	};
+	const submit = (e) => {
 		e.preventDefault();
-		setBusy(true);
-		try {
-			const fields = kind === "message" ? contact : kind === "report" ? report : suggest;
-			const draft = Object.entries(fields).map(([key, value]) => `${key}: ${value}`).join("\n");
-			await navigator.clipboard.writeText(`Udaan ${kind} draft\n\n${draft}`);
-			toast.success("Draft copied. It has not been sent.");
-		} catch {
-			toast.error("Couldn't copy the draft. Your entries are still here.");
-		} finally { setBusy(false); }
+		window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(SUBJECTS[tab])}&body=${encodeURIComponent(draft())}`;
+	};
+	const copyDraft = async () => {
+		if (await copy("draft", draft()))
+			toast.success(`Copied. Paste it into an email to ${SUPPORT_EMAIL}.`);
+		else toast.error("We couldn’t copy it. Your text is still here.");
 	};
 
 	const info = TAB_INFO[tab];
@@ -538,25 +571,23 @@ function Support() {
 
 			<section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-12 sm:px-8 md:pb-24 md:pt-20 lg:grid-cols-12">
 				<div className="lg:col-span-7">
-					<div className="inline-flex items-center gap-2.5 rounded-full border-[1.5px] border-emerald-950 bg-white px-3.5 py-1.5 text-sm font-semibold shadow-2xs">
+					<div className="inline-flex items-center gap-2.5 rounded-2xl border-[1.5px] border-emerald-950 bg-white px-3.5 py-1.5 text-sm font-semibold">
 						<span
 							className={`h-2.5 w-2.5 rounded-full shrink-0 ${status.open ? "bg-emerald-600" : "bg-amber-500"}`}
 						/>
 						<span>
-							{status.open ? "Helpline is open" : "Helpline is closed"}
-						</span>
-						<span className="font-normal text-emerald-950/60 border-l border-emerald-950/15 pl-2">
-							{status.time} IST
+							{status.open
+								? "Helpline is open until 6pm"
+								: "Helpline is closed now. Open Monday to Friday, 9am to 6pm"}
 						</span>
 					</div>
 
-					<h1 className="ud-display mt-6 text-5xl font-extrabold leading-[0.98] sm:text-6xl md:text-7xl">
-						Stuck on a scholarship form? Search first, or ask us.
+					<h1 className="ud-display mt-6 text-4xl font-extrabold leading-[1.04] sm:text-5xl md:text-6xl">
+						How can we help?
 					</h1>
 
 					<p className="mt-6 max-w-xl text-base leading-relaxed text-emerald-950/75 sm:text-lg">
-						Type your question and we'll pull up the matching answer. If there
-						isn't one, you can write to our team right below.
+						Search for an answer, or write to us further down the page.
 					</p>
 
 					<form
@@ -640,7 +671,7 @@ function Support() {
 											No answer for “{query.trim()}”.
 										</span>{" "}
 										<span className="text-emerald-800 underline underline-offset-2">
-											Ask the team instead
+											Write to us instead
 										</span>
 									</button>
 								)}
@@ -665,7 +696,7 @@ function Support() {
 					</div>
 				</div>
 
-				<div className="relative mx-auto w-full max-w-md lg:col-span-5">
+				<div className="relative mx-auto hidden w-full max-w-md sm:block lg:col-span-5">
 					<div
 						aria-hidden
 						className="absolute inset-0 -rotate-3 rounded-2xl border-[1.5px] border-emerald-950 bg-emerald-100"
@@ -674,25 +705,11 @@ function Support() {
 						<div className="overflow-hidden rounded-xl bg-emerald-50 p-2">
 							<img
 								src={heroImg}
-								alt="Udaan support desk"
+								alt=""
 								className="mx-auto max-h-80 w-full object-contain"
 							/>
 						</div>
-						<div className="flex items-center justify-between gap-3 px-1.5 pb-1 pt-3 text-sm">
-							<span className="font-bold">Udaan support desk</span>
-							<span className="text-emerald-950/60">
-								Message drafts
-							</span>
-						</div>
 					</div>
-					<Stamp
-						slam
-						delay={0.6}
-						tilt={-9}
-						className="absolute -bottom-5 -left-3 bg-white/60 text-2xl sm:-left-6"
-					>
-						Answered
-					</Stamp>
 				</div>
 			</section>
 
@@ -701,8 +718,7 @@ function Support() {
 					What do you need help with?
 				</h2>
 				<p className="mt-4 max-w-xl text-base leading-relaxed text-emerald-950/75">
-					Pick the closest one. Some open a page, some open the ticket below
-					with the right form ready.
+					Pick the closest one.
 				</p>
 				<div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
 					{QUICK_HELP.map((t) => (
@@ -723,15 +739,14 @@ function Support() {
 					Write to us
 				</h2>
 				<p className="mt-4 max-w-xl text-base leading-relaxed text-emerald-950/75">
-					Fill in one slip. The checklist on the right shows what helps us fix
-					things faster.
+					Fill this in and we’ll put it into an email for you to send.
 				</p>
 
-				<div className="relative mt-10 grid overflow-hidden rounded-2xl border-[1.5px] border-emerald-950 bg-white lg:grid-cols-[minmax(0,1fr)_380px]">
+				<div className="relative mt-10 grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-2xl border-[1.5px] border-emerald-950 bg-white lg:grid-cols-[minmax(0,1fr)_380px]">
 					<div>
 						<div
 							role="tablist"
-							className="flex items-end gap-2 border-b-[1.5px] border-emerald-950 bg-emerald-50 px-4 pt-4 sm:px-6 sm:pt-5"
+							className="flex items-end gap-1.5 border-b-[1.5px] sm:gap-2 border-emerald-950 bg-emerald-50 px-4 pt-4 sm:px-6 sm:pt-5"
 						>
 							{Object.entries(TAB_INFO).map(([key, t]) => {
 								const Icon = t.icon;
@@ -744,15 +759,14 @@ function Support() {
 										aria-selected={active}
 										onClick={() => {
 											setTab(key);
-											setSent(null);
 										}}
-										className={`relative -mb-[1.5px] flex cursor-pointer items-center gap-2 rounded-t-xl border-[1.5px] border-b-0 px-3.5 py-2.5 text-sm font-bold transition-colors sm:px-5 ${
+										className={`relative -mb-[1.5px] flex cursor-pointer items-center gap-2 rounded-t-xl border-[1.5px] border-b-0 px-3 py-2.5 text-sm font-bold transition-colors sm:px-5 ${
 											active
 												? "z-10 border-emerald-950 bg-white"
 												: "border-emerald-950/35 bg-emerald-100/70 text-emerald-950/70 hover:bg-emerald-100"
 										}`}
 									>
-										<Icon size={16} />
+										<Icon size={16} className="hidden sm:block" aria-hidden />
 										<span className="sm:hidden">{t.short}</span>
 										<span className="hidden sm:inline">{t.long}</span>
 									</button>
@@ -760,225 +774,173 @@ function Support() {
 							})}
 						</div>
 
-						<div
-							key={`${tab}-${sent ? "sent" : "form"}`}
-							className="ud-fade-in p-6 sm:p-8"
-						>
-							<p className="mb-5 rounded-md border border-emerald-950/20 bg-yellow-100 px-4 py-3 text-xs leading-relaxed">Sending messages, reports and suggestions is not connected yet. You can prepare and copy a draft here; your entries stay on this page.</p>
-							{sent ? (
-								<div className="flex flex-col items-start gap-5 py-6">
-									<div className="ud-pop-in flex h-16 w-16 items-center justify-center rounded-full border-[1.5px] border-emerald-950 bg-emerald-100">
-										<Check
-											size={30}
-											strokeWidth={3}
-											className="text-emerald-800"
-										/>
-									</div>
-									<h3 className="ud-display text-3xl font-extrabold">
-										Sent. We've got it.
+						<div key={tab} className="ud-fade-in p-6 sm:p-8">
+							<div className="mb-6 flex items-start gap-3.5">
+								<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-emerald-950 bg-yellow-200">
+									<InfoIcon size={18} />
+								</span>
+								<div>
+									<h3 className="ud-display text-2xl font-bold leading-tight">
+										{info.title}
 									</h3>
-									<p className="max-w-md text-base leading-relaxed text-emerald-950/75">
-										{SUCCESS_COPY[sent.kind](sent.email)}
+									<p className="mt-1 text-sm leading-relaxed text-emerald-950/70">
+										{info.desc}
 									</p>
-									<button
-										type="button"
-										onClick={() => setSent(null)}
-										className="cursor-pointer rounded-full border-[1.5px] border-emerald-950 px-5 py-2.5 text-sm font-bold hover:bg-emerald-50"
-									>
-										Write another
-									</button>
 								</div>
-							) : (
-								<>
-									<div className="mb-6 flex items-start gap-3.5">
-										<span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border-[1.5px] border-emerald-950 bg-yellow-200">
-											<InfoIcon size={18} />
-										</span>
-										<div>
-											<h3 className="ud-display text-2xl font-bold leading-tight">
-												{info.title}
-											</h3>
-											<p className="mt-1 text-sm leading-relaxed text-emerald-950/70">
-												{info.desc}
-											</p>
+							</div>
+
+							{tab === "message" && (
+								<form onSubmit={submit} className="space-y-5">
+									<div className="grid gap-4 sm:grid-cols-2">
+										<Field label="Your name">
+											<input
+												required
+												placeholder="Priya Sharma"
+												value={contact.name}
+												onChange={(e) =>
+													setContact({ ...contact, name: e.target.value })
+												}
+												className={inputCls}
+											/>
+										</Field>
+										<Field
+											label="Email"
+											error={
+												emailInvalid
+													? "That doesn't look like an email address."
+													: null
+											}
+										>
+											<input
+												required
+												type="email"
+												placeholder="priya@example.com"
+												value={contact.email}
+												onChange={(e) =>
+													setContact({ ...contact, email: e.target.value })
+												}
+												onBlur={() => setEmailTouched(true)}
+												className={inputCls}
+											/>
+										</Field>
+									</div>
+
+									<div>
+										<p className="mb-2 text-sm font-bold">What's it about?</p>
+										<div className="flex flex-wrap gap-2">
+											{TOPICS.map((t) => (
+												<Chip
+													key={t}
+													active={contact.topic === t}
+													onClick={() => setContact({ ...contact, topic: t })}
+												>
+													{t}
+												</Chip>
+											))}
 										</div>
 									</div>
 
-									{tab === "message" && (
-										<form
-											onSubmit={(e) => submit(e, tab)}
-											className="space-y-5"
-										>
-											<div className="grid gap-4 sm:grid-cols-2">
-												<Field label="Your name">
-													<input
-														required
-														placeholder="Priya Sharma"
-														value={contact.name}
-														onChange={(e) =>
-															setContact({ ...contact, name: e.target.value })
-														}
-														className={inputCls}
-													/>
-												</Field>
-												<Field
-													label="Email"
-													error={
-														emailInvalid
-															? "That doesn't look like an email address."
-															: null
-													}
-												>
-													<input
-														required
-														type="email"
-														placeholder="priya@example.com"
-														value={contact.email}
-														onChange={(e) =>
-															setContact({ ...contact, email: e.target.value })
-														}
-														onBlur={() => setEmailTouched(true)}
-														className={inputCls}
-													/>
-												</Field>
-											</div>
+									<Field label="Message" hint={`${contact.message.length}/600`}>
+										<textarea
+											required
+											rows={5}
+											maxLength={600}
+											placeholder="What happened, and what did you expect to see?"
+											value={contact.message}
+											onChange={(e) =>
+												setContact({ ...contact, message: e.target.value })
+											}
+											className={`${inputCls} resize-none`}
+										/>
+									</Field>
 
-											<div>
-												<p className="mb-2 text-sm font-bold">
-													What's it about?
-												</p>
-												<div className="flex flex-wrap gap-2">
-													{TOPICS.map((t) => (
-														<Chip
-															key={t}
-															active={contact.topic === t}
-															onClick={() =>
-																setContact({ ...contact, topic: t })
-															}
-														>
-															{t}
-														</Chip>
-													))}
-												</div>
-											</div>
+									<SendRow onCopy={copyDraft} />
+								</form>
+							)}
 
-											<Field
-												label="Message"
-												hint={`${contact.message.length}/600`}
-											>
-												<textarea
-													required
-													rows={5}
-													maxLength={600}
-													placeholder="What happened, and what did you expect to see?"
-													value={contact.message}
-													onChange={(e) =>
-														setContact({ ...contact, message: e.target.value })
-													}
-													className={`${inputCls} resize-none`}
-												/>
-											</Field>
+							{tab === "report" && (
+								<form onSubmit={submit} className="space-y-5">
+									<Field label="Scholarship name or link">
+										<input
+											required
+											placeholder="AICTE Pragati, or https://…"
+											value={report.link}
+											onChange={(e) =>
+												setReport({ ...report, link: e.target.value })
+											}
+											className={inputCls}
+										/>
+									</Field>
+									<Field
+										label="What needs fixing?"
+										hint={`${report.issue.length}/500`}
+									>
+										<textarea
+											required
+											rows={5}
+											maxLength={500}
+											placeholder="The deadline says 30 June but the official notice says 15 July…"
+											value={report.issue}
+											onChange={(e) =>
+												setReport({ ...report, issue: e.target.value })
+											}
+											className={`${inputCls} resize-none`}
+										/>
+									</Field>
+									<SendRow onCopy={copyDraft} />
+								</form>
+							)}
 
-											<div className="flex flex-wrap items-center gap-4">
-												<SubmitButton busy={busy}>Copy message draft</SubmitButton>
-												<span className="text-sm text-emerald-950/60">
-													Copies a draft; does not send
-												</span>
-											</div>
-										</form>
-									)}
-
-									{tab === "report" && (
-										<form
-											onSubmit={(e) => submit(e, tab)}
-											className="space-y-5"
-										>
-											<Field label="Scholarship name or link">
-												<input
-													required
-													placeholder="AICTE Pragati, or https://…"
-													value={report.link}
-													onChange={(e) =>
-														setReport({ ...report, link: e.target.value })
-													}
-													className={inputCls}
-												/>
-											</Field>
-											<Field
-												label="What needs fixing?"
-												hint={`${report.issue.length}/500`}
-											>
-												<textarea
-													required
-													rows={5}
-													maxLength={500}
-													placeholder="The deadline says 30 June but the circular says 15 July…"
-													value={report.issue}
-													onChange={(e) =>
-														setReport({ ...report, issue: e.target.value })
-													}
-													className={`${inputCls} resize-none`}
-												/>
-											</Field>
-											<SubmitButton busy={busy}>Copy report draft</SubmitButton>
-										</form>
-									)}
-
-									{tab === "suggest" && (
-										<form
-											onSubmit={(e) => submit(e, tab)}
-											className="space-y-5"
-										>
-											<div className="grid gap-4 sm:grid-cols-2">
-												<Field label="Issuing body">
-													<input
-														required
-														placeholder="Tata Trusts"
-														value={suggest.org}
-														onChange={(e) =>
-															setSuggest({ ...suggest, org: e.target.value })
-														}
-														className={inputCls}
-													/>
-												</Field>
-												<Field label="Scheme name">
-													<input
-														required
-														placeholder="STEM Grant"
-														value={suggest.name}
-														onChange={(e) =>
-															setSuggest({ ...suggest, name: e.target.value })
-														}
-														className={inputCls}
-													/>
-												</Field>
-											</div>
-											<Field label="Official page or circular" hint="optional">
-												<input
-													type="url"
-													placeholder="https://…"
-													value={suggest.website}
-													onChange={(e) =>
-														setSuggest({ ...suggest, website: e.target.value })
-													}
-													className={inputCls}
-												/>
-											</Field>
-											<Field label="Who is it for?" hint="optional">
-												<textarea
-													rows={3}
-													placeholder="Girls in engineering, family income under ₹6 lakh…"
-													value={suggest.notes}
-													onChange={(e) =>
-														setSuggest({ ...suggest, notes: e.target.value })
-													}
-													className={`${inputCls} resize-none`}
-												/>
-											</Field>
-											<SubmitButton busy={busy}>Copy suggestion draft</SubmitButton>
-										</form>
-									)}
-								</>
+							{tab === "suggest" && (
+								<form onSubmit={submit} className="space-y-5">
+									<div className="grid gap-4 sm:grid-cols-2">
+										<Field label="Who gives it?">
+											<input
+												required
+												placeholder="Tata Trusts"
+												value={suggest.org}
+												onChange={(e) =>
+													setSuggest({ ...suggest, org: e.target.value })
+												}
+												className={inputCls}
+											/>
+										</Field>
+										<Field label="Scholarship name">
+											<input
+												required
+												placeholder="STEM Grant"
+												value={suggest.name}
+												onChange={(e) =>
+													setSuggest({ ...suggest, name: e.target.value })
+												}
+												className={inputCls}
+											/>
+										</Field>
+									</div>
+									<Field label="Official page" hint="optional">
+										<input
+											type="url"
+											placeholder="https://…"
+											value={suggest.website}
+											onChange={(e) =>
+												setSuggest({ ...suggest, website: e.target.value })
+											}
+											className={inputCls}
+										/>
+									</Field>
+									<Field label="Who is it for?" hint="optional">
+										<textarea
+											rows={3}
+											placeholder="Girls in engineering, family income under ₹6 lakh…"
+											value={suggest.notes}
+											onChange={(e) =>
+												setSuggest({ ...suggest, notes: e.target.value })
+											}
+											className={`${inputCls} resize-none`}
+										/>
+									</Field>
+									<SendRow onCopy={copyDraft} />
+								</form>
 							)}
 						</div>
 					</div>
@@ -995,7 +957,9 @@ function Support() {
 
 						<div className="-rotate-1 rounded-md bg-yellow-200 p-5 shadow-[0_6px_0_-3px_rgba(2,44,34,0.15)]">
 							<div className="flex items-center justify-between">
-								<p className="ud-display text-lg font-bold">Faster fixes</p>
+								<p className="ud-display text-lg font-bold">
+									This helps us help you
+								</p>
 								<span className="text-sm font-bold">{score}/3</span>
 							</div>
 							<div className="mt-3 flex gap-1.5" aria-hidden>
@@ -1027,8 +991,8 @@ function Support() {
 							</ul>
 							<p className="mt-4 text-sm font-semibold">
 								{score === 3
-									? "That's everything we need."
-									: "Tick these off and we can usually fix it in one reply."}
+									? "That’s everything we need."
+									: "Not all of it is needed, but it makes answering easier."}
 							</p>
 						</div>
 
@@ -1036,11 +1000,11 @@ function Support() {
 							<CopyRow
 								icon={Mail}
 								label="Email"
-								value="support@udaan.com"
-								href="mailto:support@udaan.com"
+								value={SUPPORT_EMAIL}
+								href="mailto:sanskriti0409@gmail.com"
 								copied={copied === "email"}
 								onCopy={() =>
-									copy("email", "support@udaan.com").then(
+									copy("email", SUPPORT_EMAIL).then(
 										(ok) => ok && toast.success("Email copied"),
 									)
 								}
@@ -1057,11 +1021,7 @@ function Support() {
 									)
 								}
 							/>
-							<CopyRow
-								icon={MapPin}
-								label="Headquarters"
-								value="Bhopal, India"
-							/>
+							<CopyRow icon={MapPin} label="Based in" value="Bhopal, India" />
 						</div>
 					</aside>
 				</div>
@@ -1150,7 +1110,7 @@ function Support() {
 								</h3>
 								<p className="max-w-md text-[15px] leading-relaxed text-emerald-950/75">
 									Try one word, like “income” instead of “income certificate”,
-									or prepare a question using the contact draft above.
+									or write to us.
 								</p>
 								<div className="flex flex-wrap gap-3">
 									<button
@@ -1170,7 +1130,7 @@ function Support() {
 										}
 										className="cursor-pointer rounded-full bg-emerald-800 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-900"
 									>
-										Ask the team
+										Write to us
 									</button>
 								</div>
 							</div>

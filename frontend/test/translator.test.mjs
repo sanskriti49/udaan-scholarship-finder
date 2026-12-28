@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createTitleTranslator, SUPPORTED_LANGUAGES, getLanguageName, getTranslationLink, getTranslationErrorMessage } from "../src/utils/translator.js";
+import { createTitleTranslator, withTranslationRetry, SUPPORTED_LANGUAGES, getLanguageName, getTranslationLink, getTranslationErrorMessage } from "../src/utils/translator.js";
 import { INDIAN_STATES, UNION_TERRITORIES, ALL_INDIAN_DOMICILES, findDomicile } from "../src/utils/indianStates.js";
 
 test("indianStates: contains exactly 28 states and 8 union territories", () => {
@@ -116,4 +116,34 @@ test("network and timeout errors have useful recovery messages", () => {
 	assert.match(getTranslationErrorMessage({ code: "ECONNABORTED", message: "timeout of 12000ms exceeded" }), /took too long/);
 	assert.equal(getTranslationErrorMessage({ response: { data: { message: "Please try another language" } } }), "Please try another language");
 	assert.match(getTranslationErrorMessage(null), /unavailable/);
+});
+
+const providerError = code => Object.assign(new Error("failed"), { response: { status: 503, data: { code } } });
+
+test("a passing provider failure is retried automatically until it succeeds", async () => {
+	let count = 0; const waits = [];
+	const request = withTranslationRetry(async () => { if (++count < 3) throw providerError("TRANSLATION_UNAVAILABLE"); return result(); }, { delays: [5, 10], wait: async ms => { waits.push(ms); } });
+	assert.equal((await request(input)).status, "translated");
+	assert.equal(count, 3); assert.deepEqual(waits, [5, 10]);
+});
+
+test("retries stop at the limit, after the deadline, and for failures that would only repeat", async () => {
+	const attempts = async (code, options = {}) => {
+		let count = 0;
+		await assert.rejects(withTranslationRetry(async () => { count++; throw providerError(code); }, { delays: [1, 1], wait: async () => {}, ...options })(input));
+		return count;
+	};
+	assert.equal(await attempts("TRANSLATION_TIMEOUT"), 3);
+	assert.equal(await attempts("UNSUPPORTED_LANGUAGE"), 1);
+	assert.equal(await attempts("TRANSLATION_DISABLED"), 1);
+	let clock = 0;
+	assert.equal(await attempts("TRANSLATION_TIMEOUT", { giveUpAfterMs: 10, now: () => (clock += 20) }), 1);
+});
+
+test("closing the panel during a retry wait cancels it without another request", async () => {
+	let count = 0; const controller = new AbortController();
+	const pending = withTranslationRetry(async () => { count++; throw providerError("TRANSLATION_BUSY"); }, { delays: [5000] })(input, controller.signal);
+	setTimeout(() => controller.abort(), 5);
+	await assert.rejects(pending, { name: "AbortError" });
+	assert.equal(count, 1);
 });

@@ -9,7 +9,7 @@ const ids = (items) => items.map((item) => item.id);
 
 test("views separate confirmed, uncertain and unsuitable results", () => {
 	const results = [card("a", { eligibility: { status: "eligible" } }), card("b"), card("c", { eligibility: { status: "ineligible" } })];
-	assert.deepEqual(viewCounts(results, NO_FILTERS), { matches: 2, eligible: 1, needs_info: 1, ineligible: 1 });
+	assert.deepEqual(viewCounts(results, NO_FILTERS), { matches: 2, eligible: 1, needs_info: 1, past: 0, ineligible: 1 });
 });
 
 test("a filter keeps listings that do not state the value unless asked not to", () => {

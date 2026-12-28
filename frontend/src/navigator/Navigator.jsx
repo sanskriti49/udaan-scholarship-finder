@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import {
 	ArrowUpRight,
 	Check,
@@ -15,6 +15,8 @@ import ResearchDesk from "./ResearchDesk";
 import Investigation from "./Investigation";
 import ResearchPlan from "./ResearchPlan";
 import useNavigator from "./useNavigator";
+import useApplicant from "./useApplicant";
+import { clearGuestDraft, readGuestDraft } from "./guestDraft";
 import useDiscovery from "./discovery/useDiscovery";
 import DiscoveryForm from "./discovery/DiscoveryForm";
 import DiscoveryResults from "./discovery/DiscoveryResults.jsx";
@@ -26,11 +28,13 @@ import "./investigation-workspace.css";
 import "./research-notebook.css";
 import "./navigator-desk.css";
 import "./discovery/discovery.css";
+import "./navigator-assistant.css";
+import "./navigator-ask.css";
 
 const STEPS = [
-	["/navigator/ask", "01", "Ask a question"],
-	["/navigator/investigation", "02", "Research"],
-	["/navigator/plan", "03", "Your findings"],
+	["/navigator/ask", "Ask"],
+	["/navigator/investigation", "We check"],
+	["/navigator/plan", "Your answer"],
 ];
 
 export default function Navigator() {
@@ -39,6 +43,7 @@ export default function Navigator() {
 		<NavigatorPages
 			key={user?._id || user?.id || user?.email || "guest"}
 			signedIn={Boolean(user)}
+			name={user?.name?.trim().split(/\s+/)[0] ?? ""}
 		/>
 	);
 }
@@ -46,14 +51,14 @@ export default function Navigator() {
 const RESEARCH_PAGE = /^\/navigator\/(?:ask|investigation|plan)\/?$/;
 
 /** Search is the front door. Question research is a separate workspace that only runs when opened. */
-function NavigatorPages({ signedIn }) {
+function NavigatorPages({ signedIn, name }) {
 	const { pathname, search } = useLocation();
 	const discovery = useDiscovery({ signedIn });
 	// Older links and bookmarks opened a research run from the first page.
 	if (/^\/navigator\/?$/.test(pathname) && new URLSearchParams(search).has("run"))
 		return <Navigate to={`/navigator/investigation${search}`} replace />;
 	return RESEARCH_PAGE.test(pathname) ? (
-		<NavigatorWorkspace signedIn={signedIn} />
+		<NavigatorWorkspace signedIn={signedIn} name={name} />
 	) : (
 		<DiscoveryPages discovery={discovery} />
 	);
@@ -66,7 +71,7 @@ function ModeSwitch({ research = false }) {
 				<Search size={16} aria-hidden="true" /> Find scholarships
 			</Link>
 			<Link to="/navigator/ask" aria-current={research ? "page" : undefined}>
-				<MessageCircleQuestion size={16} aria-hidden="true" /> Research a question
+				<MessageCircleQuestion size={16} aria-hidden="true" /> Ask a question
 			</Link>
 		</nav>
 	);
@@ -77,6 +82,8 @@ function usePageHeading(rootRef, title, pathname) {
 	useEffect(() => {
 		const previousTitle = document.title;
 		document.title = `${title} · Navigator · Udaan`;
+		// Each step is a new page, so it starts at the top like one.
+		window.scrollTo(0, 0);
 		const heading = rootRef.current?.querySelector("h1");
 		if (heading) {
 			heading.tabIndex = -1;
@@ -121,30 +128,26 @@ function LostPage() {
 	);
 }
 
-function NavigatorWorkspace({ signedIn }) {
+function NavigatorWorkspace({ signedIn, name }) {
 	const rootRef = useRef(null),
 		{ pathname, search } = useLocation();
 	const runId = new URLSearchParams(search).get("run");
 	const research = useNavigator({ signedIn, runId });
-	const [draft, setDraft] = useState({
-		goal: "",
-		includeProfile: false,
-		profile: {
-			educationLevel: "",
-			state: "",
-			familyIncome: "",
-			percentage: "",
-		},
-	});
+	const [guestDraft] = useState(() => (signedIn ? readGuestDraft() : null));
+	const [draft, setDraft] = useState({ goal: guestDraft?.goal ?? "" });
+	const applicant = useApplicant({ signedIn, initial: guestDraft?.details });
+	useEffect(() => {
+		if (signedIn) clearGuestDraft();
+	}, [signedIn]);
 
 	usePageHeading(
 		rootRef,
-		pathname.endsWith("/investigation") ? "Investigation" : pathname.endsWith("/plan") ? "Research plan" : "Your brief",
+		pathname.endsWith("/investigation") ? "Checking" : pathname.endsWith("/plan") ? "Your answer" : "Ask a question",
 		pathname,
 	);
 
 	const query = research.run ? `?run=${research.run.runId}` : "";
-	const common = { research, signedIn, query };
+	const common = { research, signedIn, query, applicant };
 	const activeIndex = pathname.endsWith("/plan")
 		? 2
 		: pathname.endsWith("/investigation")
@@ -155,28 +158,19 @@ function NavigatorWorkspace({ signedIn }) {
 		<main className={`nv-root ud-root nv-explorer nv-page-${activeIndex}`} id="navigator-main" ref={rootRef}>
 			<PageStyles />
 			<div className="nv-shell">
-				<ModeSwitch research />
-				<nav className="nv-page-nav nvd-stepper" aria-label="Navigator pages">
-					{STEPS.map(([path, number, label], index) => (
-						<NavLink
-							key={path}
-							to={`${path}${path === "/navigator/ask" ? "" : query}`}
-							end
-							className={({ isActive }) =>
-								`nvd-step${isActive ? " active is-active" : ""}${(index === 0 && research.run || index === 1 && research.run?.plan) && index < activeIndex ? " is-done" : ""}`
-							}
-						>
-							<span className="nvd-step-num">
-									{(index === 0 && research.run || index === 1 && research.run?.plan) && index < activeIndex ? (
-									<Check size={14} aria-hidden="true" />
-								) : (
-									number
-								)}
-							</span>
-							<span className="nvd-step-label">{label}<small aria-hidden="true">{["Make it yours", "Follow the clues", "Your next move"][index]}</small></span>
-						</NavLink>
-					))}
-				</nav>
+				<div className="nva-top">
+					<ModeSwitch research />
+					<nav className="nva-steps" aria-label="Your question, step by step">
+						{STEPS.map(([path, label], index) => {
+							const done = index < activeIndex, ready = index === 0 || (research.run && (index === 1 || research.run.plan));
+							const inner = <><span aria-hidden="true">{done ? <Check size={13} strokeWidth={3} /> : index + 1}</span>{label}</>;
+							const state = index === activeIndex ? "is-now" : done ? "is-done" : "";
+							return ready
+								? <Link key={path} to={`${path}${index ? query : ""}`} className={state} aria-current={index === activeIndex ? "step" : undefined}>{inner}</Link>
+								: <span key={path} className={state} aria-current={index === activeIndex ? "step" : undefined}>{inner}</span>;
+						})}
+					</nav>
+				</div>
 
 				{research.available === false && (
 					<div className="nv-connection-card" role="alert">
@@ -185,13 +179,13 @@ function NavigatorWorkspace({ signedIn }) {
 							<strong>
 								{["initializing", "offline"].includes(research.connectionState)
 									? "Connecting to Udaan…"
-									: "Research is unavailable"}
+									: "Questions are unavailable right now"}
 							</strong>
 							<p>
 								{research.error ||
 									(research.connectionState === "initializing"
-										? "Reconnecting to saved scholarships. You can write your question while we connect."
-										: "The service is unavailable right now. Your saved questions have not been deleted.")}
+										? "This takes a few seconds. You can write your question while we connect."
+										: "Your saved questions are safe. You can still find scholarships without asking a question.")}
 							</p>
 						</div>
 						<button
@@ -215,7 +209,7 @@ function NavigatorWorkspace({ signedIn }) {
 							<p>{research.error}</p>
 							{research.run && (
 								<button type="button" onClick={research.refresh}>
-									Refresh saved progress
+									Check again
 								</button>
 							)}
 						</div>
@@ -226,7 +220,7 @@ function NavigatorWorkspace({ signedIn }) {
 					<Route
 						path="ask"
 						element={
-							<ResearchDesk {...common} draft={draft} setDraft={setDraft} />
+							<ResearchDesk {...common} name={name} draft={draft} setDraft={setDraft} />
 						}
 					/>
 					<Route path="investigation" element={<Investigation {...common} />} />
@@ -242,7 +236,8 @@ function NavigatorWorkspace({ signedIn }) {
 					<summary>
 						<BookOpen size={15} /> How answers & privacy work
 					</summary>
-					<p>Your question and selected excerpts go to {providerLabel(research.run?.provider ?? research.provider)}. Notes are private to your account and expire after seven days. Confirm eligibility and dates with the scholarship provider.</p>
+					<p>Your question, the details you chose to use and short extracts from official pages go to {providerLabel(research.run?.provider ?? research.provider)} to prepare your answer. Your family income is sent only as a range. Your name, email and other account details are not sent.</p>
+					<p>Answers are private to your account and deleted after seven days. Always confirm eligibility and dates with the scholarship provider.</p>
 					{(research.run?.provider ?? research.provider) === "gemini" && (
 						<p>
 							Google’s free API tier can use submitted content to improve its

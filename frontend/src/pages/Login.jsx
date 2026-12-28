@@ -196,16 +196,18 @@ function LoginContent() {
 						Welcome back
 					</h1>
 					<p className="text-xs sm:text-sm text-emerald-950/90 mb-4 sm:mb-5 leading-relaxed">
-						Sign in to keep your scholarship shortlist and manage your alerts.
+						Sign in to see your saved scholarships, details and reminders.
 					</p>
 					<AuthReturnNote />
 
 					<form onSubmit={handleSubmit} className="space-y-3 sm:space-y-3.5">
 						<div className="space-y-1">
-							<label className="text-[13.5px] font-semibold text-emerald-900/90">
+							<label htmlFor="login-email" className="text-sm font-semibold text-emerald-900/90">
 								Email address
 							</label>
 							<input
+								id="login-email"
+								autoComplete="email"
 								type="email"
 								placeholder="student@example.com"
 								required
@@ -217,18 +219,20 @@ function LoginContent() {
 
 						<div className="space-y-1">
 							<div className="flex items-center justify-between">
-								<label className="text-[13.5px] font-semibold text-emerald-900/90">
+								<label htmlFor="login-password" className="text-sm font-semibold text-emerald-900/90">
 									Password
 								</label>
 								<Link
 									to="/support"
 									className="text-[13.5px] text-emerald-700 font-semibold hover:text-emerald-800 hover:underline"
 								>
-									Need sign-in help?
+									Can’t sign in?
 								</Link>
 							</div>
 							<div className="relative">
 								<input
+								id="login-password"
+								autoComplete="current-password"
 									type={showPassword ? "text" : "password"}
 									placeholder="Enter your password"
 									required
@@ -241,7 +245,7 @@ function LoginContent() {
 								<button
 									type="button"
 									onClick={() => setShowPassword((p) => !p)}
-									className="absolute right-3 top-1/2 -translate-y-1/2 text-forest-900/35 hover:text-forest-900/70 cursor-pointer transition"
+									className="absolute right-3 top-1/2 -translate-y-1/2 text-forest-900/60 hover:text-forest-900/70 cursor-pointer transition"
 									aria-label={showPassword ? "Hide password" : "Show password"}
 								>
 									{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -280,7 +284,7 @@ function LoginContent() {
 
 					<div className="flex items-center gap-3 my-3.5 sm:my-4">
 						<div className="flex-1 h-px bg-forest-900/10" />
-						<span className="text-[11px] text-forest-900/40 font-semibold tracking-wide uppercase">
+						<span className="text-xs text-forest-900/60 font-semibold tracking-wide uppercase">
 							or
 						</span>
 						<div className="flex-1 h-px bg-forest-900/10" />
@@ -288,7 +292,7 @@ function LoginContent() {
 
 					<GoogleButton onClick={handleGoogleClick} loading={googleLoading} />
 
-					<p className="text-center text-xs text-forest-900/60 mt-3.5 sm:mt-4">
+					<p className="text-center text-sm text-forest-900/75 mt-3.5 sm:mt-4">
 						Don't have an account?{" "}
 						<Link
 							to={authDestination("/signup", searchParams.get("redirect"))}
@@ -327,18 +331,18 @@ function LoginContent() {
 
 					<div className="mt-4 text-center space-y-1">
 						<h2 className="font-georgia text-2xl xl:text-[1.75rem] leading-snug text-white">
-							Every scholarship, verified at the source.
+							Your scholarships, all in one place.
 						</h2>
-						<p className="text-xs xl:text-sm text-mint-100/70 leading-relaxed max-w-xs mx-auto">
-							Official circulars, automated eligibility checks, and deadline
-							tracking for Indian colleges and universities.
+						<p className="text-xs xl:text-sm text-mint-100/85 leading-relaxed max-w-xs mx-auto">
+							Your saved scholarships, your details and your deadline
+							reminders, ready when you come back.
 						</p>
 					</div>
 				</div>
 
-				<div className="relative flex items-center justify-center gap-2 text-mint-100/50 text-xs">
+				<div className="relative flex items-center justify-center gap-2 text-mint-100/80 text-xs">
 					<Sparkles size={13} />
-					<span>Your shortlist, ready when you are.</span>
+					<span>Free for students. No agents, no fees.</span>
 				</div>
 			</div>
 		</div>

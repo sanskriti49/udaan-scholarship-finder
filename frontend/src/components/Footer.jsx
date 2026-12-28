@@ -11,11 +11,11 @@ import { authDestination } from "../utils/authNavigation";
 
 const CATALOG = [
 	{ label: "All scholarships", path: "/scholarships" },
-	{ label: "Scholarship Navigator", path: "/navigator" },
-	{ label: "Government schemes", path: "/scholarships?category=Government" },
+	{ label: "Find what fits me", path: "/navigator" },
+	{ label: "Government scholarships", path: "/scholarships?category=Government" },
 	{ label: "Scholarships for women", path: "/scholarships?category=Women" },
 	{ label: "STEM scholarships", path: "/scholarships?category=STEM" },
-	{ label: "Recent updates", path: "/scholarships?hasChanges=true" },
+	{ label: "Recently updated", path: "/scholarships?hasChanges=true" },
 ];
 
 const PORTALS = [
@@ -230,7 +230,7 @@ export default function Footer() {
 										to="/scholarships"
 										className={`group flex min-h-14 items-center justify-between gap-3 py-2.5 font-georgia text-2xl ${FOCUS_DARK}`}
 									>
-										Find a scholarship
+										Browse scholarships
 										<span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d5b36a] text-[#0f2c22] transition-transform duration-300 group-hover:rotate-45 motion-reduce:transform-none">
 											<ArrowUpRight size={18} aria-hidden="true" />
 										</span>
@@ -238,10 +238,10 @@ export default function Footer() {
 								</li>
 								<li className={ROW}>
 									<Link
-										to="/eligibility"
+										to="/navigator"
 										className={`group flex min-h-12 items-center justify-between gap-3 py-2.5 text-[15px] font-medium text-[#f6f2e7]/90 transition-colors hover:text-white ${FOCUS_DARK}`}
 									>
-										Check your eligibility
+										See what fits you
 										<ArrowRight
 											size={16}
 											className="shrink-0 transition-transform group-hover:translate-x-1 motion-reduce:transform-none"
@@ -254,7 +254,7 @@ export default function Footer() {
 										to="/how-to-apply"
 										className={`group flex min-h-12 items-center justify-between gap-3 py-2.5 text-[15px] font-medium text-[#f6f2e7]/90 transition-colors hover:text-white ${FOCUS_DARK}`}
 									>
-										New here? Start with the basics
+										New here? See how to apply
 										<ArrowRight
 											size={16}
 											className="shrink-0 transition-transform group-hover:translate-x-1 motion-reduce:transform-none"
@@ -271,9 +271,8 @@ export default function Footer() {
 					<div className="lg:col-span-4">
 						<Logo size="md" tagline="A little help for your next big step." />
 						<p className="mt-5 max-w-xs text-sm leading-relaxed text-[#4a5f54]">
-							For the dreamers, the doers, and everyone still finding their way.
-							Discover scholarships, explore possibilities, and take your next
-							step with a little more confidence.
+							We help students in India find scholarships, understand the rules
+							and get ready to apply.
 						</p>
 					</div>
 
@@ -291,9 +290,9 @@ export default function Footer() {
 							</ul>
 						</FooterColumn>
 
-						<FooterColumn title="Your toolkit">
+						<FooterColumn title="Check and prepare">
 							<ul>
-								{PUBLIC_TOOLS.map((item) => (
+								{PUBLIC_TOOLS.filter((item) => item.path !== "/resources").map((item) => (
 									<FooterLink key={item.path} to={item.path}>
 										{item.label}
 									</FooterLink>
@@ -301,7 +300,7 @@ export default function Footer() {
 							</ul>
 						</FooterColumn>
 
-						<FooterColumn title="Learn & prepare">
+						<FooterColumn title="Guides and help">
 							<ul>
 								{PUBLIC_GUIDES.map((item) => (
 									<FooterLink key={item.path} to={item.path}>
@@ -311,10 +310,10 @@ export default function Footer() {
 							</ul>
 						</FooterColumn>
 
-						<FooterColumn title={user ? "Your account" : "Make it yours"}>
+						<FooterColumn title="Your account">
 							{!user && (
 								<p className="-mt-1 mb-2 text-[13px] leading-relaxed text-[#4a5f54]">
-									Sign in to save your shortlist and manage alerts.
+									Sign in to save your shortlist and get deadline reminders.
 								</p>
 							)}
 							<ul>
@@ -371,7 +370,7 @@ export default function Footer() {
 							id="footer-portals"
 							className="font-georgia text-3xl leading-tight"
 						>
-							Go to the source
+							Official websites
 						</h2>
 						<p className="mt-2 text-sm leading-relaxed text-[#4a5f54]">
 							Official scholarship portals. Each one opens in a new tab.

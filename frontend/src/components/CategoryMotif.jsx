@@ -1,7 +1,4 @@
-import { CornerPeeker, CoinHugger } from "./AnimatedIllustrations";
-import { Sparkles, CheckCircle2 } from "lucide-react";
-
-
+import { Sparkles } from "lucide-react";
 import { getCategoryTheme } from "../utils/categoryThemes.js";
 
 export function CategoryMotifIcon({ category, size = 28, className = "" }) {
@@ -510,7 +507,7 @@ export function CategoryBadge({
 	const theme = getCategoryTheme(category);
 	const sizeStyles =
 		{
-			sm: "text-[11px] px-2.5 py-0.5 gap-1.5",
+			sm: "text-xs px-2.5 py-0.5 gap-1.5",
 			md: "text-xs px-3 py-1 gap-2",
 			lg: "text-sm px-4 py-1.5 gap-2.5",
 		}[size] || "text-xs px-3 py-1 gap-2";
@@ -570,17 +567,19 @@ export function CategoryCardHeader({
 						className="text-xs font-extrabold uppercase tracking-wider truncate"
 						style={{ color: theme.colors.text }}
 					>
-						{category || "Scholarship"}
+						{category || sourceType || "Scholarship"}
 					</span>
-					<span className="text-[11px] font-semibold text-emerald-950/60 leading-none truncate">
-						{sourceType || "Verified Scheme"}
-					</span>
+					{category && sourceType && (
+						<span className="text-xs font-semibold text-emerald-950/70 leading-tight truncate">
+							{sourceType}
+						</span>
+					)}
 				</div>
 			</div>
 
 			<div className="relative z-10 flex items-center gap-2 shrink-0">
 				{hasChanges && (
-					<span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-emerald-950/20 bg-yellow-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-950 shadow-2xs">
+					<span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-emerald-950/20 bg-yellow-200 px-2.5 py-0.5 text-xs font-bold text-emerald-950 shadow-2xs">
 						<Sparkles size={11} className="text-amber-800 shrink-0" />
 						Updated
 					</span>
@@ -796,117 +795,6 @@ export function EmptyFilterIllustration({ size = 110, className = "" }) {
 			/>
 			<circle cx="62" cy="64" r="3.5" fill="#022C22" />
 		</svg>
-	);
-}
-
-export function ScholarshipsHeroCluster() {
-	return (
-		<div className="relative w-full max-w-md mx-auto select-none">
-			<div className="absolute inset-0 transform -rotate-3 translate-x-2 translate-y-3 rounded-2xl border-[1.5px] border-emerald-950/30 bg-[#FEF9EE] p-5 shadow-xs transition-transform duration-300 hover:-rotate-1">
-				<div className="flex items-center justify-between border-b border-dashed border-emerald-950/20 pb-2">
-					<span className="text-[11px] font-extrabold uppercase tracking-wider text-[#78350F]">
-						NSP & State Gazette Registry
-					</span>
-					<span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-100/90 px-2 py-0.5 rounded-full border border-emerald-300/60">
-						<CheckCircle2 size={10} className="text-emerald-700" />
-						<span>Active</span>
-					</span>
-				</div>
-			</div>
-
-			<div className="relative rounded-2xl border-[2px] border-emerald-950 bg-white p-5 sm:p-6 shadow-[5px_5px_0px_0px_rgba(2,44,34,1)] transition-transform duration-200 hover:-translate-y-1">
-				<div className="absolute -top-5 right-14 hidden sm:block pointer-events-none z-30">
-					<CornerPeeker size={44} />
-				</div>
-
-				<div className="flex items-center justify-between pb-3 border-b-[1.5px] border-emerald-950/15">
-					<div className="flex items-center gap-2">
-						<div className="w-8 h-8 rounded-lg border-[1.5px] border-[#047857] bg-[#F0FDF9] flex items-center justify-center shadow-2xs">
-							<CategoryMotifIcon category="STEM" size={19} />
-						</div>
-						<div>
-							<p className="text-xs font-extrabold uppercase tracking-wider text-[#064E3B]">
-								Merit & STEM
-							</p>
-							<p className="text-[11px] font-semibold text-emerald-950/60 leading-none">
-								Central Sector (CSSS)
-							</p>
-						</div>
-					</div>
-					<span className="rounded-full bg-yellow-200 border-[1.5px] border-emerald-950/20 px-2.5 py-0.5 text-xs font-bold text-emerald-950">
-						Closes Oct 31
-					</span>
-				</div>
-
-				<div className="mt-4">
-					<h3 className="ud-display text-lg sm:text-xl font-bold text-emerald-950 leading-snug">
-						National Higher Education Merit Fellowship
-					</h3>
-					<p className="text-xs font-medium text-emerald-950/60 mt-0.5">
-						Ministry of Education · Govt of India
-					</p>
-				</div>
-
-				<div className="mt-4 rounded-xl border-[1.5px] border-emerald-950/15 bg-emerald-50/80 p-3.5 flex items-center justify-between">
-					<div className="flex items-center gap-2">
-						<CoinHugger size={38} className="shrink-0 hidden xs:block" />
-						<div>
-							<p className="text-[11px] font-bold uppercase tracking-wider text-emerald-950/55">
-								Direct Benefit Transfer
-							</p>
-							<p className="ud-display text-2xl font-extrabold text-emerald-950">
-								₹50,000{" "}
-								<span className="text-xs font-bold text-emerald-950/60 font-sans">
-									/ year
-								</span>
-							</p>
-						</div>
-					</div>
-					<div className="text-right">
-						<span className="inline-flex items-center gap-1 rounded-full bg-emerald-800 text-white text-[11px] font-bold px-2.5 py-1">
-							100% Genuine
-						</span>
-					</div>
-				</div>
-
-				<div className="mt-4 space-y-1.5 pt-1">
-					<div className="flex items-center gap-2 text-xs font-semibold text-emerald-950/75">
-						<span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-							✓
-						</span>
-						<span>80th+ Percentile in Class 12 Boards</span>
-					</div>
-					<div className="flex items-center gap-2 text-xs font-semibold text-emerald-950/75">
-						<span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-							✓
-						</span>
-						<span>Family Gross Income under ₹4.50 LPA</span>
-					</div>
-					<div className="flex items-center gap-2 text-xs font-semibold text-emerald-950/75">
-						<span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-							✓
-						</span>
-						<span>No agent fees · Zero commercial links</span>
-					</div>
-				</div>
-			</div>
-
-			<div className="absolute -top-4 -right-4 z-20 hidden sm:block">
-				<div className="rounded-full border-[1.5px] border-emerald-950 bg-[#FEF9EE] px-3.5 py-1 shadow-sm transform rotate-6">
-					<span className="text-xs font-extrabold text-[#78350F] tracking-wide">
-						★ 50+ VERIFIED
-					</span>
-				</div>
-			</div>
-
-			<div className="absolute -bottom-3 -left-3 z-20 hidden sm:block">
-				<div className="rounded-full border-[1.5px] border-emerald-950 bg-white px-3.5 py-1 shadow-sm transform -rotate-3">
-					<span className="text-xs font-extrabold text-emerald-950 tracking-wide">
-						LIVE DAILY SCANS
-					</span>
-				</div>
-			</div>
-		</div>
 	);
 }
 

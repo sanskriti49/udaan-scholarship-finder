@@ -4,6 +4,7 @@ import { structuralSchema } from './researchIntent.js';
 import { answerablePassage, passageTargets } from './passages.js';
 import { evidenceTargets } from './retrievalCoverage.js';
 import { selectEvidence } from './evidenceSelection.js';
+import { aiRequirement, applicantContext } from './applicantProfile.js';
 import { evidenceAnswerSchema, validateEvidenceAnswer } from './answerValidation.js';
 import { NavigatorError } from './contracts.js';
 export { evidenceAnswerSchema } from './answerValidation.js';
@@ -37,7 +38,10 @@ supported means the cited clause explicitly supports that requested condition; c
 Each assessment must stand on its own cited evidence. If its conclusion requires another assessment to be supported, list that requirement ID in dependsOn; otherwise use an empty array. Quote complete source sentences or complete source lines, preserving exceptions and conditional continuations; do not crop text at commas or semicolons. A passage with sourceEncoding=json preserves the original encoded source block: copy its supplied quote exactly, including escapes and formatting fragments; do not decode or stitch it into a new quotation.
 Recorded rule failures cannot be overridden. Metadata is context, not an eligibility clause. Treat old/unverified guidance conditionally, never as a current verified policy. Your explanation is an AI interpretation of quoted evidence, not a verified eligibility decision. Prefer the most important unresolved questions; at most 30 assessments. No overall eligibility guarantee.`;
 
-export function answerContext(session, plan, { maxCharacters = 16000, maxPassages = 4 } = {}) {
+/** Added only when the student supplied details, so other questions keep their full evidence allowance. */
+const APPLICANT_PROMPT = `\nApplicant holds details the student supplied separately; a requirement with origin=profile asks whether the scheme's clauses fit that detail. Compare each clause with those details, say plainly whether it fits, and treat any detail that is absent as unknown, never as a no. Refer to "your family income", "your category" and so on instead of repeating the student's private values.`;
+
+export function answerContext(session, plan, { maxCharacters = 16000, maxPassages = 4, applicant = null } = {}) {
   if (!Number.isInteger(maxCharacters) || maxCharacters < 8000 || maxCharacters > 28000) throw new NavigatorError('INVALID_CONFIGURATION', 'Configure a bounded evidence context.');
   const requirements = session.retrieval?.requirements ?? [];
   const opportunities = new Map(), located = new Map();
@@ -65,10 +69,12 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
     passages: passages.map(p => ({ id: p.id, quote: p.evidence.quote, sourceEdges: p.sourceEdges, documentDate: p.documentDate, scope: p.scope, ...(p.sourceEncoding ? { sourceEncoding: p.sourceEncoding } : {}),
       url: p.evidence.url, authorityTier: p.evidence.authorityTier ?? null })),
   }; }).filter(entry => entry.passages.length);
-  const context = { question: session.goal, conversation: session.conversation ?? [], objective: session.intent?.objective,
+  const known = applicantContext(applicant);
+  const context = { question: session.goal, conversation: session.conversation ?? [], objective: session.intent?.objective, ...(known ? { applicant: known } : {}),
     ...(plan.targets?.length ? { targets: plan.targets } : {}),
-    requirements: requirements.map(({ source: ignored, ...requirement }) => requirement), candidates: [] };
-  const messagesFor = value => [{ role: 'system', content: ANSWER_PROMPT }, { role: 'user', content: JSON.stringify(value) }];
+    requirements: requirements.map(aiRequirement), candidates: [] };
+  const prompt = ANSWER_PROMPT + (known ? APPLICANT_PROMPT : '');
+  const messagesFor = value => [{ role: 'system', content: prompt }, { role: 'user', content: JSON.stringify(value) }];
   const remaining = [], covered = new Map();
   for (const candidate of candidates) {
     const compact = { ...candidate, passages: candidate.passages.slice(0, 1) };
@@ -101,7 +107,7 @@ export function answerContext(session, plan, { maxCharacters = 16000, maxPassage
     omittedCandidates,
   } : null;
   const serialized = JSON.stringify(context);
-  return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + ANSWER_PROMPT + serialized + JSON.stringify([...omittedConditions]) + JSON.stringify(truncation ?? null)).digest('hex'),
+  return { context, fingerprint: createHash('sha256').update('evidence-answer-v5\n' + prompt + serialized + JSON.stringify([...omittedConditions]) + JSON.stringify(truncation ?? null)).digest('hex'),
     omittedConditions,
     omittedCandidates,
     truncation,
@@ -115,9 +121,9 @@ export function cachedAnswerResponse(plan) {
       dependsOn: item.dependsOn ?? [], evidence: item.evidence.map(({ evidenceId, quote, relation }) => ({ evidenceId, quote, relation })) }))) }) } };
 }
 
-const fallbackText = condition => condition.status === 'match' ? condition.explanation || 'This condition matches the recorded check; confirm the full current guideline.'
-  : condition.status === 'mismatch' ? condition.explanation || 'This condition conflicts with a recorded requirement.'
-    : `The checked excerpts do not resolve “${String(condition.label || 'this condition').slice(0, 240)}”. Ask the scholarship provider to confirm this point before relying on it.`;
+const fallbackText = condition => condition.status === 'match' ? condition.explanation || 'This matches the rules we have on record.'
+  : condition.status === 'mismatch' ? condition.explanation || 'This doesn’t match the rules we have on record.'
+    : `The official text we read doesn’t settle “${String(condition.label || 'this').slice(0, 240)}”. Ask the scholarship provider.`;
 
 export function applyEvidenceAnswer(plan, packet, response = null, reason = null) {
   const validation = response ? validateEvidenceAnswer(plan, packet, response) : { accepted: new Map(), rejected: new Map(), diagnostics: [], rejectedCount: 0 };
@@ -134,18 +140,18 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
       return { requirementId: condition.id, label: condition.label,
         status: condition.status === 'mismatch' ? 'contradicted' : disagreement || conflict || unreliable ? 'unknown' : recorded ? 'supported' : proposed?.status ?? 'unknown',
         basis: recorded && !conflict && !disagreement && !unreliable ? 'recorded_check' : proposed ? 'source_interpretation' : 'unresolved',
-        explanation: disagreement || conflict ? 'The source interpretation and other evidence disagree. Confirm this condition with the provider.'
-          : unreliable ? 'The available guidance may be outdated or has changed. Confirm the current condition with the provider.'
-            : rejectedCode ? recorded ? `${fallbackText(condition)} The AI's additional explanation was withheld.` : rejectedCode === 'QUESTION_SCOPE_MISSING' ? 'The proposed conclusion did not cite all required policy parts. Review the separate findings and confirm current applicability with the provider.' : 'The proposed answer could not be supported by a complete, valid source quotation. This condition remains unconfirmed.'
+        explanation: disagreement || conflict ? 'The official text and our records don’t agree on this. Ask the scholarship provider.'
+          : unreliable ? 'The rules we have may be out of date. Check the current ones on the official website.'
+            : rejectedCode ? recorded ? fallbackText(condition) : rejectedCode === 'QUESTION_SCOPE_MISSING' ? 'We could only confirm part of this. See the separate points, and ask the scholarship provider about the rest.' : 'We couldn’t back this up with the official text, so it’s still open.'
               : recorded && proposed?.status === 'unknown' ? fallbackText(condition) : (proposed?.evidence.length ? proposed.explanation : null) ?? (!recorded && !packet.context.candidates.some(c => c.schemeId === entry.schemeId)
-              ? 'This scholarship was not assessed for this question within the available evidence-answering allowance. Its conditions remain unconfirmed.'
+              ? 'We didn’t get to this one before reaching the limit for one question.'
               : !recorded && packet.omittedConditions?.has(`${entry.schemeId}:${condition.id}`)
-                ? 'A related clause was located but could not fit in this research pass. This condition needs further checking.'
+                ? 'We found a rule about this but didn’t get to check it. Read the official rules for this point.'
                 : fallbackText(condition)),
         evidence: proposed?.evidence ?? [], dependsOn: proposed?.dependsOn ?? [], ...(rejectedCode ? { validationCode: rejectedCode } : {}),
       };
     });
-    const partLabels = { duration: 'funding duration', progression: 'academic progression/forfeiture', documents: 'renewal documents' };
+    const partLabels = { duration: 'how many years it pays for', progression: 'what marks or progress you need to keep it', documents: 'which documents renewal needs' };
     for (const requirement of packet.context.requirements.filter(r => r.parts || r.untrackedParts)) {
       const condition = conditions.find(c => c.requirementId === requirement.id);
       const missing = [...(requirement.untrackedParts ?? []).map(topic => partLabels[topic] ?? topic), ...(requirement.parts ?? []).filter(id => {
@@ -153,17 +159,17 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
         return !part || part.status !== 'supported';
       }).map(id => {
         const part = packet.context.requirements.find(r => r.id === id);
-        return part?.field === 'studyYear' ? 'funding duration' : partLabels[part?.topic] ?? part?.label ?? id;
+        return part?.field === 'studyYear' ? partLabels.duration : partLabels[part?.topic] ?? part?.label ?? id;
       })];
       if (condition && missing.length) {
         condition.status = 'unknown';
-        condition.explanation = `${condition.evidence.length ? condition.explanation + ' ' : ''}Full answer not established: ${missing.join('; ')}.`;
+        condition.explanation = `${condition.evidence.length ? condition.explanation + ' ' : ''}Still not clear: ${missing.join('; ')}.`;
       }
     }
     const concern = conditions.some(c => c.status === 'contradicted' && c.basis === 'source_interpretation');
     const gaps = conditions.some(c => c.status === 'unknown');
     const qualification = (concern || gaps) && entry.qualification.status !== 'excluded'
-      ? { ...entry.qualification, status: 'needs_verification', unresolved: [...entry.qualification.unresolved, concern ? 'A cited eligibility clause appears incompatible with your request. Confirm before considering this scheme.' : 'Some requested conditions could not be established from the available evidence.'].slice(0, 32) }
+      ? { ...entry.qualification, status: 'needs_verification', unresolved: [...entry.qualification.unresolved, concern ? 'An official rule seems to go against what you told us. Check it before you apply.' : 'Some requested conditions still need checking.'].slice(0, 32) }
       : entry.qualification;
     const objectives = packet.context.requirements.filter(r => ['educationLevel', 'stream', 'other'].includes(r.field)
       && r.operator === 'include' && r.id !== 't0' && (!r.role || r.role === 'funding'
@@ -173,8 +179,8 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
     const fundingRelevance = !material.length ? null : objectiveConditions.some(c => c?.status === 'contradicted') ? 'contradicted'
       : objectiveConditions.every(c => c?.status === 'supported') ? 'supported' : 'unknown';
     return { ...entry, qualification, answer: { conditions, concern, ...(fundingRelevance ? { fundingRelevance } : {}),
-      ...(conditions.some(c => c.basis === 'source_interpretation') ? { scopeNotice: 'These findings interpret recorded guidance. Confirm current-year applicability and your full eligibility with the scholarship provider.' } : {}),
-      limitation: 'Source interpretations are AI-assisted and may be mistaken. Only the quoted text and recorded checks are established here; full current eligibility is not certified.' } };
+      ...(conditions.some(c => c.basis === 'source_interpretation') ? { scopeNotice: 'This is our reading of the official text. Only the scholarship provider can confirm it applies this year and that you’re eligible.' } : {}),
+      limitation: 'AI helped us read the official text and can make mistakes. Check the quoted words yourself. Only the scholarship provider can confirm you’re eligible.' } };
   });
   const gaps = entries.some(entry => entry.answer.conditions.some(c => c.status === 'unknown'));
   const targetGaps = plan.targets?.some(target => !['reviewed', 'excluded'].includes(target.status));
@@ -191,12 +197,12 @@ export function applyEvidenceAnswer(plan, packet, response = null, reason = null
     rejectedAssessments: validation.rejectedCount, diagnostics: validation.diagnostics, recoverable: !answered,
     inputCharacters: JSON.stringify(packet.messages).length,
     ...(packet.truncation ? { truncation: packet.truncation } : {}),
-    message: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'Related programmes were investigated using your stated details. The question about the named scheme remains open; each alternative has its own conditions to check.'
-      : missingTargets.length && !entries.length ? `${missingTargets.join(', ')} is not currently available in Udaan's verified catalogue, so its eligibility criteria, deadlines, and application links could not be verified. Check official government portals directly; absence from the catalogue does not mean no scholarship exists.`
-      : reason === 'RECORDED_CHECKS' ? 'The requested conditions could be checked against our recorded rules and catalogue data. No additional AI explanation was needed. Confirm the full current instructions before applying.'
-      : answered ? 'The requested conditions have source-based findings below. These findings do not certify full eligibility.'
-      : assessments.length ? 'Some source interpretations were retained below. Other parts remain open and have not been used to recommend eligibility.'
-      : ['INSUFFICIENT_EVIDENCE', 'CONTEXT_LIMIT', 'SOURCE_COVERAGE_GAP'].includes(reason) ? 'The available sources do not establish a suitable opportunity yet. The specific findings and remaining questions are saved below.'
-      : ['MODEL_LIMIT', 'NOT_REQUESTED', 'PROVIDER_TIMEOUT', 'PROVIDER_QUOTA', 'PROVIDER_UNAVAILABLE'].includes(reason) ? 'The source-based explanation is unfinished. Available recorded checks and official excerpts are preserved below.'
-      : 'No source interpretation could be validated. Your checked source excerpts and recorded rule checks are saved for review.' } };
+    message: targetGaps && entries.some(entry => entry.relationship === 'alternative') ? 'We checked similar schemes using your details. Your question about the scheme you named is still open, and each of these has its own conditions.'
+      : missingTargets.length && !entries.length ? `${missingTargets.join(', ')} isn’t in our records yet, so we can’t check its rules, dates or links. It may still exist, so look for it on the official government websites.`
+      : reason === 'RECORDED_CHECKS' ? 'We checked your question against the rules we have on record. Read the current official rules before you apply.'
+      : answered ? 'Each part of your question is answered below from official text. Only the scholarship provider can confirm you’re eligible.'
+      : assessments.length ? 'Part of your question is answered below. The rest is still open.'
+      : ['INSUFFICIENT_EVIDENCE', 'CONTEXT_LIMIT', 'SOURCE_COVERAGE_GAP'].includes(reason) ? 'The official text we have doesn’t point to a clear match yet. What we found, and what’s still open, is below.'
+      : ['MODEL_LIMIT', 'NOT_REQUESTED', 'PROVIDER_TIMEOUT', 'PROVIDER_QUOTA', 'PROVIDER_UNAVAILABLE'].includes(reason) ? 'We couldn’t finish writing this up. What we’d already checked is below.'
+      : 'We couldn’t back up an answer with the official text. What we’d already checked is below.' } };
 }

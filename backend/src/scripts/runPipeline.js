@@ -1,5 +1,6 @@
 import "dotenv/config";
 import mongoose from "mongoose";
+import { databaseConnection } from "../config/db.js";
 import { createPipeline, runPipeline } from "../pipeline/service.js";
 import { MemoryStore } from "../pipeline/store/memoryStore.js";
 import { enabledSources, getSource } from "../pipeline/sources.js";
@@ -45,9 +46,14 @@ async function main() {
 		return reports;
 	}
 
-	await mongoose.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/udaan");
+	await databaseConnection.connect(process.env.MONGO_URI || "mongodb://127.0.0.1:27017/udaan");
 	await runMigrations();
-	const reports = await runPipeline({ sourceId: args.source, replay: Boolean(args.replay) });
+	const reports = await runPipeline({
+		sourceId: args.source,
+		replay: Boolean(args.replay),
+		// Refresh the catalogue without emailing students or admins about what changed.
+		...(args["no-notify"] ? { notify: false } : {}),
+	});
 	printReport(reports);
 	await mongoose.disconnect();
 	return reports;

@@ -81,3 +81,9 @@ export function formatDomicileLabel(value) {
 	const found = findDomicile(value);
 	return found ? found.label : (value || "Not specified");
 }
+
+/** True for a state or union territory. "All India" describes a scheme, not where someone lives. */
+export function isHomeState(value) {
+	const found = findDomicile(value);
+	return Boolean(found) && found.type !== "national";
+}

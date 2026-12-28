@@ -19,7 +19,7 @@ test('startup recovers after the short retry burst, including actual Mongoose se
     } });
   assert.equal(await database.connect(uri), 'connected');
   assert.equal(calls, 5);
-  assert.deepEqual(delays, [500, 1000, 5000, 10000]);
+  assert.deepEqual(delays, [250, 1000, 2000, 3000]);
   assert.equal(database.status().state, 'ready');
 });
 
@@ -35,12 +35,12 @@ test('recovery is finite, backoff is capped, concurrent callers cannot replenish
   assert.equal(first, database.connect(uri));
   await assert.rejects(first, { code: 'DATABASE_UNAVAILABLE' });
   await assert.rejects(database.connect(uri));
-  assert.equal(calls, 8);
-  assert.deepEqual(delays, [500, 1000, 5000, 10000, 20000, 30000, 30000]);
+  assert.equal(calls, 12);
+  assert.deepEqual(delays, [250, 1000, 2000, 3000, 4000, 5000, 10000, 15000, 20000, 30000, 30000]);
   assert.equal(database.status().lastFailure, 'network');
   assert.equal(database.status().retryable, false);
   assert.equal(database.status().nextRetryAt, null);
-  assert.ok(logs.at(-1).includes('network; 8 connection attempts'));
+  assert.ok(logs.at(-1).includes('network; 12 connection attempts'));
   assert.ok(!JSON.stringify(logs).includes('PRIVATE'));
 });
 
@@ -76,9 +76,9 @@ test('recovery exposes a safe next-attempt time and cancellation interrupts its 
   let release, calls = 0;
   const database = createDatabaseConnection({ env: {}, logger: quiet, now: () => Date.parse('2026-10-26T10:00:00Z'),
     sleep: async (ms, signal) => {
-      assert.equal(ms, 500); assert.equal(signal, controller.signal);
+      assert.equal(ms, 250); assert.equal(signal, controller.signal);
       assert.deepEqual(database.status(), { state: 'retrying', attempt: 1, retryable: true,
-        lastFailure: 'network', nextRetryAt: '2026-10-26T10:00:00.500Z' });
+        lastFailure: 'network', nextRetryAt: '2026-10-26T10:00:00.250Z' });
       await new Promise(resolve => { release = resolve; });
     }, connect: async () => { calls++; throw Object.assign(new Error(), { name: 'MongooseServerSelectionError' }); } });
   const result = database.connect(uri, { signal: controller.signal });
@@ -145,7 +145,7 @@ test('HTTP research recovers after delayed database availability with exactly on
   let release, calls = 0, bootstrap = 0, jobs = 0, runtime = 0, inference = 0, authenticated = 0, connected = false;
   const database = createDatabaseConnection({ env: {}, logger: quiet,
     connect: async () => { if (++calls <= 3) throw Object.assign(new Error(uri), { name: 'MongooseServerSelectionError' }); return true; },
-    sleep: async ms => { if (ms === 5000) await new Promise(resolve => { release = resolve; }); } });
+    sleep: async ms => { if (ms === 2000) await new Promise(resolve => { release = resolve; }); } });
   const readiness = createNavigatorReadiness();
   const initialization = readiness.initialize(async () => {
     await database.connect(uri); connected = true; bootstrap++; jobs++; runtime++;

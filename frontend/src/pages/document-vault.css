@@ -1,0 +1,6 @@
+.dv-status { display: inline-flex; width: 100%; max-width: 330px; padding: 3px; border: 1.5px solid rgba(2, 44, 34, .3); border-radius: 999px; background: #fff; }
+.dv-status button { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 0 12px; border-radius: 999px; color: rgba(2, 44, 34, .75); font-size: .875rem; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s; }
+.dv-status button:hover { background: #ecfdf5; color: #022c22; }
+.dv-status button[aria-pressed="true"] { background: #e3ebe5; color: #022c22; font-weight: 700; }
+.dv-status button[data-status="in_progress"][aria-pressed="true"] { background: #fef08a; }
+.dv-status button[data-status="ready"][aria-pressed="true"] { background: #065f46; color: #fff; }

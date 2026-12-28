@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { discoveryService } from "../../services/discoveryService";
 import { findDomicile } from "../../utils/indianStates";
-import { EMPTY_FORM, fromApplicant, toApplicant } from "./discoveryFields";
+import { getUserProfile } from "../../services/scholarshipService";
+import { answered, EMPTY_FORM, fillFromProfile, fromApplicant, toApplicant } from "./discoveryFields";
 import { advanceProgress, NO_FILTERS, NO_PROGRESS } from "./discoveryResults";
 
 const isState = (value) => { const found = findDomicile(value); return Boolean(found) && found.type !== "national"; };
@@ -13,6 +14,24 @@ export default function useDiscovery({ signedIn }) {
 	const [state, setState] = useState(START);
 	const [filters, setFilters] = useState(NO_FILTERS), [view, setView] = useState("matches"), [sort, setSort] = useState("match");
 	const request = useRef(null);
+	// `profile` is true once the form has shown the saved profile, or the student has moved past it. After that a blank field is their choice.
+	const edited = useRef(new Set()), profile = useRef(!signedIn), [prefilled, setPrefilled] = useState(false);
+	const edit = useCallback((field, value) => { edited.current.add(field); setForm((current) => ({ ...current, [field]: value })); }, []);
+	/** Fills what is still blank from the saved profile. Writing the question first never costs the student their saved details. */
+	const loadProfile = useCallback(() => {
+		if (profile.current) return undefined;
+		let live = true;
+		getUserProfile().then((response) => {
+			if (!live || profile.current) return;
+			profile.current = true;
+			const saved = fromApplicant(response?.data ?? response?.profile, isState);
+			if (!answered(saved)) return;
+			setForm((current) => fillFromProfile(current, saved, edited.current));
+			setPrefilled(true);
+		}).catch(() => {});
+		return () => { live = false; };
+	}, []);
+	const clearForm = useCallback(() => { profile.current = true; edited.current = new Set(); setPrefilled(false); setForm(EMPTY_FORM); }, []);
 	useEffect(() => () => request.current?.abort(), []);
 
 	const begin = useCallback((phase) => {
@@ -23,6 +42,7 @@ export default function useDiscovery({ signedIn }) {
 		return controller;
 	}, []);
 	const accept = useCallback((search) => {
+		profile.current = true;
 		setForm(fromApplicant(search.applicant, isState));
 		setGoal(search.goal ?? "");
 		setState({ phase: "done", search, progress: NO_PROGRESS, error: null });
@@ -46,7 +66,7 @@ export default function useDiscovery({ signedIn }) {
 		const applicant = toApplicant(nextForm), text = nextGoal.trim();
 		setForm(nextForm); setGoal(nextGoal);
 		const options = { signal: controller.signal, onProgress: (event) => { if (!controller.signal.aborted) setState((current) => ({ ...current, progress: advanceProgress(current.progress, event) })); } };
-		const input = { applicant, goal: text, ...(skipClarification ? { skipClarification: true } : {}) };
+		const input = { applicant, goal: text, ...(skipClarification ? { skipClarification: true } : {}), ...(signedIn && profile.current ? { useSavedProfile: false } : {}) };
 		return settle(controller, async () => {
 			if (!id) return discoveryService.search(input, options);
 			try { return await discoveryService.refine(id, input, options); }
@@ -59,8 +79,8 @@ export default function useDiscovery({ signedIn }) {
 		return settle(controller, () => discoveryService.get(id, controller.signal));
 	}, [begin, settle]);
 	const cancel = useCallback(() => { request.current?.abort(); setState((current) => ({ ...current, phase: current.search ? "done" : "idle", progress: NO_PROGRESS })); }, []);
-	const startOver = useCallback(() => { request.current?.abort(); setState(START); setForm(EMPTY_FORM); setGoal(""); setFilters(NO_FILTERS); setView("matches"); setSort("match"); }, []);
+	const startOver = useCallback(() => { request.current?.abort(); profile.current = !signedIn; edited.current = new Set(); setPrefilled(false); setState(START); setForm(EMPTY_FORM); setGoal(""); setFilters(NO_FILTERS); setView("matches"); setSort("match"); }, [signedIn]);
 
-	return useMemo(() => ({ ...state, form, setForm, goal, setGoal, filters, setFilters, view, setView, sort, setSort, run, open, cancel, startOver, signedIn }),
-		[state, form, goal, filters, view, sort, run, open, cancel, startOver, signedIn]);
+	return useMemo(() => ({ ...state, form, setForm, edit, loadProfile, clearForm, prefilled, goal, setGoal, filters, setFilters, view, setView, sort, setSort, run, open, cancel, startOver, signedIn }),
+		[state, form, edit, loadProfile, clearForm, prefilled, goal, filters, view, sort, run, open, cancel, startOver, signedIn]);
 }

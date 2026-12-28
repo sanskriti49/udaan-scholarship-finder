@@ -33,7 +33,7 @@ test('deadline states are computed for now, including expired and older rounds',
 	assert.equal(of(cycle(5, 40)).status, 'upcoming');
 	assert.equal(of(null).status, 'unknown');
 	assert.equal(of(cycle(-20, 30, { applicationType: 'renewal' })).renewalOnly, true);
-	assert.equal(of(null, 'Merit Award 2023-24').olderRound, 2023);
+	assert.equal(of(null, 'Merit Award 2023-24').olderRound, '2023-24');
 });
 
 test('listings of one scheme merge and keep both sources, facts and disagreements', () => {

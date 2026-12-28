@@ -38,13 +38,19 @@ export function researchSummary(plan) {
   const nextField = [...missing].sort((a, b) => b[1] - a[1])[0]?.[0];
   const useful = entries.some(hasSourceFindings);
   const alternatives = entries.length > 0 && entries.every(entry => entry.relationship === 'alternative');
-  const heading = plan.intent?.status === 'needs_clarification' ? 'One detail needs clearing up.'
-    : alternatives ? 'A few other paths to explore.' : counts.promising ? 'Start with the options that have support.'
-      : counts.concern || counts.excluded || useful ? 'We found conditions that narrow your search.'
-        : 'A useful shortlist is still missing.';
-  const message = alternatives ? 'The named scheme is still unconfirmed. These related programmes were researched using your stated details. Check each programme’s course, community, domicile and other conditions before applying.' : counts.promising ? `${counts.promising} ${counts.promising === 1 ? 'option has' : 'options have'} supporting findings. This does not confirm that every eligibility condition is met.`
-    : counts.concern || counts.excluded || useful ? 'The findings below explain what fits, what still needs checking, and what does not fit. No suitable scholarship has been established yet.'
-      : entries.length ? 'The checked information has not established which scholarship fits your request. Your sources are saved below; a related title alone is not enough.'
-        : 'This search did not find a suitable scholarship. Try adding the course, state, or type of support you need.';
+  const n = counts.promising, open = counts.unconfirmed, leads = plan.leads?.length ?? 0;
+  const personal = Object.keys(plan.applicant?.sources ?? {}).length > 0;
+  const heading = plan.intent?.status === 'needs_clarification' ? 'We need one thing cleared up'
+    : alternatives ? 'We couldn’t confirm that scheme, but here are similar ones'
+      : n ? `${n} ${n === 1 ? 'scholarship looks' : 'scholarships look'} promising${personal ? ' for you' : ''}`
+        : !entries.length && leads ? `${leads} current ${leads === 1 ? 'scheme' : 'schemes'} to check on the official site`
+        : counts.concern || counts.excluded || useful ? 'Nothing clearly fits yet, but here’s why'
+          : entries.length ? 'We found some possibilities to check' : 'We couldn’t find a match this time';
+  const message = alternatives ? 'These are different schemes that match what you told us. Each one has its own conditions, so check those before applying.'
+    : n ? `${n === 1 ? 'You match' : 'For each one, you match'} at least one official condition, and nothing we read rules you out.${open ? ` ${open} more ${open === 1 ? 'needs' : 'need'} checking.` : ''} The provider makes the final decision, so check the open points before you apply.`
+      : counts.concern || counts.excluded || useful ? 'See below for what fits, what doesn’t and what still needs checking.'
+        : !entries.length && leads ? 'Nothing rules you out so far, but the official text we have is too short to confirm that you qualify. Closed rounds and older editions are listed separately.'
+        : entries.length ? 'They’re related to your question, but the official text doesn’t say enough to tell if you qualify.'
+          : 'Nothing we have on record fits this question. That doesn’t mean there’s no scholarship for you.';
   return { entries, counts, heading, message, retainedCount: retained.length, supportedFindingsCount, schemesWithSupportCount, nextField: nextField ? FIELDS[nextField].label : null };
 }

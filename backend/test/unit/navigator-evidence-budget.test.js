@@ -134,6 +134,6 @@ test('a complex brief earns bounded extra coverage and omitted clauses stay expl
   assert.equal(result.answer.reason, 'CONTEXT_LIMIT');
   for (const condition of result.entries[0].answer.conditions.filter(c => packed.omittedConditions.has(`${SCHEME_ID}:${c.requirementId}`))) {
     assert.equal(condition.status, 'unknown');
-    assert.match(condition.explanation, /could not fit/);
+    assert.match(condition.explanation, /didn’t get to check it/);
   }
 });

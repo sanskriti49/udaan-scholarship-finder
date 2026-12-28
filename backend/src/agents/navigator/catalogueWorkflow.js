@@ -43,7 +43,15 @@ import {
 	researchReport,
 	canPrepareFindings,
 } from "./adaptiveResearch.js";
+import {
+	applicantReport,
+	effectiveApplicant,
+	missingEssentials,
+	publicRequirement,
+	withApplicant,
+} from "./applicantProfile.js";
 import { completeWithRetry, researchBudget } from "./executionBudgets.js";
+import { completeRequest, planFromWords } from "./opportunityRequest.js";
 
 export const externalToolName = (name) =>
 	["retrieveOfficialGuideline", "checkOfficialSource"].includes(name);
@@ -109,7 +117,14 @@ function decisionContext(
 			!ambiguous &&
 			run.limits.maxModelCalls - run.usage.modelCalls > 1,
 	);
-	const messages = wantsModel ? decisionMessages(next, menu, budgetRun) : [];
+	const messages = wantsModel 
+		? decisionMessages(
+				next,
+				menu,
+				budgetRun,
+				effectiveApplicant(run.privateProfile, next.retrieval).profile,
+			)
+		: [];
 	return { budgetRun, research, next, menu, stage, messages };
 }
 
@@ -174,13 +189,13 @@ export function nextStageNeedsModel(
 
 export function sessionIntentReport(session) {
 	if (!session?.intentReport) return null;
+	const requirements =
+		session.intentReport.requirements ?? session.retrieval?.requirements;
 	return {
 		...session.intentReport,
-		...(session.intentReport.requirements
-			? {}
-			: session.retrieval?.requirements
-				? { requirements: session.retrieval.requirements }
-				: {}),
+		...(requirements
+			? { requirements: requirements.map(publicRequirement) }
+			: {}),
 		...(session.intentReport.targets
 			? {}
 			: session.retrieval?.targets?.length
@@ -218,6 +233,38 @@ export function sessionCoverage(session) {
 		reviewed,
 		deferred,
 	};
+}
+
+/** What was being chosen, and current schemes whose official conditions could not be read in full. */
+function selectionReport(session, entries) {
+	const plan = session.retrieval;
+	if (!plan?.seeking && !plan?.open) return {};
+	const leads = (session.research?.cards ?? session.leads ?? [])
+		.filter((card) => card.lead && card.qualification?.status !== "excluded" && !entries.some((entry) => entry.schemeId === card.schemeId))
+		.slice(0, 4)
+		.map(({ schemeId, title, organization, region, lead }) => ({ schemeId, title, organization: organization ?? null, region: region ?? null, ...lead }));
+	return { selection: { currentOnly: plan.seeking ? Boolean(plan.currentOnly) : true }, leads };
+}
+
+const DETAIL_NAMES = {
+	educationLevel: "education level",
+	stream: "course",
+	familyIncome: "family income",
+	cgpa: "CGPA",
+	percentage: "marks",
+	gender: "gender",
+	casteCategory: "category",
+	state: "home state",
+	hasDisability: "disability status",
+};
+/** Tells the interpreter what is already known, by name only, so it does not ask for it again. */
+function suppliedDetails(profile) {
+	const names = Object.keys(DETAIL_NAMES)
+		.filter((field) => profile?.[field] != null && profile[field] !== "")
+		.map((field) => DETAIL_NAMES[field]);
+	return names.length
+		? `\nThe student has already supplied these details separately: ${names.join(", ")}. Udaan applies them to the search, so "scholarships I am eligible for" is a complete request. Do not report a missing detail from this list as an ambiguity, and do not add it as a constraint unless a user message states it.`
+		: "";
 }
 
 export const CATALOGUE_WORKFLOW = "catalogue_v1";
@@ -351,7 +398,10 @@ export function createCatalogueGraph({
 					correcting ? "correct_intent" : "intent",
 					{
 						messages: [
-							{ role: "system", content: INTENT_PROMPT },
+							{
+								role: "system",
+								content: INTENT_PROMPT + suppliedDetails(run.privateProfile),
+							},
 							...correction,
 							...messages,
 						],
@@ -429,6 +479,16 @@ export function createCatalogueGraph({
 				"INVALID_RESEARCH_INTENT",
 				"The previous AI attempt did not produce a usable interpretation. Choose catalogue browsing without AI, or cancel and start a revised brief.",
 			);
+		// Without a model, a plain request for schemes is still matched to the applicant and to this session.
+		if (!interpreted.retrieval && noAI) {
+			const plan = planFromWords(session.goal, session.conversation ?? []);
+			if (plan) interpreted = { ...interpreted, retrieval: plan, report: { ...interpreted.report, status: "interpreted", requirements: plan.requirements } };
+		}
+		if (interpreted.retrieval)
+			interpreted = {
+				...interpreted,
+				retrieval: withApplicant(completeRequest(interpreted.retrieval, messages), run.privateProfile),
+			};
 		const budget =
 			adaptive && interpreted.retrieval
 				? researchBudget(interpreted.retrieval, {
@@ -554,6 +614,9 @@ export function createCatalogueGraph({
 			...(name === "searchScholarships" && args.scope === "alternatives"
 				? { alternativesSearched: true }
 				: {}),
+			...(name === "searchScholarships" && !session.lastSearch
+				? { lastSearch: args }
+				: {}),
 		};
 		if (name === "finishInvestigation")
 			return {
@@ -570,6 +633,23 @@ export function createCatalogueGraph({
 						preparation: "catalogue",
 						aiAssistance: session.planner,
 					},
+				},
+			};
+		// "What am I eligible for?" depends on a few basic details, so ask before spending the
+		// reading allowance on schemes those details would rule out.
+		const essentials =
+			name === "searchScholarships" &&
+			session.retrieval?.open &&
+			!session.clarified &&
+			output.schemes?.length
+				? missingEssentials(run.privateProfile, session.retrieval)
+				: [];
+		if (essentials.length)
+			return {
+				session: {
+					...next,
+					askedFirst: true,
+					pending: call("requestClarification", { fields: essentials }),
 				},
 			};
 		if (adaptive && session.retrieval) {
@@ -611,7 +691,7 @@ export function createCatalogueGraph({
 						...new Set(output.matches.flatMap((match) => match.missingFields)),
 					]
 						.filter((field) => !known.has(field))
-						.slice(0, 1);
+						.slice(0, 3);
 				const current = budgetFor(next, await active());
 				return {
 					session: {
@@ -642,6 +722,7 @@ export function createCatalogueGraph({
 					...next,
 					pending:
 						needsEligibilityClarification(session.retrieval) &&
+						!session.clarified &&
 						fields.length &&
 						(noAI || current.limits.maxToolCalls - current.usage.toolCalls >= 2)
 							? call("requestClarification", { fields })
@@ -677,6 +758,7 @@ export function createCatalogueGraph({
 			).map((scheme) => scheme.schemeId);
 			next.cursor = 0;
 			if (output.targets) next.targetResults = output.targets;
+			if (session.retrieval) next.leads = output.schemes.filter((card) => card.lead).map(({ schemeId, title, organization, region, lead }) => ({ schemeId, title, organization, region, lead }));
 			next.candidateCards = output.schemes.map(({ schemeId, stale }) => ({
 				schemeId,
 				stale,
@@ -866,7 +948,7 @@ export function createCatalogueGraph({
 			fields: session.clarification.fields,
 			optional: true,
 		});
-		await active();
+		const run = await active();
 		const parsed = z
 			.strictObject({
 				skip: z.boolean(),
@@ -878,9 +960,51 @@ export function createCatalogueGraph({
 				"INVALID_RUN_INPUT",
 				"The clarification resume token is invalid.",
 			);
+		const answered = parsed.data.resolvedFields.length > 0;
+		const personalised = answered
+			? withApplicant(session.retrieval, run.privateProfile)
+			: session.retrieval;
+		const budget =
+			adaptive && personalised
+				? researchBudget(personalised, {
+						maxToolCalls: run.limits.maxToolCalls,
+						candidates: maxResearchCandidates,
+						decisions: maxResearchDecisions,
+						contextChars: answerContextChars,
+					})
+				: session.budget;
+		const budgetRun = budgetFor({ ...session, budget }, run);
+		// New details can bring in schemes the first search ranked too low, so look again while
+		// there is room to read what turns up. Named schemes were already found by name.
+		const searchAgain =
+			session.askedFirst ||
+			(answered &&
+				session.lastSearch &&
+				!session.retrieval?.targets?.some((t) => t.operator === "include") &&
+				(noAI ||
+					budgetRun.limits.maxToolCalls - budgetRun.usage.toolCalls >= 5));
+		if (searchAgain)
+			return {
+				session: {
+					...session,
+					clarified: true,
+					askedFirst: false,
+					...(adaptive
+						? { research: { ...session.research, clarified: true } }
+						: {}),
+					status: "ready",
+					clarification: null,
+					retrieval: personalised,
+					budget,
+					context: { ...session.context, evaluations: [] },
+					actionKey: null,
+					pending: call("searchScholarships", session.lastSearch),
+				},
+			};
 		return {
 			session: {
 				...session,
+				clarified: true,
 				...(adaptive
 					? { research: { ...session.research, clarified: true } }
 					: {}),
@@ -1095,6 +1219,12 @@ export function createCatalogueGraph({
 						}
 					: {}),
 				...(coverage ? { coverage } : {}),
+				...(selectionReport(session, verifiedOutput.entries)),
+				applicant: applicantReport(
+					run.applicant,
+					run.privateProfile,
+					session.retrieval,
+				),
 			};
 		};
 		const plan = await assemblePlan(verified),
@@ -1102,6 +1232,8 @@ export function createCatalogueGraph({
 				answerContext(session, plan, {
 					maxCharacters: session.budget?.contextChars ?? answerContextChars,
 					maxPassages: session.budget?.passages ?? 4,
+					applicant: effectiveApplicant(run.privateProfile, session.retrieval)
+						.profile,
 				}),
 			packet = packetFor(plan);
 		const complete = (result) => ({
@@ -1296,7 +1428,15 @@ export function createCatalogueGraph({
 		.addConditionalEdges("tool", routeAfterTool)
 		.addConditionalEdges("externalTool", routeAfterTool)
 		.addEdge("prepareClarification", "clarify")
-		.addEdge("clarify", adaptive ? "decide" : "tool")
+		// A repeated search runs as is. Otherwise adaptive research decides what is still worth reading.
+		.addConditionalEdges(
+			"clarify",
+			({ session }) =>
+				adaptive && session.pending?.name !== "searchScholarships"
+					? "decide"
+					: "tool",
+			["decide", "tool"],
+		)
 		.addConditionalEdges("decide", ({ session }) =>
 			session.research?.pendingDecision ? "decideModel" : routeAfterTool({ session }),
 		)

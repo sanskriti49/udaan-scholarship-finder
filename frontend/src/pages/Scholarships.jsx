@@ -6,12 +6,12 @@ import {
 	Search,
 	X,
 	RotateCcw,
-	ArrowUpRight,
 	Check,
 	ChevronDown,
 	SlidersHorizontal,
 } from "lucide-react";
 import {
+	getScholarshipById,
 	getScholarships,
 	getScholarshipSuggestions,
 	getBookmarks,
@@ -38,10 +38,20 @@ import {
 import {
 	CategoryMotifIcon,
 } from "../components/CategoryMotif";
+import { CouldNotLoad, StartingUp } from "../components/StartupStatus";
+import { recallList, rememberList } from "../utils/listMemory";
 import {
 	ConfusedDetective,
-	CablesDoctor,
 } from "../components/AnimatedIllustrations";
+
+/** How long the page keeps trying while the server starts. A free host can take most of a minute. */
+const PATIENCE_MS = 90000;
+
+/** "a few minutes ago", in words a student would use. */
+function agoText(savedAt, now = Date.now()) {
+	const minutes = Math.max(0, Math.round((now - savedAt) / 60000)), hours = Math.round(minutes / 60);
+	return minutes < 2 ? "a moment ago" : minutes < 60 ? `${minutes} minutes ago` : hours === 1 ? "an hour ago" : `${hours} hours ago`;
+}
 
 const CATEGORIES = [
 	"All",
@@ -78,12 +88,12 @@ const SOURCES = [
 const SORTS = [
 	{ label: "Best match", value: "relevance" },
 	{ label: "Closing soonest", value: "deadline" },
-	{ label: "Highest grant", value: "amount_high" },
+	{ label: "Biggest amount", value: "amount_high" },
 	{ label: "Most trusted source", value: "trust" },
 	{ label: "Recently added", value: "newest" },
 ];
 
-const QUICK_SEARCHES = ["Post matric", "Girls UG", "Merit", "PhD fellowship"];
+const QUICK_SEARCHES = ["Girls in engineering", "OBC in UP", "Hostel", "PhD fellowship"];
 
 const CATALOG_ID = "catalog";
 
@@ -185,11 +195,14 @@ export default function Scholarships() {
 	const setSearch = (value) => setSearchDraft({ origin: searchParams.toString(), value });
 
 	const [scholarships, setScholarships] = useState([]);
+	const [searchReading, setSearchReading] = useState(null);
 	const [resultInfo, setResultInfo] = useState({ total: 0, totalPages: 0, personalized: false });
 	const [useProfile, setUseProfile] = useState(true);
 	const [recentUpdatesCount, setRecentUpdatesCount] = useState(0);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState(null);
+	const [starting, setStarting] = useState(false);
+	const [savedCopy, setSavedCopy] = useState(null);
 
 	const [suggestions, setSuggestions] = useState([]);
 	const [isSuggestionsOpen, setIsSuggestionsOpen] = useState(false);
@@ -201,6 +214,7 @@ export default function Scholarships() {
 	const [filtersOpen, setFiltersOpen] = useState(false);
 	const detailTriggerRef = useRef(null);
 	const catalogueRequestRef = useRef(null);
+	const versionRequestRef = useRef(0);
 	const filterRef = useDialogFocus(filtersOpen);
 
 	const updateMultiParam = (key, option, defaultOption) => {
@@ -307,9 +321,19 @@ export default function Scholarships() {
 		catalogueRequestRef.current?.abort();
 		const controller = new AbortController();
 		catalogueRequestRef.current = controller;
+		const show = (res) => {
+			setScholarships(res.data || []);
+			setSearchReading(res.searchReading || null);
+			setResultInfo({ total: res.total ?? res.data?.length ?? 0, totalPages: res.totalPages ?? 1, personalized: res.personalized === true });
+			if (typeof res.recentUpdatesCount === "number") setRecentUpdatesCount(res.recentUpdatesCount);
+			setLoading(false);
+		};
+		let copyShown = false;
 		try {
 			setLoading(true);
 			setError(null);
+			setStarting(false);
+			setSavedCopy(null);
 			const params = {
 				search: (searchParams.get("search") || "").trim() || undefined,
 				category: searchParams.get("category") || undefined,
@@ -323,27 +347,34 @@ export default function Scholarships() {
 				page: Math.max(1, parseInt(searchParams.get("page"), 10) || 1),
 				limit: 12,
 			};
-			const res = await getScholarships(params, { signal: controller.signal, personalized: Boolean(user && useProfile) });
+			const personalized = Boolean(user && useProfile);
+			const showCopy = () => {
+				const copy = copyShown ? null : recallList(params);
+				if (!copy) return;
+				copyShown = true;
+				show(copy);
+				setSavedCopy({ savedAt: copy.savedAt, personalized });
+			};
+			// A return visit starts with the last list. One ordered for this student waits, unless the server is slow to start.
+			if (!personalized) showCopy();
+			const res = await getScholarships(params, { signal: controller.signal, personalized, patienceMs: PATIENCE_MS,
+				onWaiting: () => { if (controller.signal.aborted) return; setStarting(true); showCopy(); } });
 			if (controller.signal.aborted) return;
 			if (res.success) {
-				setScholarships(res.data || []);
-				setResultInfo({ total: res.total ?? res.data?.length ?? 0, totalPages: res.totalPages ?? 1, personalized: res.personalized === true });
-				if (typeof res.recentUpdatesCount === "number") {
-					setRecentUpdatesCount(res.recentUpdatesCount);
-				}
+				show(res);
+				setSavedCopy(null);
+				rememberList(params, res);
 			} else {
-				setError("We could not load scholarships just now.");
+				setError("We couldn’t load the scholarships just now.");
 			}
 		} catch (err) {
 			if (controller.signal.aborted || err.code === 'ERR_CANCELED') return;
 			console.error("API error:", err);
 			setError(err.response?.data?.code === 'DISCOVERY_CANDIDATE_LIMIT'
-				? 'Too many schemes to rank safely. Narrow your search or filters.'
-				: err.response?.data?.error?.code === 'DATABASE_INITIALIZING'
-				? 'Udaan is still connecting. Please try again in a moment.'
-				: 'The scholarship service did not respond.');
+				? 'That’s a lot of scholarships. Add a filter or search word to narrow it down.'
+				: 'We couldn’t load the scholarships just now.');
 		} finally {
-			if (!controller.signal.aborted) setLoading(false);
+			if (!controller.signal.aborted) { setLoading(false); setStarting(false); }
 		}
 	}, [searchParams, user, useProfile]);
 
@@ -360,7 +391,22 @@ export default function Scholarships() {
 		setIsModalOpen(true);
 	};
 
+	const openVersion = async (id) => {
+		if (!isModalOpen) detailTriggerRef.current = document.activeElement;
+		const request = (versionRequestRef.current += 1);
+		try {
+			const res = await getScholarshipById(id);
+			if (request !== versionRequestRef.current) return;
+			if (!res?.success || !res.data) throw new Error("Unexpected response");
+			setSelectedScholarship(res.data);
+			setIsModalOpen(true);
+		} catch {
+			if (request === versionRequestRef.current) toast.error("We couldn’t open that one. Please try again.");
+		}
+	};
+
 	const closeDetails = () => {
+		versionRequestRef.current += 1;
 		setIsModalOpen(false);
 		setSelectedScholarship(null);
 	};
@@ -436,9 +482,9 @@ export default function Scholarships() {
 			const finalState = res.bookmarked ?? willBeSaved;
 			emitBookmarkChanged(id, finalState);
 			if (finalState) {
-				toast.success("Scholarship bookmarked!");
+				toast.success("Saved.");
 			} else {
-				toast.success("Removed scholarship from bookmarks.");
+				toast.success("Removed from saved.");
 			}
 		} catch (err) {
 			setSaved((prev) => {
@@ -451,10 +497,10 @@ export default function Scholarships() {
 				setPendingBookmark(id);
 				setAuthPrompt({ isOpen: true, scholarship: scholarshipObj });
 				toast.error(
-					"Your session expired. Please sign in to save scholarships.",
+					"Please sign in again to save scholarships.",
 				);
 			} else {
-				toast.error("Could not update bookmark. Please try again.");
+				toast.error("We couldn’t save that. Please try again.");
 			}
 		} finally {
 			setSavingSet((prev) => {
@@ -490,6 +536,8 @@ export default function Scholarships() {
 		selectedSources.length +
 		(hasChangesOnly ? 1 : 0) +
 		(status !== "active" ? 1 : 0);
+	// With a saved copy on screen, a failed refresh is a note above the list, not an error page.
+	const listFailed = Boolean(error) && !savedCopy;
 	const hasAnyFilter = activeCount > 0 || !!search;
 
 	return (
@@ -499,15 +547,13 @@ export default function Scholarships() {
 			<section className="mx-auto max-w-7xl px-5 pb-12 pt-12 sm:px-8 md:pb-10">
 				<div className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,0.75fr)] lg:gap-16">
 					<div>
-						<p className="sd-eyebrow mb-5">The scholarship finder</p>
 						<h1 className="font-bricolage-grotesque text-[2.75rem] font-medium leading-[1.05] sm:text-6xl lg:text-[4.25rem]">
 							Let’s find a scholarship
 							<br /> <span className="sd-highlight">that works for you.</span>
 						</h1>
 						<p className="mt-5 max-w-[52ch] text-base leading-relaxed text-emerald-950/70 sm:text-lg">
-							Find support for your next chapter. Explore schemes, check the
-							criteria, and keep the ones worth applying for on your saved
-							shelf.
+							Search or filter, open one to see its rules, and save the ones you
+							like.
 						</p>
 
 						<div className="mt-8" ref={searchContainerRef}>
@@ -527,9 +573,9 @@ export default function Scholarships() {
 										onFocus={() => {
 											if (suggestions.length > 0) setIsSuggestionsOpen(true);
 										}}
-										placeholder="Search a scheme, degree or authority"
+										placeholder="Try “hostel for girls” or a scheme’s name"
 										aria-label="Search scholarships"
-										className="min-w-0 flex-1 bg-transparent py-2 text-base placeholder:text-emerald-950/35 focus:outline-none"
+										className="min-w-0 flex-1 bg-transparent py-2 text-base placeholder:text-emerald-950/55 focus:outline-none"
 									/>
 									{search && (
 										<button
@@ -568,8 +614,8 @@ export default function Scholarships() {
 													<p className="truncate text-sm font-bold">
 														{item.title}
 													</p>
-													<p className="mt-0.5 truncate text-xs text-emerald-950/55">
-														{item.organization} · {item.category}
+													<p className="mt-0.5 truncate text-xs text-emerald-950/70">
+														{[item.organization, item.category].filter(Boolean).join(" · ")}
 													</p>
 												</button>
 											))}
@@ -586,7 +632,7 @@ export default function Scholarships() {
 							</div>
 
 							<div className="mt-3 flex flex-wrap items-center gap-2">
-								<span className="text-sm text-emerald-950/55">Try</span>
+								<span className="text-sm text-emerald-950/70">Try</span>
 								{QUICK_SEARCHES.map((q) => (
 									<button
 										key={q}
@@ -604,7 +650,7 @@ export default function Scholarships() {
 						</div>
 					</div>
 
-					<div className="flex justify-center py-4 lg:py-0">
+					<div className="hidden justify-center lg:flex">
 						<ScholarshipDiscoveryDesk
 							items={scholarships}
 							loading={loading}
@@ -613,19 +659,6 @@ export default function Scholarships() {
 						/>
 					</div>
 				</div>
-				<nav className="sd-workflow" aria-label="Scholarship journey">
-					<a href="#catalog">
-						<span>01</span> Find your opportunities
-					</a>
-					<Link to="/resources#roadmap">
-						<span>02</span> Get application-ready
-					</Link>
-					<Link to="/saved">
-						<span>03</span>{" "}
-						{user ? "Build your saved shelf" : "Sign in to save your shortlist"}{" "}
-						<ArrowUpRight size={14} />
-					</Link>
-				</nav>
 			</section>
 
 			<div
@@ -634,14 +667,16 @@ export default function Scholarships() {
 			>
 				<div className="sd-catalog-header">
 					<div>
-						<p className="sd-eyebrow mb-3">The opportunity collection</p>
 						<h2 className="font-georgia text-4xl sm:text-5xl">
-							Find your starting point.
+							All scholarships
 						</h2>
 					</div>
 					<p className="sd-catalog-note">
-						Start with your course and home state. Then open a file to check its
-						rules before you apply.
+						Not sure what to pick?{" "}
+						<Link to="/navigator" className="font-bold underline underline-offset-4">
+							Add your details
+						</Link>{" "}
+						and we’ll show what fits you.
 					</p>
 				</div>
 				<div className="flex flex-col items-start gap-8 lg:flex-row lg:gap-10">
@@ -708,7 +743,7 @@ export default function Scholarships() {
 								className="mx-auto mt-2 block h-1.5 w-12 shrink-0 rounded-full bg-emerald-950/20 lg:hidden"
 							/>
 							<div className="sd-filter-header sticky top-0 z-10 flex items-center justify-between gap-2 border-b-[1.5px] border-emerald-950 px-5 py-3.5">
-								<span className="font-georgia text-2xl">Finder sheet</span>
+								<span className="font-georgia text-2xl">Filters</span>
 								{activeCount > 0 && (
 									<button
 										type="button"
@@ -716,7 +751,7 @@ export default function Scholarships() {
 										className={`inline-flex cursor-pointer items-center gap-1 rounded-sm text-sm font-bold text-emerald-950/70 underline decoration-yellow-300 decoration-2 underline-offset-4 hover:text-emerald-950 ${focusRing}`}
 									>
 										<RotateCcw size={12} />
-										Reset
+										Clear
 									</button>
 								)}
 								<button
@@ -745,13 +780,13 @@ export default function Scholarships() {
 										<span className="block text-sm font-bold">
 											Recently updated
 											{recentUpdatesCount > 0 && (
-												<span className="ml-1.5 font-semibold text-emerald-950/55">
+												<span className="ml-1.5 font-semibold text-emerald-950/70">
 													{recentUpdatesCount}
 												</span>
 											)}
 										</span>
-										<span className="mt-0.5 block text-xs leading-snug text-emerald-950/65">
-											Rules, dates or amounts changed lately
+										<span className="mt-0.5 block text-sm leading-snug text-emerald-950/70">
+											The rules, dates or amount changed
 										</span>
 									</span>
 									<span
@@ -771,19 +806,19 @@ export default function Scholarships() {
 								</button>
 
 								<FilterGroup
-									label="Application status"
-									options={["Active only", "All schemes", "Closed only"]}
+									label="Open or closed"
+									options={["Open", "Both", "Closed"]}
 									selected={
 										status === "all"
-											? ["All schemes"]
+											? ["Both"]
 											: status === "closed"
-												? ["Closed only"]
-												: ["Active only"]
+												? ["Closed"]
+												: ["Open"]
 									}
-									defaultOption="Active only"
+									defaultOption="Open"
 									onChange={(val) => {
-										if (val === "All schemes") setStatus("all");
-										else if (val === "Closed only") setStatus("closed");
+										if (val === "Both") setStatus("all");
+										else if (val === "Closed") setStatus("closed");
 										else setStatus("active");
 									}}
 								/>
@@ -796,7 +831,7 @@ export default function Scholarships() {
 									onChange={toggleCat}
 								/>
 								<FilterGroup
-									label="Education level"
+									label="What are you studying?"
 									options={LEVELS}
 									selected={selectedLevels}
 									defaultOption="All"
@@ -810,7 +845,7 @@ export default function Scholarships() {
 									onChange={toggleState}
 								/>
 								<FilterGroup
-									label="Source"
+									label="Who gives it?"
 									options={SOURCES}
 									selected={selectedSources}
 									defaultOption="All"
@@ -823,7 +858,7 @@ export default function Scholarships() {
 									onClick={clearAll}
 									className={`min-h-[48px] cursor-pointer rounded-full border-[1.5px] border-emerald-950 px-5 text-sm font-bold ${focusRing}`}
 								>
-									Reset
+									Clear
 								</button>
 								<button
 									type="button"
@@ -835,7 +870,9 @@ export default function Scholarships() {
 								>
 									{loading
 										? "Updating…"
-										: `Show ${scholarships.length} ${scholarships.length === 1 ? "scheme" : "schemes"}`}
+										: listFailed
+										? "Close filters"
+										: `Show ${resultInfo.total} ${resultInfo.total === 1 ? "scholarship" : "scholarships"}`}
 								</button>
 							</div>
 						</div>
@@ -845,24 +882,26 @@ export default function Scholarships() {
 						<div className="flex flex-wrap items-center justify-between gap-4">
 							<p className="text-base font-bold" aria-live="polite">
 								{loading ? (
-									"Loading schemes"
+									"Loading scholarships"
+								) : listFailed ? (
+									"Scholarships"
 								) : (
 									<>
 										<span className="ud-display text-2xl font-extrabold">
 											<CountUp value={resultInfo.total} duration={500} />
 										</span>{" "}
-										{resultInfo.total === 1 ? "scheme" : "schemes"}
+										{resultInfo.total === 1 ? "scholarship" : "scholarships"}
 									</>
 								)}
-								<span className="ml-2 font-medium text-emerald-950/55">
+								{!loading && !listFailed && <span className="ml-2 font-medium text-emerald-950/70">
 									{hasAnyFilter
 										? "matching your filters"
-										: "we currently track"}
-								</span>
+										: savedCopy ? "on Udaan" : "on Udaan right now"}
+								</span>}
 							</p>
 
 							<label className="flex items-center gap-2 text-sm font-semibold">
-								<span className="text-emerald-950/55">Sort</span>
+								<span className="text-emerald-950/70">Sort</span>
 								<span className="relative">
 									<select
 										value={sort}
@@ -887,10 +926,29 @@ export default function Scholarships() {
 						<div className="mt-3 space-y-2 text-sm text-emerald-950/70">
 							{user && <label className="flex items-center gap-2 font-semibold">
 								<input type="checkbox" checked={useProfile} onChange={event => { setUseProfile(event.target.checked); updateParam("page", "", ""); }} />
-								Use my saved eligibility profile
+								Show what fits my saved details first
 							</label>}
-							<p>{resultInfo.personalized ? "Recorded eligibility compatibility comes first; the selected sort applies within each compatibility group. This is not official confirmation of eligibility." : "Browse the catalogue. Add your details in the eligibility checker to compare recorded requirements."} {sort === "deadline" && "Closing soonest uses verified, current deadlines; other dates appear later."} <Link to="/eligibility" className="font-bold underline">Check your profile</Link></p>
+							{user && !loading && !error && !savedCopy && !resultInfo.personalized && useProfile && <p>We don’t have your details yet. <Link to="/settings" className="font-bold underline underline-offset-4">Add them</Link> to see what fits you.</p>}
+							{user && useProfile && !loading && !listFailed && resultInfo.personalized && <p>We compare your details with the rules we could read. The official website has the final word.</p>}
+							{sort === "deadline" && <p>Scholarships with a confirmed last date come first.</p>}
 						</div>
+
+						{savedCopy && (
+							<p role="status" className="sch-saved-copy mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border-[1.5px] border-emerald-950/15 bg-white/80 px-4 py-2.5 text-sm leading-relaxed text-emerald-950/80">
+								<span>{error
+									? `This is the list from ${agoText(savedCopy.savedAt)}. We couldn’t check for changes just now.`
+									: `This is the list from ${agoText(savedCopy.savedAt)}. ${savedCopy.personalized ? "The one for your details will open by itself." : "Checking for changes…"}`}</span>
+								{error && <button type="button" onClick={fetchLiveScholarships} className={`cursor-pointer rounded-sm font-bold text-emerald-900 underline underline-offset-4 ${focusRing}`}>Try again</button>}
+							</p>
+						)}
+
+						{!loading && !error && search.trim() && searchReading && (searchReading.understood?.length > 0 || searchReading.closest || searchReading.corrected?.length > 0) && (
+							<p className="mt-3 rounded-xl border-[1.5px] border-emerald-950/15 bg-white/80 px-4 py-2.5 text-sm leading-relaxed text-emerald-950/80">
+								{searchReading.closest && scholarships.length > 0 && <span className="font-bold">Nothing matches all of that, so these are the closest. </span>}
+								{searchReading.corrected?.length > 0 && <>Searching for “{searchReading.corrected.map((word) => word.to).join(" ")}” instead of “{searchReading.corrected.map((word) => word.from).join(" ")}”. </>}
+								{searchReading.understood?.length > 0 && <>We looked for: <span className="font-semibold text-emerald-950">{searchReading.understood.join(" · ")}</span></>}
+							</p>
+						)}
 
 						{hasAnyFilter && (
 							<div className="mt-4 flex flex-wrap items-center gap-2 border-t-[1.5px] border-dashed border-emerald-950/20 pt-4">
@@ -949,9 +1007,9 @@ export default function Scholarships() {
 								{status !== "active" && (
 									<ActiveFilter
 										onRemove={() => setStatus("active")}
-										label="Reset application status"
+										label="Show open scholarships only"
 									>
-										Status: {status === "all" ? "All schemes" : "Closed only"}
+										{status === "all" ? "Open and closed" : "Closed"}
 									</ActiveFilter>
 								)}
 								<button
@@ -965,6 +1023,7 @@ export default function Scholarships() {
 						)}
 
 						<div className="mt-6">
+							{loading && starting && <div className="mb-6"><StartingUp /></div>}
 							{loading ? (
 								<div
 									className="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3"
@@ -975,30 +1034,8 @@ export default function Scholarships() {
 										<CardSkeleton key={i} />
 									))}
 								</div>
-							) : error ? (
-								<div className="flex flex-col sm:flex-row items-center gap-6 rounded-3xl border-[1.5px] border-rose-300 bg-white p-7 sm:p-9 shadow-[3px_3px_0px_0px_rgba(225,29,72,0.15)]">
-									<div className="shrink-0 flex items-center justify-center p-3 rounded-2xl bg-rose-50 border-[1.5px] border-rose-200">
-										<CablesDoctor size={78} />
-									</div>
-									<div className="flex-1 text-center sm:text-left space-y-2">
-										<h3 className="ud-display text-2xl font-bold text-emerald-950">
-											{error || "Loose connection to scholarship notice stream"}
-										</h3>
-										<p className="max-w-[48ch] text-[15px] text-emerald-950/70 font-medium leading-relaxed">
-											Your selected filters and search query are safely
-											preserved!
-										</p>
-										<div className="pt-2">
-											<button
-												type="button"
-												onClick={fetchLiveScholarships}
-												className={`cursor-pointer rounded-full bg-emerald-800 px-6 py-2.5 text-sm font-bold text-white hover:bg-emerald-900 transition ${focusRing}`}
-											>
-												Try again
-											</button>
-										</div>
-									</div>
-								</div>
+							) : listFailed ? (
+								<CouldNotLoad title={error} onRetry={fetchLiveScholarships}>Your search and filters are still here.</CouldNotLoad>
 							) : scholarships.length === 0 ? (
 								<div className="flex flex-col sm:flex-row items-center gap-6 rounded-3xl border-[1.5px] border-emerald-950 bg-white p-8 sm:p-10 shadow-[3px_3px_0px_0px_rgba(2,44,34,0.12)]">
 									<div className="shrink-0 flex items-center justify-center p-3 rounded-2xl bg-emerald-50 border-[1.5px] border-emerald-950/20">
@@ -1006,12 +1043,11 @@ export default function Scholarships() {
 									</div>
 									<div className="flex-1 text-center sm:text-left space-y-2">
 										<h3 className="ud-display text-2xl font-bold text-emerald-950">
-											No scheme matches that combination.
+											Nothing matches all of that.
 										</h3>
 										<p className="max-w-[50ch] text-[15px] leading-relaxed text-emerald-950/75 font-medium">
-											Drop a filter, or search one word instead of a full
-											phrase. For example, “Merit” finds more active schemes
-											than “merit based girls”.
+											Take away a filter, or search for one word. “Merit” finds
+											more than “merit based girls”.
 										</p>
 										<div className="pt-2">
 											<button
@@ -1019,29 +1055,32 @@ export default function Scholarships() {
 												onClick={clearAll}
 												className={`cursor-pointer rounded-full border-[1.5px] border-emerald-950 bg-yellow-200 px-5 py-2 text-sm font-bold text-emerald-950 hover:bg-yellow-300 transition ${focusRing}`}
 											>
-												Reset all filters
+												Clear all filters
 											</button>
 										</div>
 									</div>
 								</div>
 							) : (
 								<div className="grid grid-cols-1 gap-7 md:grid-cols-2">
-									{scholarships.map((s, idx) => (
-										<ScholarshipCard
+									{scholarships.map((s, idx) => {
+										// Any saved version counts as saved, and the button acts on that version.
+										const cardId = s.listing?.family?.versions?.find((version) => saved.has(version.id))?.id || s._id || s.id;
+										return <ScholarshipCard
 											key={s._id || s.slug}
 											s={s}
 											index={idx}
 											className="sd-paper-card"
-											saved={saved.has(s._id || s.id)}
-											saving={savingSet.has(s._id || s.id)}
-											onSave={toggleSave}
+											saved={saved.has(cardId)}
+											saving={savingSet.has(cardId)}
+											onSave={() => toggleSave(cardId, s)}
 											onOpen={() => openDetails(s)}
-										/>
-									))}
+											onSelectVersion={openVersion}
+										/>;
+									})}
 								</div>
 							)}
 						</div>
-						{!loading && !error && resultInfo.totalPages > 1 && <nav aria-label="Scholarship pages" className="mt-7 flex items-center justify-center gap-4 text-sm font-bold">
+						{!loading && !listFailed && resultInfo.totalPages > 1 && <nav aria-label="Scholarship pages" className="mt-7 flex items-center justify-center gap-4 text-sm font-bold">
 							<button type="button" disabled={page <= 1} onClick={() => updateParam("page", String(page - 1), "1")} className={`rounded-full border px-4 py-2 disabled:opacity-40 ${focusRing}`}>Previous page</button>
 							<span>Page {page} of {resultInfo.totalPages}</span>
 							<button type="button" disabled={page >= resultInfo.totalPages} onClick={() => updateParam("page", String(page + 1), "1")} className={`rounded-full border px-4 py-2 disabled:opacity-40 ${focusRing}`}>Next page</button>
@@ -1056,6 +1095,7 @@ export default function Scholarships() {
 				onClose={closeDetails}
 				scholarship={selectedScholarship}
 				initialSection="overview"
+				onSelectVersion={openVersion}
 				interactionsBlocked={authPrompt.isOpen}
 				actions={selectedScholarship && <SaveButton
 					variant="pill"

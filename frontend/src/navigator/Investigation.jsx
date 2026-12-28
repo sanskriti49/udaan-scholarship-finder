@@ -1,18 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-	Activity,
 	ArrowRight,
-	ArrowUpRight,
 	BookOpen,
 	Check,
-	Compass,
-	Gauge,
+	LoaderCircle,
 	Play,
-	Search,
 	Square,
-	Undo2,
+	X,
 } from "lucide-react";
+import { toast } from "sonner";
 import {
 	SceneStage,
 	StageRail,
@@ -20,220 +17,98 @@ import {
 	CountdownRing,
 	Meter,
 } from "./InvestigationStage";
-import { investigationActivity } from "./investigationActivity";
-import HomeStateSelect from "./HomeStateSelect";
+import { activityLog, investigationActivity } from "./investigationActivity";
+import AskedQuestion from "./AskedQuestion";
 import ResearchRecovery from "./ResearchRecovery";
 import InterpretationRecovery from "./InterpretationRecovery";
-import useDialogFocus from "../hooks/useDialogFocus";
-import useBodyScrollLock from "../hooks/useBodyScrollLock";
-import {
-	FIELDS,
-	selectedProfile,
-	researchQuotaNotice,
-	researchRetryTime,
-} from "./contracts";
+import { DetailField } from "./YourDetails";
+import { DETAIL_FIELDS, detailErrors, detailLabel, detailText, runProfile, SOURCE_TEXT } from "./applicantDetails";
+import { CornerPeeker } from "../components/AnimatedIllustrations";
+import { researchQuotaNotice, researchRetryTime } from "./contracts";
+import { runErrorText } from "./navigatorErrors.js";
 import { authDestination } from "../utils/authNavigation";
 
-const TOOL_LABELS = {
-	searchScholarships: "Find scholarships",
-	findGuidelinePassages: "Read scholarship guidelines",
-	checkOfficialSource: "Check the official page",
-	retrieveOfficialGuideline: "Open the official guideline",
-	evaluateMatches: "Check eligibility conditions",
-	requestClarification: "Ask about missing details",
-	finishInvestigation: "Put findings together",
-	unknown: "Unsupported tool request",
-};
 const STATES = {
-	ready: "Progress saved",
-	queued: "Queued for background research",
-	running: "Research in progress",
-	awaiting_input: "A quick check-in",
-	completed: "Research notes ready",
-	cancelled: "Investigation cancelled",
-	partial: "Research needs attention",
-	interrupted: "Progress saved after interruption",
-	quota_exhausted: "Research allowance reached",
+	ready: "Saved. Not finished yet",
+	queued: "In the queue",
+	running: "In progress",
+	awaiting_input: "Waiting for you",
+	completed: "Answer ready",
+	cancelled: "Stopped",
+	partial: "Paused",
+	interrupted: "Paused",
+	quota_exhausted: "Paused",
 };
 
-function eventTitle(event, workflow) {
-	if (event.action === "find_alternatives") return "Explore related programmes";
-	if (event.action === "correct_intent")
-		return "Correct the question interpretation";
-	if (event.action === "research_decision")
-		return "Choose the next useful research step";
-	if (event.action === "prepare_notes")
-		return "Prepare notes from collected evidence";
-	if (event.tool) return TOOL_LABELS[event.tool] || "Research tool";
-	if (event.action === "answer_evidence") return "Explain the source evidence";
-	if (event.type === "model_failed")
-		return "Request interpretation unavailable";
-	return workflow === "catalogue_v1"
-		? "Understand your question"
-		: "Choose the next research step";
-}
-
-function eventDetail(event) {
-	if (event.type === "model_retrying")
-		return "Retrying after a temporary connection issue";
-	if (event.type.endsWith("started")) return "Started";
-	if (event.type.endsWith("failed")) return "Could not complete";
-	if (event.tool === "findGuidelinePassages" && event.resultCount != null)
-		return `${event.resultCount} source excerpts`;
-	return "Completed";
-}
-
-function eventStamp(event) {
-	const raw = event.at ?? event.createdAt ?? event.timestamp ?? event.time;
-	const date = raw ? new Date(raw) : null;
-	if (!date || Number.isNaN(date.getTime())) return `#${event.sequence}`;
-	return date.toLocaleTimeString("en-IN", {
-		hour: "2-digit",
-		minute: "2-digit",
-		second: "2-digit",
-	});
-}
-
-function phaseFor({ run, activity, interpretationStopped }) {
-	if (!run) return null;
-	if (interpretationStopped) return { label: "Needs attention", tone: "alert" };
-	if (run.status === "completed") return { label: "Complete", tone: "done" };
-	if (run.status === "queued") return { label: "Queued", tone: "idle" };
-	if (activity.working) {
-		if (activity.mood === "rules")
-			return { label: "Evaluating eligibility", tone: "live" };
-		if (activity.mood === "planning")
-			return { label: "Reading your question", tone: "live" };
-		return { label: "Searching official sources", tone: "live" };
-	}
-	if (run.status === "awaiting_input")
-		return { label: "Waiting for details", tone: "idle" };
-	if (run.status === "cancelled") return { label: "Cancelled", tone: "idle" };
-	if (run.status === "quota_exhausted")
-		return { label: "Allowance reached", tone: "alert" };
-	return { label: "Paused", tone: "idle" };
-}
-
-function Clarification({ run, research }) {
-	const [answers, setAnswers] = useState({}),
-		[error, setError] = useState("");
-	const dialogRef = useDialogFocus(true);
-	useBodyScrollLock(true);
+function Clarification({ run, research, applicant, signedIn }) {
+	const fields = run.clarification.fields;
+	const [answers, setAnswers] = useState(() => Object.fromEntries(fields.map((field) => [field, applicant.details[field] ?? ""])));
+	const [errors, setErrors] = useState({}), [message, setMessage] = useState(""), [keep, setKeep] = useState(true);
+	const headingRef = useRef(null), formRef = useRef(null);
+	useEffect(() => {
+		headingRef.current?.focus({ preventScroll: true });
+		headingRef.current?.scrollIntoView({ behavior: "auto", block: "center" });
+	}, []);
 	const submit = (event) => {
 		event.preventDefault();
-		try {
-			const chosen = selectedProfile(answers, run.clarification.fields);
-			if (!Object.keys(chosen).length) {
-				setError("Provide a requested detail, or skip for now.");
-				return;
-			}
-			research.drive(run, { skip: false, answers: chosen });
-			setAnswers({});
-			setError("");
-		} catch (e) {
-			setError(e.message);
+		const problems = detailErrors(answers), first = Object.keys(problems)[0], chosen = runProfile(answers);
+		setErrors(problems);
+		if (first) {
+			formRef.current?.querySelector(`#nv-answer-${first}`)?.focus();
+			return;
 		}
+		if (!Object.keys(chosen).length) {
+			setMessage("Add at least one answer, or choose “Skip for now”.");
+			return;
+		}
+		// Kept for the rest of this visit either way, so it is never asked for twice.
+		applicant.update({ ...applicant.details, ...Object.fromEntries(fields.filter((field) => answers[field] !== "").map((field) => [field, answers[field]])) }, { keep: keep && signedIn })
+			.then((saved) => { if (!saved) toast.error("We couldn’t save this to your profile, but we’re using it for this question."); });
+		research.drive(run, { skip: false, answers: chosen });
 	};
 	return (
-		<div className="nvi-modal">
-			<div
-				className="nvi-modal-card"
-				role="dialog"
-				aria-modal="true"
-				aria-labelledby="nvi-clarify-title"
-				ref={dialogRef}
-				tabIndex={-1}
-			>
-				<span className="nvi-clarify-icon" aria-hidden="true">
-					<Compass size={25} />
-				</span>
-				<h2 id="nvi-clarify-title">A quick detail before we continue</h2>
-				<form className="nv-clarification" autoComplete="off" onSubmit={submit}>
-					<p className="nvi-clarify-help">
-						Skip any you prefer to leave unknown. We’ll flag what still needs
-						checking.
-					</p>
-					<div className="nv-field-grid">
-						{run.clarification.fields.map((field) => {
-							const definition = FIELDS[field],
-								props = {
-									id: `nv-answer-${field}`,
-									value: answers[field] ?? "",
-									onChange: (event) => {
-										setAnswers((current) => ({
-											...current,
-											[field]: event.target.value,
-										}));
-										setError("");
-									},
-								};
-							return (
-								<label key={field} htmlFor={props.id}>
-									{definition.label}
-									{field === "state" ? (
-										<HomeStateSelect {...props} />
-									) : definition.options ? (
-										<select {...props}>
-											<option value="">Not provided</option>
-											{definition.options.map((option) => {
-												const [value, label] = Array.isArray(option)
-													? option
-													: [option, option];
-												return (
-													<option key={value} value={value}>
-														{label}
-													</option>
-												);
-											})}
-										</select>
-									) : (
-										<input
-											{...props}
-											type={definition.max === undefined ? "text" : "number"}
-											min={definition.max === undefined ? undefined : 0}
-											max={definition.max}
-											step="any"
-											maxLength={200}
-											placeholder="Optional"
-										/>
-									)}
-								</label>
-							);
-						})}
-					</div>
-					{error && (
-						<p className="nv-field-error" role="alert">
-							{error}
-						</p>
-					)}
-					<div className="nvi-modal-actions">
-						<button
-							className="nv-button"
-							disabled={research.busy}
-							type="submit"
-						>
-							Continue investigation <ArrowRight size={16} aria-hidden="true" />
-						</button>
-						<button
-							className="nvi-skip"
-							disabled={research.busy}
-							type="button"
-							aria-label="Skip for now"
-							onClick={() => {
-								setAnswers({});
-								research.drive(run, { skip: true, answers: {} });
-							}}
-						>
-							Skip
-						</button>
-					</div>
-				</form>
+		<form className="nv-clarification nva-clarify" ref={formRef} onSubmit={submit} autoComplete="off" noValidate aria-labelledby="nva-clarify-title">
+			<div className="nva-chat">
+				<span className="nva-avatar" aria-hidden="true"><CornerPeeker size={44} /></span>
+				<div className="nva-bubble">
+					<h2 id="nva-clarify-title" ref={headingRef} tabIndex={-1}>{fields.length === 1 ? "One quick question" : "A few quick questions"}</h2>
+					<p>This helps us tell you what you really qualify for. Skip anything you’d rather not share.</p>
+				</div>
 			</div>
-		</div>
+			<div className="nva-editor-fields">
+				{fields.map((field) => (
+					<DetailField key={field} prefix="nv-answer" field={field} value={answers[field]} error={errors[field]} why
+						onChange={(value) => { setAnswers((current) => ({ ...current, [field]: value })); setErrors((current) => ({ ...current, [field]: undefined })); setMessage(""); }} />
+				))}
+			</div>
+			{message && <p className="nva-error" role="alert">{message}</p>}
+			{signedIn && <label className="nva-check"><input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} /> Save to my profile, so I’m not asked again</label>}
+			<div className="nva-editor-actions">
+				<button className="nva-button" disabled={research.busy} type="submit">Continue <ArrowRight size={17} aria-hidden="true" /></button>
+				<button className="nva-text" disabled={research.busy} type="button" onClick={() => research.drive(run, { skip: true, answers: {} })}>Skip for now</button>
+			</div>
+		</form>
 	);
 }
 
-export default function Investigation({ research, signedIn, query }) {
+/** The details this question is using, and where each one came from. */
+function DetailsInUse({ run, applicant }) {
+	const used = run.applicant;
+	if (!used) return null;
+	const fields = DETAIL_FIELDS.filter((field) => used.sources[field]);
+	return (
+		<section className="nva-card nva-details" aria-labelledby="nva-used-title">
+			<div className="nva-details-head"><h2 id="nva-used-title">Checking against</h2></div>
+			{fields.length ? (
+				<dl className="nva-facts">
+					{fields.map((field) => <div key={field}><dt>{detailLabel(field)}</dt><dd>{(used.sources[field] !== "question" && detailText(field, applicant.details)) || SOURCE_TEXT[used.sources[field]]}</dd></div>)}
+				</dl>
+			) : <p>None of your details are being used, so the answer will be general.</p>}
+		</section>
+	);
+}
+
+export default function Investigation({ research, signedIn, query, applicant }) {
 	const { run, busy, loading } = research;
 	const navigate = useNavigate();
 	const feedRef = useRef(null);
@@ -255,6 +130,13 @@ export default function Investigation({ research, signedIn, query }) {
 			navigate(`/navigator/plan?run=${run.runId}`);
 		}
 	}, [run?.runId, run?.status, navigate]);
+	const panelRef = useRef(null), wasAsking = useRef(false);
+	const asksNow = run?.status === "awaiting_input" && !busy;
+	useEffect(() => {
+		// The form is taller than what replaces it, so bring the progress back into view.
+		if (wasAsking.current && !asksNow) panelRef.current?.scrollIntoView({ behavior: "auto", block: "start" });
+		wasAsking.current = asksNow;
+	}, [asksNow]);
 	const eventCount = run?.events?.length ?? 0;
 	useEffect(() => {
 		const feed = feedRef.current;
@@ -320,7 +202,7 @@ export default function Investigation({ research, signedIn, query }) {
 	const continuesWithAI =
 		!["catalogue_v1", "adaptive_v2"].includes(run?.workflow) ||
 		(!run.catalogueNoAI && run.usage.modelCalls < run.limits.maxModelCalls);
-	const phase = phaseFor({ run, activity, interpretationStopped });
+	const asking = run?.status === "awaiting_input" && !busy && !interpretationStopped;
 	async function reviewFailedQuestion() {
 		if (reviewing || busy || !interpretationStopped) return;
 		setReviewing(true);
@@ -354,451 +236,128 @@ export default function Investigation({ research, signedIn, query }) {
 		}
 	}
 
+	const answered = run?.plan?.entries.length > 0;
 	const headline =
-		run?.status === "queued"
-			? "Research is queued"
-			: activity.working
-				? activity.mood === "rules"
-					? "Checking what fits"
-					: activity.mood === "read"
-						? "Reading the guidelines"
-						: activity.mood === "planning"
-							? "Understanding your question"
-							: "Finding scholarships"
-				: run?.status === "completed"
-					? run.plan.answer?.status === "partial"
-						? "Findings ready. A few checks remain."
-						: run.plan.entries.length
-							? "Your findings are ready"
-							: "No supported matches yet"
-					: run?.status === "cancelled"
-						? "Research cancelled"
-						: run?.status === "quota_exhausted"
-							? "Research paused."
-							: run?.status === "awaiting_input"
-								? "Waiting for your details."
-								: "Progress saved.";
-	const summary = preparingNotes
-		? "Preparing notes from the saved excerpts and recorded rules."
-		: ["queued", "running"].includes(run?.status)
-			? "You can leave this page and return to your saved investigation later."
-			: activity.working
-				? ""
-				: run?.status === "completed"
-					? run.plan.answer?.status === "partial"
-						? "Open your findings to see what fits and what still needs checking."
-						: run.plan.entries.length
-							? "Review the supporting passages and unresolved conditions before applying."
-							: "No sufficiently supported shortlist could be prepared from the recorded catalogue. That does not mean no scholarship exists."
-					: run?.status === "cancelled"
-						? "Research has stopped and its temporary eligibility inputs have been cleared."
-						: quotaNotice && !canUseEvidence
-							? "AI research paused before usable excerpts were saved. You can prepare catalogue notes without AI."
-							: run?.error?.message || "";
+		run?.status === "queued" ? "You’re in the queue"
+			: activity.working ? { rules: "Checking what fits you", read: "Reading the official rules", planning: "Understanding your question" }[activity.mood] ?? "Looking for scholarships"
+				: run?.status === "completed" ? (run.plan.answer?.status === "partial" ? "Your answer is ready, with a few open points" : answered ? "Your answer is ready" : "We couldn’t find a good match yet")
+					: run?.status === "cancelled" ? "Stopped"
+						: run?.status === "quota_exhausted" ? "Taking a short break"
+							: "Paused, with your progress saved";
+	const summary = preparingNotes ? "Putting together what we’ve found so far."
+		: ["queued", "running"].includes(run?.status) || activity.working ? "This can take a minute or two. You can leave this page and come back, it’s all saved."
+			: run?.status === "completed" ? (run.plan.answer?.status === "partial" ? "See what fits and what still needs checking."
+				: answered ? "See what fits, why, and what to do next." : "Nothing we’ve recorded clearly fits this question. That doesn’t mean no scholarship exists. Open your answer to see what you can try.")
+				: run?.status === "cancelled" ? "We stopped looking and cleared the details you gave for this question."
+					: quotaNotice && !canUseEvidence ? "We had to stop before reading any official rules. You can still see matching scholarships without AI."
+						: runErrorText(run?.error);
+	const status = preparingNotes ? "Putting your answer together…" : busy ? "Sending…" : interpretationStopped ? "Question saved. Not started yet" : quotaNotice?.label || STATES[run?.status];
+	const live = busy || ["queued", "running"].includes(run?.status);
+	const log = activityLog(run?.events, activity.working);
+
+	if (!run) return (
+		<div className="nva">
+			<section className="nva-card nva-blank">
+				<SceneStage mood="empty" />
+				<h1>{loading ? "Opening your question…" : signedIn ? "No question open" : "Sign in to ask a question"}</h1>
+				{!loading && <p>{signedIn ? "Ask something new, or pick one of your recent questions." : "Your questions and answers are private to your account."}</p>}
+				{!loading && <Link className="nva-button" to={signedIn ? "/navigator/ask" : authDestination("/login", "/navigator/ask")}>{signedIn ? "Ask a question" : "Sign in"} <ArrowRight size={16} aria-hidden="true" /></Link>}
+			</section>
+		</div>
+	);
 
 	return (
-		<>
-			{run && (
-			<header
-				className={`nvi-mission${interpretationStopped ? " is-stopped" : ""}${phase?.tone === "live" ? " is-live" : ""}`}
-			>
-				<div className="nvi-mission-main">
-					<Link
-						className="nvi-back"
-						to="/navigator/ask"
-						aria-label="Your research desk"
-					>
-						<Undo2 size={16} aria-hidden="true" />
-					</Link>
-					<div className="nvi-mission-text">
-						<h1>“{run.goal}”</h1>
-						<div className="nvi-mission-meta">
-							<span className={`nvi-phase is-${phase.tone}`}>
-								<i aria-hidden="true" />
-								{phase.label}
-							</span>
-							<span className="nv-state" role="status">
-								<span
-									className={`nv-state-dot ${busy || ["queued", "running"].includes(run.status) ? "" : "nv-dot-paused"}`}
-								/>
-								{preparingNotes
-									? "Preparing collected evidence…"
-									: busy
-										? "Saving your request…"
-										: interpretationStopped
-											? "Question saved · research not started"
-											: quotaNotice?.label || STATES[run.status]}
-							</span>
-						</div>
+		<div className="nva">
+			<header className="nva-card nva-question">
+				<div className="nva-question-main">
+					<span className="nva-kicker">You asked</span>
+					<AskedQuestion as="h1" text={run.goal} />
+					<div className="nva-question-status">
+						<span className={`nv-state${live ? " is-live" : ""}`} role="status">
+							{live ? <LoaderCircle size={15} className="nva-spin" aria-hidden="true" /> : run.status === "completed" ? <Check size={15} aria-hidden="true" /> : null}
+							{status}
+						</span>
 					</div>
 				</div>
-				<div className="nvi-controls">
-					{!["completed", "cancelled"].includes(run.status) && (
-						<button
-							type="button"
-							className="nvi-ghost is-danger"
-							aria-label="Cancel research"
-							onClick={research.cancel}
-						>
-							<Square size={12} aria-hidden="true" />
-							Cancel
-						</button>
-					)}
-				</div>
+				{!["completed", "cancelled"].includes(run.status) && (
+					<button type="button" className="nva-button is-small is-plain" aria-label="Stop looking" onClick={research.cancel}><Square size={12} aria-hidden="true" /> Stop</button>
+				)}
 			</header>
-			)}
-			{!run ? (
-				<div className="nv-empty">
-					<SceneStage mood="empty" />
-					<h2>
-						{loading
-							? "Opening your notes…"
-							: signedIn
-								? "Start with a question"
-								: "Sign in to start research"}
-					</h2>
-					<Link
-						className="nv-button"
-						to={
-							signedIn
-								? "/navigator/ask"
-								: authDestination("/login", "/navigator/ask")
-						}
-					>
-						{signedIn ? "Open the research desk" : "Sign in to research"}
-						<ArrowRight size={16} />
-					</Link>
-				</div>
-			) : (
-				<>
-					<div className="nvi-cockpit">
-						<section
-							className={`nv-work-panel nvi-stage${activity.working ? " is-busy" : ""}`}
-							aria-label="Investigation workspace"
-						>
-							<div className="nv-work-content">
-								{!interpretationStopped && (
-									<StageRail
-										events={run.events}
-										busy={busy}
-										status={run.status}
-									/>
-								)}
-								{interpretationStopped ? (
-									<InterpretationRecovery
-										code={run.error?.code}
-										message={run.error?.message}
-										reviewing={reviewing}
-										disabled={busy || research.available === false}
-										preparing={preparingNotes}
-										onReview={reviewFailedQuestion}
-										onBrowse={searchWithoutAI}
-									/>
-								) : (
-									<div className="nv-status-view nvi-live">
-										<div className="nvi-live-top">
-											<SceneStage mood={activity.mood} chips={activity.chips}>
-												{remaining > 0 && (
-													<CountdownRing key={retryAt} remaining={remaining} />
-												)}
-											</SceneStage>
-											<div className="nvi-live-copy">
-												{activity.label && <NowLine label={activity.label} />}
-												<h2>{headline}</h2>
-												{summary && <p>{summary}</p>}
-												{activity.working && activity.chips?.length > 0 && (
-													<ul
-														className="nvi-reading"
-														aria-label="Currently reading"
-													>
-														{activity.chips.slice(0, 4).map((chip) => (
-															<li key={chip.key}>
-																<BookOpen size={13} aria-hidden="true" />
-																{chip.label}
-															</li>
-														))}
-													</ul>
-												)}
-											</div>
-										</div>
-										{quotaNotice && (
-											<div className="nv-status-note" role="status">
-												<strong>{quotaNotice.label}</strong>
-												<p>{quotaNotice.message}</p>
-												{retryTime && (
-													<p>
-														Retry after{" "}
-														<time dateTime={retryAt}>{retryTime}</time>
-													</p>
-												)}
-												<p>
-													Your progress is saved. Continue when the allowance is
-													available.
-												</p>
-												{retryTime && remaining <= 0 && (
-													<p>
-														The retry time has passed. You can choose to
-														continue.
-													</p>
-												)}
-											</div>
-										)}
-										{!quotaNotice && remaining > 0 && (
-											<div className="nv-status-note" role="status">
-												Retry after {retryTime}
-											</div>
-										)}
-										<div className="nvi-actions">
-											{run.status === "completed" && (
-												<Link
-													className="nv-button"
-													to={`/navigator/plan${query}`}
-												>
-													View your findings <ArrowRight size={16} />
-												</Link>
-											)}
-											{(canUseEvidence || canResearchCatalogue) && (
-												<ResearchRecovery
-													hasEvidence={canUseEvidence}
-													count={run.collectedPassageCount}
-													disabled={
-														research.available === false ||
-														preparingNotes ||
-														reviewing
-													}
-													onRecover={
-														canUseEvidence
-															? finishCollectedEvidence
-															: searchWithoutAI
-													}
-												/>
-											)}
-											{!busy && retryable && (
-												<button
-													className={
-														canUseEvidence
-															? "nv-button nv-button-paper"
-															: "nv-button"
-													}
-													title={
-														continuesWithAI
-															? "Makes another AI request and uses your provider allowance."
-															: "Continues catalogue research without another AI request."
-													}
-													type="button"
-													disabled={
-														(continuesWithAI && remaining > 0) ||
-														research.available === false
-													}
-													onClick={() => research.drive(run)}
-												>
-													<Play size={16} />
-													Continue research
-												</button>
-											)}
-											{!busy &&
-												["queued", "running", "interrupted"].includes(
-													run.status,
-												) && (
-													<button
-														className="nv-text-link"
-														type="button"
-														onClick={research.refresh}
-													>
-														Refresh saved progress
-													</button>
-												)}
-											{!busy && run.status !== "completed" && (
-												<Link className="nv-text-link" to="/scholarships">
-													Explore the catalogue <ArrowUpRight size={15} />
-												</Link>
-											)}
-										</div>
-										<dl className="nvi-snapshot" aria-label="Research progress">
-											<div>
-												<dt>Actions finished</dt>
-												<dd>
-													{
-														run.events.filter(
-															(event) => event.type === "tool_completed",
-														).length
-													}
-												</dd>
-											</div>
-											<div>
-												<dt>Source excerpts</dt>
-												<dd>
-													{Math.max(
-														run.collectedPassageCount ?? 0,
-														new Set(
-															run.plan?.entries.flatMap((entry) =>
-																entry.citations.map((citation) => citation.id),
-															) ?? [],
-														).size,
-													)}
-												</dd>
-											</div>
-											<div>
-												<dt>Eligibility checks</dt>
-												<dd>
-													{
-														run.events.filter(
-															(event) =>
-																event.type === "tool_completed" &&
-																event.tool === "evaluateMatches",
-														).length
-													}
-												</dd>
-											</div>
-										</dl>
-									</div>
-								)}
+
+			<div className="nva-ask">
+				<section ref={panelRef} className={`nva-card nv-work-panel nva-progress${activity.working ? " is-busy" : ""}`} aria-label="Progress">
+					{!interpretationStopped && <StageRail events={run.events} busy={busy} status={run.status} />}
+					{interpretationStopped ? (
+						<InterpretationRecovery code={run.error?.code} message={runErrorText(run.error)} reviewing={reviewing} disabled={busy || research.available === false}
+							preparing={preparingNotes} onReview={reviewFailedQuestion} onBrowse={searchWithoutAI} />
+					) : asking ? (
+						<Clarification key={`${run.runId}-${run.revision}`} run={run} research={research} applicant={applicant} signedIn={signedIn} />
+					) : (
+						<>
+							<div className="nva-now">
+								<SceneStage mood={activity.mood}>{remaining > 0 && <CountdownRing key={retryAt} remaining={remaining} />}</SceneStage>
+								<div>
+									{activity.label && <NowLine label={activity.label} />}
+									<h2>{headline}</h2>
+									{summary && <p>{summary}</p>}
+									{run.collectedPassageCount > 0 && run.status !== "completed" && <p className="nva-tally"><BookOpen size={15} aria-hidden="true" /> {run.collectedPassageCount} official {run.collectedPassageCount === 1 ? "extract" : "extracts"} read so far</p>}
+								</div>
 							</div>
-						</section>
+							{quotaNotice && (
+								<div className="nv-status-note nva-note is-warning" role="status">
+									<div>
+										<strong>{quotaNotice.label}</strong>
+										<p>{quotaNotice.message}</p>
+										{retryTime && (remaining > 0 ? <p>You can continue after <time dateTime={retryAt}>{retryTime}</time>.</p> : <p>You can continue now.</p>)}
+									</div>
+								</div>
+							)}
+							{!quotaNotice && remaining > 0 && <p className="nv-status-note nva-note is-warning" role="status">You can try again after {retryTime}.</p>}
+							{(canUseEvidence || canResearchCatalogue) && (
+								<ResearchRecovery hasEvidence={canUseEvidence} count={run.collectedPassageCount} disabled={research.available === false || preparingNotes || reviewing}
+									onRecover={canUseEvidence ? finishCollectedEvidence : searchWithoutAI} />
+							)}
+							<div className="nva-editor-actions">
+								{run.status === "completed" && <Link className="nva-button" to={`/navigator/plan${query}`}>See your answer <ArrowRight size={17} aria-hidden="true" /></Link>}
+								{!busy && retryable && (
+									<button className={`nva-button${canUseEvidence ? " is-plain" : ""}`} type="button" disabled={(continuesWithAI && remaining > 0) || research.available === false} onClick={() => research.drive(run)}>
+										<Play size={16} aria-hidden="true" /> Continue
+									</button>
+								)}
+								{run.status === "cancelled" && <Link className="nva-button" to="/navigator/ask" state={{ brief: run.goal }}>Ask again <ArrowRight size={17} aria-hidden="true" /></Link>}
+								{!busy && ["queued", "running", "interrupted"].includes(run.status) && <button className="nva-text" type="button" onClick={research.refresh}>Check for updates</button>}
+								{!busy && run.status !== "completed" && <Link className="nva-text" to="/scholarships">Browse scholarships meanwhile</Link>}
+							</div>
+						</>
+					)}
+				</section>
 
-						<aside className="nvi-side">
-							<section className="nvi-audit" aria-label="Research activity">
-								<div className="nvi-panel-head">
-									<span>
-										<Activity size={16} aria-hidden="true" /> Activity
-									</span>
-									<b>{run.events.length}</b>
-								</div>
-								<ol
-									className="nvi-feed"
-									ref={feedRef}
-									tabIndex={0}
-									aria-label="Activity feed"
-								>
-									{run.events.length ? (
-										run.events.map((event) => {
-											const tone = event.type.endsWith("completed")
-												? "done"
-												: event.type.endsWith("failed")
-													? "failed"
-													: "live";
-											const isLive =
-												tone === "live" &&
-												activity.working &&
-												event === run.events.at(-1) &&
-												event.type.endsWith("started");
-											return (
-												<li
-													key={event.sequence}
-													className={`nvi-event is-${tone}${isLive ? " is-current" : ""}`}
-												>
-													<span className="nvi-event-icon" aria-hidden="true">
-														{tone === "done" ? (
-															<Check size={14} />
-														) : event.tool ? (
-															<BookOpen size={14} />
-														) : (
-															<Search size={14} />
-														)}
-													</span>
-													<div>
-														<div className="nvi-event-row">
-															<span className="nvi-badge">
-																{tone === "done"
-																	? "Done"
-																	: tone === "failed"
-																		? "Failed"
-																		: isLive
-																			? "Running"
-																			: "Started"}
-															</span>
-															<span className="nvi-event-time">
-																{eventStamp(event)}
-															</span>
-														</div>
-														<strong>{eventTitle(event, run.workflow)}</strong>
-														<span
-															className={`nvi-event-detail${event.resultCount != null ? " nv-result-count" : ""}`}
-														>
-															{eventDetail(event)}
-														</span>
-													</div>
-												</li>
-											);
-										})
-									) : (
-										<li className="nvi-event is-idle">
-											<span className="nvi-event-icon" aria-hidden="true">
-												<Compass size={14} />
-											</span>
-											<div>
-												<strong>Brief ready</strong>
-												<span className="nvi-event-detail">
-													Waiting for the first action
-												</span>
-											</div>
-										</li>
-									)}
-								</ol>
-							</section>
-
-							<details
-								className="nvi-resources"
-								aria-label="Investigation usage"
-							>
-								<summary className="nvi-panel-head">
-									<span>
-										<Gauge size={16} aria-hidden="true" /> Research allowance
-									</span>
-								</summary>
-								<div className="nvi-res">
-									<span>
-										<strong>
-											{run.usage.modelCalls}/{run.limits.maxModelCalls}
-										</strong>{" "}
-										AI requests
-									</span>
-									<Meter
-										value={run.usage.modelCalls}
-										max={run.limits.maxModelCalls}
-										label="Model call allowance used"
-									/>
-								</div>
-								<div className="nvi-res">
-									<span>
-										<strong>
-											{run.usage.toolCalls}/{run.limits.maxToolCalls}
-										</strong>{" "}
-										research actions
-									</span>
-									<Meter
-										value={run.usage.toolCalls}
-										max={run.limits.maxToolCalls}
-										label="Tool call allowance used"
-									/>
-								</div>
-								<div className="nvi-res-foot">
-									<span>
-										<strong>
-											{run.usage.inputTokens + run.usage.outputTokens}
-										</strong>{" "}
-										reported tokens
-										{run.usage.tokenUsageIncomplete ? " (incomplete)" : ""}
-									</span>
-									<span>
-										Expires{" "}
-										{new Date(run.expiresAt).toLocaleDateString("en-IN")}
-									</span>
-								</div>
-							</details>
-						</aside>
-					</div>
-					{run.status === "awaiting_input" &&
-						!busy &&
-						!interpretationStopped && (
-							<Clarification
-								key={`${run.runId}-${run.revision}`}
-								run={run}
-								research={research}
-							/>
-						)}
-				</>
-			)}
-		</>
+				<aside className="nva-side">
+					<section className="nva-card nva-log" aria-label="What we’ve done so far">
+						<h2>What we’ve done so far</h2>
+						<ol className="nvi-feed" ref={feedRef} tabIndex={0} aria-label="Steps">
+							{log.length ? log.map((step) => (
+								<li key={step.key} className={`is-${step.tone}`}>
+									<span aria-hidden="true">{step.tone === "done" ? <Check size={13} strokeWidth={3} /> : step.tone === "failed" ? <X size={13} strokeWidth={3} /> : <LoaderCircle size={13} className="nva-spin" />}</span>
+									<div>{step.text}{step.tool === "findGuidelinePassages" && step.tone === "done" ? <small>{step.results === 0 ? "Nothing new found" : `${step.results} ${step.results === 1 ? "extract" : "extracts"} found`}</small> : step.times > 1 && <small>{step.times} times</small>}</div>
+								</li>
+							)) : <li className="is-idle"><span aria-hidden="true" /><div>Getting ready…</div></li>}
+						</ol>
+					</section>
+					<DetailsInUse run={run} applicant={applicant} />
+					<details className="nva-tech">
+						<summary>Technical details</summary>
+						<div>
+							<p><span>AI requests used</span><strong>{run.usage.modelCalls} of {run.limits.maxModelCalls}</strong></p>
+							<Meter value={run.usage.modelCalls} max={run.limits.maxModelCalls} label="AI requests used" />
+							<p><span>Lookups used</span><strong>{run.usage.toolCalls} of {run.limits.maxToolCalls}</strong></p>
+							<Meter value={run.usage.toolCalls} max={run.limits.maxToolCalls} label="Lookups used" />
+							<p><span>AI tokens{run.usage.tokenUsageIncomplete ? " (partly reported)" : ""}</span><strong>{(run.usage.inputTokens + run.usage.outputTokens).toLocaleString("en-IN")}</strong></p>
+							<p><span>Deleted on</span><strong>{new Date(run.expiresAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</strong></p>
+						</div>
+					</details>
+				</aside>
+			</div>
+		</div>
 	);
 }
