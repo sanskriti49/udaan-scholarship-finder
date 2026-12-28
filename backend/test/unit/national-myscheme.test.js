@@ -13,10 +13,13 @@ const quiet = { child() { return this; }, info() {}, warn() {}, error() {} };
 const source = getSource("myscheme_national");
 const slugOf = (url) => new URL(url).searchParams.get("slug");
 const store = new MemoryStore();
-const run = await new Pipeline({ store, logger: quiet, fetcherFactory: () => ({ fetch: async (url) => ({
-	url, finalUrl: url, status: 200, contentType: "application/json", fetchedAt: new Date("2026-12-28T06:00:00Z"),
-	body: fs.readFileSync(new URL(`../fixtures/official-portals/myscheme-${slugOf(url)}.json`, import.meta.url)),
-}) }) }).runSource(source);
+const requested = [];
+const pipeline = new Pipeline({ store, logger: quiet, fetcherFactory: () => ({ fetch: async (url) => {
+	requested.push(url);
+	return { url, finalUrl: url, status: 200, contentType: "application/json", fetchedAt: new Date("2026-12-28T06:00:00Z"),
+		body: fs.readFileSync(new URL(`../fixtures/official-portals/myscheme-${slugOf(url)}.json`, import.meta.url)) };
+} }) });
+const run = await pipeline.runSource(source);
 const published = (await store.listScholarships()).map((scheme, index) => ({ ...scheme, _id: `new-${index}` }));
 const find = (text) => { const scheme = published.find((item) => item.title.includes(text)); assert.ok(scheme, text); return scheme; };
 const required = (scheme, field) => deriveCriteria(scheme).criteria.find((item) => item.field === field && !item.alternative);
@@ -31,6 +34,19 @@ test("every hand-checked record publishes, with no invented dates", () => {
 		assert.ok(!scheme.currentCycle?.closesAt, scheme.title);
 		assert.notEqual(scheme.organization, source.publisher, scheme.title);
 	}
+});
+
+test("older linked PDFs are offered as links but never replace the checked facts", async () => {
+	assert.deepEqual(requested.slice(0, source.entries.length), source.entries.map((entry) => entry.url));
+	const scheme = find("Pre Matric Scholarship For Scheduled Tribe");
+	assert.match(scheme.officialLinks.guidelinesUrl, /PRE_MATRIC_ST_.*\.pdf$/);
+	assert.equal(required(scheme, "familyIncome").value, 250000);
+	assert.equal(stored(scheme, "familyIncome"), 250000);
+	const again = await pipeline.runSource(source);
+	assert.equal(again.status, "success");
+	assert.equal(again.counts.created, 0);
+	assert.equal(again.counts.dataChanged, 0);
+	assert.ok(requested.every((url) => slugOf(url)), "only the checked records are read");
 });
 
 test("a single-state scheme in a nationwide source stays in its state", () => {

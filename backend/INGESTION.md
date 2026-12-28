@@ -114,6 +114,10 @@ never inherits fabricated sample amounts, eligibility rules or dates.
 gives no application dates, so do not add slugs in bulk. These schemes show an
 unknown status until an official page supplies a date.
 
+Linked guideline PDFs are shown to students but not read for facts, because one can
+be older than the record: the ST pre-matric PDF says Rs 2,00,000 where the record
+says Rs 2,50,000.
+
 Before adding a slug, check that the scheme still runs, that no other source lists
 it, and that both `rules` and `deriveCriteria` read its eligibility correctly.
 

@@ -261,6 +261,9 @@ export const SOURCE_REGISTRY = [
 			"smile-scholarship", "pmss", "nos-sc", "css-nos-st", "nos-swd", "shrestha-m1-ssbcprs", "ddsy", "asyadcf",
 			"cmssg", "des-sdspdpgc", "dssmp", "cms-g",
 		),
+		// A linked PDF can be older than the record (ST pre-matric still gives a replaced income
+		// limit), so PDFs stay as links to read and the checked record supplies the facts.
+		followUps: { maxPerRun: 0 },
 		minExpectedSchemes: 9,
 		cadenceHours: 24,
 		staleAfterHours: 72,
