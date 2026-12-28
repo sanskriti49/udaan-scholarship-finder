@@ -13,3 +13,6 @@ student documents or personal profile data are included.
 The five UP alternatives, two Karnataka alternatives and AICTE PG alternative
 are configured explicitly in the source registry. `pmrs` was excluded because
 it overlaps the OBC pre-matric entry; it is not counted as another scholarship.
+
+The files for the `myscheme_national` slugs are also unmodified public responses,
+fetched from the same endpoint on 28 December 2026.

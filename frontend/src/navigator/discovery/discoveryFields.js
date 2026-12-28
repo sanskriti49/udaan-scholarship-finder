@@ -22,7 +22,7 @@ export const CIRCUMSTANCES = [
 	["beedi_cine_mine_worker", "Parent is a beedi, cine or mine worker"], ["weaver", "Weaver family"], ["fisher", "Fishing family"],
 	["transport_worker", "Transport worker family"], ["sanitation_worker", "Parent works in sanitation"], ["railway_family", "Railway personnel family"],
 	["defence_family", "Defence or ex-service family"], ["police_martyr", "Parent in police, killed on duty"], ["freedom_fighter", "Child of a freedom fighter"],
-	["orphan_or_parent_loss", "Orphan, or parent died or critically ill"], ["hiv_leprosy", "Affected by HIV or leprosy"],
+	["orphan_or_parent_loss", "Orphan, or parent died or critically ill"], ["hiv_leprosy", "Affected by HIV or leprosy"], ["transgender", "Transgender, with a certificate"],
 	["national_exam", "Qualified in GATE, GPAT or CEED"], ["iti_trainee", "ITI or vocational trainee"], ["sainik_school", "Sainik School student"],
 	["junior_technical_school", "Junior technical school student"], ["sanskrit_student", "Studying Sanskrit"],
 	["inclusive_education", "Special needs, in inclusive schooling"], ["arya_vysya", "Arya Vysya community"], ["brahmin", "Brahmin community"],

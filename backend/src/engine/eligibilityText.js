@@ -75,7 +75,7 @@ export function kannadaIncomeBounds(text) {
 	return bounds;
 }
 
-const FAMILY_CIRCUMSTANCES = new Set(['construction_worker', 'beedi_cine_mine_worker', 'defence_family', 'police_martyr', 'railway_family', 'orphan_or_parent_loss', 'freedom_fighter', 'farm_labourer', 'farmer', 'weaver', 'transport_worker', 'fisher', 'sanitation_worker', 'hiv_leprosy']);
+const FAMILY_CIRCUMSTANCES = new Set(['construction_worker', 'beedi_cine_mine_worker', 'defence_family', 'police_martyr', 'railway_family', 'orphan_or_parent_loss', 'freedom_fighter', 'farm_labourer', 'farmer', 'weaver', 'transport_worker', 'fisher', 'sanitation_worker', 'hiv_leprosy', 'transgender']);
 
 const RELAXED = /\brelax\w*|\badditional\b[^.]*%|\bpreference\b|\bpriority\b|\breserv(?:ed|ation)\b|\bearmarked\b|\balso\s+(?:be\s+)?eligible\b|\bconcession\s+of\b/i;
 const EXCLUDED = /\b(?:should|must|shall|does)\s+not\s+(?!(?:be\s+)?(?:more|exceed|less|greater|above|higher|beyond|considered))\w|\bnot\s+(?:be\s+)?(?:eligible|entitled|applicable|allowed|qualify)\b|\bcan\s*not\b|\bcannot\b|\bineligible\b|\bwill\s+not\b|\bnot\s+(?:avail|receive)\w*|\bnot\s+be\s+(?:avail|receiv)\w*/i;
@@ -105,7 +105,12 @@ function marksIn(text) {
 const YEAR = /\b(?:first|1st)[\s-]+year\b/i;
 /** Wording that says the applicant must be in the first year now, rather than mentioning a first year in passing. */
 const FIRST_YEAR_ONLY = /\bonly\s+to\s+(?:1st|first)|\b(?:admitted|enrol\w*|currently|studying|student\s+of|students?\s+in)\b[^.,]{0,40}\b(?:first|1st)[\s-]+year|\b(?:first|1st)[\s-]+year\s+(?:students?|PG|post|under|UG)/i;
-const membership = /\bbelong\w*\b|\bcategory\s+shall\b|\bstudents?\s+from\b|\bopen\s+(?:only\s+)?(?:to|for)\b|\bonly\s+(?:for|to)\b|\bthose\b|\bexclusively\b/i;
+const membership = /\bbelong\w*\b|\bcategory\s+shall\b|\bstudents?\s+from\b|\bopen\s+(?:only\s+)?(?:to|for)\b|\b(?:applicants?|candidates?)\s+must\s+be\s+from\b|\bonly\s+(?:for|to)\b|\bthose\b|\bexclusively\b/i;
+
+/** The disability of a serving parent or spouse, not of the student. */
+const DISABLED_IN_SERVICE = /\bdisabled\s+(?:in\s+(?:action|service)|while\s+on\s+duty)\b|\battributable\s+to\s+(?:military|service)\b/i;
+/** Ends a list of courses without closing it, so the courses named are examples. */
+const OPEN_COURSE_LIST = /\betc\b|\bany\s+discipline\b|\bany\s+stream\b|\bor\s+(?:other\s+)?higher\s+education\s+courses?\b/i;
 
 /** Interprets one clause. `kind` tells the caller how to present the original wording. */
 export function readClause(raw) {
@@ -123,7 +128,9 @@ export function readClause(raw) {
 	for (const bound of incomeBounds(text)) add('familyIncome', bound.operator, bound.value);
 	const marks = marksIn(text);
 	if (marks.length === 1) {
-		const exam = EXAMS.find(([, pattern]) => pattern.test(text.replace(/\bpost[\s-]*matric\b/gi, ' ')))?.[0];
+		// "The qualifying exam" differs by course when several are named, so none of them can be singled out.
+		const exams = EXAMS.filter(([, pattern]) => pattern.test(text.replace(/\bpost[\s-]*matric\b/gi, ' ')));
+		const exam = (exams.length > 1 || /\bmaster/i.test(text)) && /\bqualifying\s+exam|\bminimum\s+educational\s+qualification/i.test(text) ? null : exams[0]?.[0];
 		add('percentage', marks[0].operator, marks[0].value, exam ? { exam } : {});
 	} else if (marks.length > 1) result.confirm.push('marks');
 	const cgpa = text.match(/(\d(?:\.\d+)?)\s*(?:or|and)\s+above\b[^.]*\bCGPA\b|\bCGPA\b[^.\d]*(\d(?:\.\d+)?)\b/i);
@@ -137,10 +144,11 @@ export function readClause(raw) {
 	const categories = categoriesIn(text), communities = communitiesIn(text);
 	if (/\badmission\b[^.]*\bgeneral\s+category\b/i.test(text)) result.confirm.push('general_seat');
 	else if ((categories.length || communities.length) && membership.test(text) && !/^for\b/i.test(text)) {
-		add('casteCategory', 'IN', categories, { communities });
+		// "… a Scheduled Caste, … or a traditional artisan" also admits people by occupation, whatever their category.
+		add('casteCategory', 'IN', categories, { communities, ...(/,[^.]*\bor\s+(?:an?\s+)?(?:traditional\s+)?(?:artisans?|labou?rers?)\b/i.test(text) ? { alternative: true } : {}) });
 	}
 	if (isWomenOnly(text) && !/\bany\s+number\b|\bper\s+family\b|\bboys?\b|\bparents?\b|\bamount\b|(?:\brs\.?|₹)\s*\d/i.test(text) && /\bcandidates?\b|\bstudents?\b|\bonly\b|\bapplicants?\b/i.test(text)) add('gender', 'EQ', 'Female');
-	if (isDisability(text) && !/\bparents?\b|\babove\s+80\b/i.test(text)) {
+	if (isDisability(text) && !DISABLED_IN_SERVICE.test(text) && !/\bparents?\b|\babove\s+80\b/i.test(text)) {
 		add('hasDisability', 'EQ', true);
 		const percent = text.match(/not\s+less\s+than\s+(\d{2})\s*%/i);
 		if (percent) result.minDisabilityPercent = Number(percent[1]);
@@ -153,7 +161,7 @@ export function readClause(raw) {
 	}
 	const streams = streamsIn(text);
 	if (streams.length > 1) {
-		if (/\bonly\s+applicable\s+for\b|\bstudying\s+in\b|\btaken\s+admission\s+for\b|\bpursuing\b|\bprogram(?:me)?s?\s+viz\b/i.test(text) && !/\betc\b|\bany\s+discipline\b|\bany\s+stream\b/i.test(text)) add('stream', 'IN', streams);
+		if (/\bonly\s+applicable\s+for\b|\bstudying\s+in\b|\btaken\s+admission\s+for\b|\bpursuing\b|\bprogram(?:me)?s?\s+viz\b/i.test(text) && !OPEN_COURSE_LIST.test(text)) add('stream', 'IN', streams);
 	}
 	const age = text.match(/\bbelow\s+(?:the\s+age\s+of\s+)?(\d{2})\s*years?\b/i), range = text.match(/\bage\b[^.\d]*(\d{1,2})\s*(?:to|-)\s*(\d{1,2})\s*years?/i);
 	if (range) { add('age', 'GTE', Number(range[1])); add('age', 'LTE', Number(range[2])); }
@@ -226,6 +234,8 @@ export function readClauses(clauses, source = null) {
 			if (levels.length) { scope = levels; items.push({ ...clause, text, kind: 'level_heading', levels }); return; }
 			if (/^courses?:$/i.test(text)) scope = null;
 		}
+		// "Component 2: Pre-Matric scholarship for children of …" names a separate award with its own audience.
+		if (text.length < 160 && /^component\s+\d\s*:[^.]*\bscholarships?\s+for\b/i.test(text)) { track = text; items.push({ ...clause, text, kind: 'procedural', track }); return; }
 		if (text.length < 70 && /\b(?:general|special|regular|merit)\s+scholarships?\b(?!\s+(?:is|are|will|shall))/i.test(text)) track = text;
 		const read = readClause(text);
 		const previous = clauses[index - 1];

@@ -209,8 +209,14 @@ export const mySchemeAdapter = {
 		const title=b.schemeName,listing=`https://www.myscheme.gov.in/schemes/${data.slug}`;
 		const application = (en.applicationProcess || []).map((p) => plain(p.process)).filter(Boolean).join("\n");
 		const description=[c.briefDescription,plain(c.detailedDescription),`Eligibility: ${eligibility}`,`Benefits: ${plain(c.benefits)}`,application ? `How to apply: ${application}` : null].filter(Boolean).join("\n\n");
-		const item=candidate(title,description,doc,snapshot,source,{organization:b.nodalDepartmentName?.label});
+		const item=candidate(title,description,doc,snapshot,source,{organization:b.nodalDepartmentName?.label||b.nodalMinistryName?.label});
 		if(!item)return missing();
+		// A nationwide source also carries single-state schemes. The record names the state itself.
+		if(!source.state&&b.level?.value==="state"&&b.state?.label){
+			item.state=b.state.label;
+			const stateEvidence=makeEvidence(snapshot,b.state.label,{field:"state",locator:"official scheme state"});
+			if(stateEvidence)item.evidence.push(stateEvidence);
+		}
 		item.evidence.push(...mySchemePolicyEvidence(snapshot, title));
 		item.links.listingUrl=listing;
 		const references=c.references||[];

@@ -9,7 +9,7 @@ These are deployment links. A successful local build does not establish their cu
 ## Implemented features
 
 - Scholarship search, filters, scheme details, official application links and calendar exports.
-- Source-specific ingestion adapters using HTTP/Cheerio with bounded Playwright rendering where required. Eleven enabled source configurations cover selected government and foundation pages; configuration does not establish complete portal coverage or a successful current crawl.
+- Source-specific ingestion adapters using HTTP/Cheerio with bounded Playwright rendering where required. Twelve enabled source configurations cover selected government and foundation pages; configuration does not establish complete portal coverage or a successful current crawl.
 - Stored source snapshots, verbatim excerpts, source URLs, observed changes and academic-year application cycles. The evidence endpoint checks excerpts against stored snapshots; it does not certify a provider or guarantee current application terms.
 - A deterministic recursive policy evaluator with **AND, OR, NOT and conditional branches**, using passed/failed/unknown logic. Existing flat conditions remain an implicit AND. Alternative routes are shown as groups, and the profile form accepts marks percentage separately from CGPA. [Rule format, safeguards and demo](backend/RULE_ENGINE.md). Recorded criteria can be incomplete; match percentages are a rule-based heuristic, not award probability or an ML prediction.
 - Browser-local PDF.js text extraction and English Tesseract OCR. Students edit extracted fields and explicitly choose which supported fields to carry into eligibility.

@@ -82,7 +82,7 @@ const COMMUNITY_PATTERNS = [
 ];
 const listed = (patterns, text) => patterns.filter(([, pattern]) => pattern.test(text)).map(([value]) => value);
 const withoutExceptions = text => String(text ?? '').normalize('NFKC')
-	.replace(/\([^)]*(?:ಹೊರತುಪಡಿಸಿ|\bexcept(?:ing)?\b|\bexcluding\b|\bother than\b)[^)]*\)/giu, ' ')
+	.replace(/\([^)]*(?:ಹೊರತುಪಡಿಸಿ|\bnot\s+covered\s+under\b|\bexcept(?:ing)?\b|\bexcluding\b|\bother than\b)[^)]*\)/giu, ' ')
 	.replace(/\baffected\s+(?:due\s+to|by)\b[^.;]*?\breservation\b/gi, ' ');
 
 /** Reservation categories named in text. The caller decides whether a mention is a restriction. */
@@ -118,7 +118,7 @@ export function levelsInTitle(raw) {
 	const add = (pattern, ...levels) => { if (pattern.test(text)) levels.forEach(level => found.add(level)); };
 	add(/\bpost[\s-]*doctoral\b|\bdoctoral\b|\bph\.?\s*d\b|\bpi\s*h\s*d\b|ಪಿ\s*ಎಚ್\s*ಡಿ|\bJRF\b|\bSRF\b|\bresearch\s+(?:fellowships?|adhichatra|level)\b/iu, 'PhD');
 	add(/\bpost[\s-]*graduates?\b|\bPG\b|\bPGS\b|\bGATE\b|\bGPAT\b|\bMBA\b|\bMCA\b|\bmaster'?s\b|ಉನ್ನತ\s*ಪದವಿ|ಸ್ನಾತಕೋತ್ತರ/iu, 'PG');
-	add(/\bunder[\s-]*graduates?\b|\bundergrad\b|\bUG\b|\btechnical\s+degree\b|(?<!ಉನ್ನತ\s?)ಪದವಿ/iu, 'UG');
+	add(/\bunder[\s-]*graduates?\b|\bundergrad\b|\bUG\b|\btechnical\s+degree\b|\bpursuing\s+degree\s*,|(?<!ಉನ್ನತ\s?)ಪದವಿ/iu, 'UG');
 	add(/\bdiploma\b|\bpolytechnic\b|ಡಿಪ್ಲೋಮಾ/iu, 'Diploma');
 	add(/\bjunior\s+(?:college|level)\b|\bintermediate\b|\bhigh(?:er)?\s+(?:school|secondary)\b/i, 'Class 12');
 	if (found.size) return LEVELS.filter(level => found.has(level));
@@ -136,11 +136,14 @@ export function levelsInClause(raw) {
 	const found = new Set();
 	if (/\bmust\s+be\s+a\s+graduate\b/i.test(text)) return ['PG'];
 	if (/\bmust\s+be\s+(?:a\s+)?post[\s-]*graduate\b/i.test(text)) return ['PhD'];
+	if (/\ball\s+recogni[sz]ed\s+post[\s-]*matric/i.test(text)) return [...POST_MATRIC];
 	const study = text.replace(/\b(?:passed|passing|cleared|completed|acquired|awarded|obtained|secured?|after)\b[^,;.]*?(?=\band\b|\bwho\b|[,;.]|$)/gi, ' ');
+	const classes = study.match(/\b(?:students?\s+of|studying\s+in|admission\s+in)\s+class(?:es)?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|–|to|or|and|&)\s*(?:class\s+)?(\d{1,2})(?:st|nd|rd|th)?)?/i)?.slice(1).filter(Boolean).map(Number);
+	if (classes?.every(number => number >= 1 && number <= 12)) return LEVELS.filter(level => level === 'Class 10' && classes.some(number => number <= 10) || level === 'Class 12' && classes.some(number => number > 10));
 	if (!CURRENT_STUDY.test(study) && !/\bcan\s+apply\b/i.test(study)) return [];
 	if (/\b11th?\b|\b12th\b|\bXI\b|\bintermediate\b|\b10\s*\+\s*2\b/i.test(study)) found.add('Class 12');
-	if (/\bpost[\s-]*graduat\w*|\bPG\b/i.test(study)) found.add('PG');
-	if (/\bunder[\s-]*graduat\w*|\bUG\b|(?<!post[\s-]?)\bgraduation\b|(?<!PG |doctoral |post graduation )\bdegree\s*(?:level|\/|,)|\bdegree\s+(?:courses?|programmes?)/i.test(study.replace(/\bpost[\s-]*graduat\w*(?:\s+degree)?|\bPG\s+degree/gi, ' '))) found.add('UG');
+	if (/\bpost[\s-]*graduat\w*|\bPG\b|\bmaster(?:['’]?s)*\b/i.test(study)) found.add('PG');
+	if (/\bunder[\s-]*graduat\w*|\bUG\b|(?<!post[\s-]?)\bgraduation\b|(?<!PG |doctoral |post graduation )\bdegree\s*(?:level|\/|,)|\bdegree\s+(?:courses?|programmes?)|\bdegrees\s*,|\bgeneral\s+degree\b|\bgraduate\s*,/i.test(study.replace(/\bpost[\s-]*graduat\w*(?:\s+degree)?|\bPG\s+degree/gi, ' '))) found.add('UG');
 	if (/\bdiploma\b/i.test(study)) found.add('Diploma');
 	if (/\bph\.?\s*d\b|\bdoctoral\b|\bjunior\s+research\s+fellowship\b/i.test(study)) found.add('PhD');
 	if (!found.size && /\bpost[\s-]*matric\b/i.test(study)) return [...POST_MATRIC];
@@ -148,7 +151,7 @@ export function levelsInClause(raw) {
 }
 
 const STREAMS = [
-	['Engineering', /\bengineering\b|\bb\.?\s?tech\b|\bm\.?\s?tech\b|\bb\.?e\b\.?(?!\s*ed)|\bm\.?e\.(?=\W|$)|\btechnology\b/i],
+	['Engineering', /\bengineering\b|\bb\.?\s?tech\b|\bm\.?\s?tech\b|\bb\.\s?e\b\.?(?!\s*ed)|\bbe\s*(?:\/|\(|,)\s*(?:b\.?\s?tech|hons)|\bm\.?e\.(?=\W|$)|\btechnology\b/i],
 	['Medical', /\bmedic(?:al|ine)\b|\bMBBS\b|\bBDS\b|\bdental\b|\bnursing\b|ವೈದ್ಯಕೀಯ/iu],
 	['Ayush', /\bAYUSH\b|\bBAMS\b|\bBHMS\b|\bBUMS\b|ಆಯು[ಷಶ]್/iu],
 	['Agriculture', /\bagricultur\w*|\bICAR\b|\bveterinary\b|\bhorticulture\b/i],
@@ -214,6 +217,7 @@ export const CIRCUMSTANCES = [
 	{ key: 'junior_technical_school', label: 'Student at a junior technical school', pattern: /\bJTS\b|ಕಿರಿಯ\s*ತಾಂತ್ರಿಕ\s*ಶಾಲೆ/iu },
 	{ key: 'sanskrit_student', label: 'Studying Sanskrit', pattern: /\bsanskrit\b|ಸಂಸ್ಕೃತ/iu },
 	{ key: 'national_exam', label: 'Qualified in GATE, GPAT or CEED', pattern: /\bGATE\b|\bGPAT\b|\bCEED\b/ },
+	{ key: 'transgender', label: 'Transgender student with a transgender certificate', pattern: /\btransgender\b/i },
 	{ key: 'inclusive_education', label: 'Child with special needs in inclusive school education', pattern: /ಸಮನ್ವಯ\s*ಶಿಕ್ಷಣ/u },
 	{ key: 'arya_vysya', label: 'Member of the Arya Vysya community', pattern: /\barya\s+va?i?sh?ya\b|ಆರ್ಯ\s*ವೈಶ್ಯ/iu },
 	{ key: 'brahmin', label: 'Member of the Brahmin community', pattern: /\bbrahmin\b|ಬ್ರಾಹ್ಮಣ/iu },

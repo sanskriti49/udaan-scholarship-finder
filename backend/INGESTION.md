@@ -1,6 +1,6 @@
 # Live scholarship ingestion
 
-Eleven enabled source configurations fetch current public data. No sample data is
+Twelve enabled source configurations fetch current public data. No sample data is
 used as a fallback. NSP includes its listed AICTE and UGC schemes; the separate
 AICTE adapter reads actual council scholarship/fellowship cards.
 
@@ -17,6 +17,7 @@ AICTE adapter reads actual council scholarship/fellowship cards.
 | ONGC | Three category-specific scheme panels | Chromium |
 | Reliance | UG and PG eligibility and award pages | Chromium |
 | LIC | Latest Golden Jubilee notice and scheme PDF | HTTP |
+| myScheme (national) | 17 hand-checked central and state schemes no other source lists | HTTP |
 
 West Bengal's administering portal was unreachable in the live check. The source
 is explicitly labelled as Government myScheme, with references back to the state
@@ -105,3 +106,25 @@ snapshot URLs and later homepage forms. Original data is archived under the same
 IDs; unverified cycles are excluded. Live HTTP JSON snapshots are unaffected.
 Production replay excludes all eight unverified JSON samples. Fresh ingestion
 never inherits fabricated sample amounts, eligibility rules or dates.
+
+## The national myScheme source
+
+`myscheme_national` reads a fixed list of slugs, checked one by one on 28 December
+2026. myScheme keeps replaced, ended and mistyped records next to current ones and
+gives no application dates, so do not add slugs in bulk. These schemes show an
+unknown status until an official page supplies a date.
+
+Before adding a slug, check that the scheme still runs, that no other source lists
+it, and that both `rules` and `deriveCriteria` read its eligibility correctly.
+
+Left out on purpose:
+
+| Slugs | Reason |
+|---|---|
+| `post-st` | Income limit is Rs 2,00,000 here but Rs 2,50,000 in the `pmvky` record |
+| `msssgc`, `msk` | Amount, marks or communities conflict with other published details |
+| `pg-igssgc`, `pgmssurhula`, `pgspcscstc`, `pgsgategpatqspmtmempugc` | Reported as merged into the National Scholarship for PG Studies, which NSP lists |
+| `csspremsobcsi`, `csspostmsossi`, `dacsspostmsebcs`, `pre-sc`, `pmscteoicphh`, `pmsswwcpfp` | Replaced by newer records |
+| `nhdpsc`, `ssfgcojmmw`, `wmcl`, `iasri`, `pjayjiss` | Ended, or not updated for years |
+| `atestas`, `qip`, `qipfu`, `prlvishwas`, `tnscr`, `pmvky`, `css-umscs`, `pcfc` | Not something a student applies for |
+| `lkdss`, `hess`, `shs` | Eligibility wording is not yet read correctly |

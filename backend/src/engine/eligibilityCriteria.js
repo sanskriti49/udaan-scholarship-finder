@@ -57,7 +57,7 @@ function titleCriteria(scheme) {
 	// A listing entry that bundles several programmes does not restrict all of them by one mention.
 	const programmes = title.split(/\s+\/\s+/).filter(part => part.length > 12);
 	const everywhere = test => programmes.length < 3 ? test(title) : programmes.every(test);
-	const alternativeAudience = /\b(?:and|or)\s+beneficiar/i.test(title);
+	const alternativeAudience = /\b(?:and|or)\s+beneficiar|(?:&|\band)\s+others\b|\betc\b/i.test(title);
 
 	const levels = levelsInTitle(title);
 	if (levels.length) add('educationLevel', 'IN', levels);
@@ -123,10 +123,22 @@ function organizationHints(scheme) {
 	return { hints, confirm: circumstances.length ? [{ kind: 'circumstance', anyOf: circumstances, basis: 'organization', evidence }] : [] };
 }
 
+/** myScheme splits a sentence into styled pieces, and its citation keeps the JSON between them. This joins the wording for reading and display. */
+function readableJson(quote) {
+	const source = `"${quote}"`, pieces = [];
+	let previous = null;
+	for (const match of source.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+		const isText = !previous || previous[1] === 'text' && /^\s*:\s*$/.test(source.slice(previous.index + previous[0].length, match.index));
+		if (isText) { try { pieces.push(JSON.parse(match[0])); } catch { return quote; } }
+		previous = match;
+	}
+	return pieces.join('') || quote;
+}
+
 /** The provider's eligibility wording, from stored citations or the stored guideline text. */
 function eligibilityClauses(scheme, snapshot) {
 	const cited = (scheme.fieldEvidence ?? []).filter(item => (item.field === 'eligibility' || item.field === 'eligibility.exclusions') && (compact(item.quote).length > 3 || /^or$/i.test(compact(item.quote))));
-	if (cited.length) return readClauses(cited.map(item => ({ quote: item.quote, reference: item, forcedKind: item.field === 'eligibility.exclusions' ? 'exclusion' : null })));
+	if (cited.length) return readClauses(cited.map(item => ({ quote: item.sourceEncoding === 'json' ? readableJson(item.quote) : item.quote, reference: item, forcedKind: item.field === 'eligibility.exclusions' ? 'exclusion' : null })));
 	if (!snapshot?.text) return [];
 	return eligibilitySections(snapshot.text).flatMap(({ start, end }) => readClauses(splitClauses(snapshot.text.slice(start, end), start), snapshot.text))
 		.map(item => ({ ...item, reference: { url: snapshot.finalUrl || snapshot.url, fetchedAt: snapshot.lastSeenAt || snapshot.fetchedAt, snapshotId: snapshot._id, authorityTier: snapshot.authorityTier,

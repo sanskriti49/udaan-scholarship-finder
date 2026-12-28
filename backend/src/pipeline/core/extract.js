@@ -155,11 +155,12 @@ export function extractRulesFromEvidence(fieldEvidence = [], schemeKey = "scheme
 	const clauses = readClauses(cited.map((reference) => ({ quote: reference.quote, reference })));
 	const inr = (value) => `₹${value.toLocaleString("en-IN")}`;
 	const loosened = new Set(clauses.flatMap((clause) => clause.read?.loosens ?? []));
-	const found = new Map();
+	const found = new Map(), tracks = new Set(clauses.map((clause) => clause.track).filter(Boolean));
+	const inEveryTrack = (field) => tracks.size < 2 || new Set(clauses.filter((clause) => clause.track && clause.read?.criteria.some((criterion) => criterion.field === field)).map((clause) => clause.track)).size === tracks.size;
 	for (const { kind, read, alternative, scope, reference } of clauses) {
 		if (kind !== "requirement" || alternative || scope || reference.field !== "eligibility") continue;
 		for (const criterion of read.criteria) {
-			if (loosened.has(criterion.field) || criterion.communities?.length) continue;
+			if (loosened.has(criterion.field) || criterion.communities?.length || criterion.alternative || !inEveryTrack(criterion.field)) continue;
 			found.set(criterion.field, [...(found.get(criterion.field) ?? []), { criterion, reference }]);
 		}
 	}

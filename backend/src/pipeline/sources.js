@@ -243,6 +243,30 @@ export const SOURCE_REGISTRY = [
 		rateLimit: { minIntervalMs: 2000 },
 	},
 	{
+		// Hand-checked records only. myScheme keeps replaced, ended and mistyped entries, so new
+		// slugs are added one by one. INGESTION.md lists what was left out and why.
+		id: "myscheme_national",
+		name: "Government myScheme catalogue",
+		publisher: "Government of India",
+		sourceType: "Government",
+		authorityTier: 2,
+		priority: 47,
+		enabled: true,
+		ingestionStatus: "ready",
+		strategy: "static",
+		ingestionNote: "Selected schemes that no other source lists. myScheme gives no application dates, so none are shown.",
+		allowedDomains: ["myscheme.gov.in", "gov.in", "nic.in"],
+		entries: mySchemeEntries(
+			"pmsfss", "pm-yasasvipmsobcebcdnts", "pmyasasvipmsobcebcdnts", "pmsssc", "pre-st",
+			"smile-scholarship", "pmss", "nos-sc", "css-nos-st", "nos-swd", "shrestha-m1-ssbcprs", "ddsy", "asyadcf",
+			"cmssg", "des-sdspdpgc", "dssmp", "cms-g",
+		),
+		minExpectedSchemes: 9,
+		cadenceHours: 24,
+		staleAfterHours: 72,
+		rateLimit: { minIntervalMs: 2000 },
+	},
+	{
 		id: "premier_foundations_csr",
 		name: "ONGC Foundation Scholarship Portal",
 		publisher: "ONGC Foundation",
