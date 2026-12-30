@@ -20,7 +20,8 @@ jobs:
         run: |
           for attempt in $(seq 1 12); do
             code=$(curl --silent --max-time 90 --output health.json --write-out '%{http_code}' "$BACKEND_URL/api/health" || true)
-            if [ "$code" = 200 ]; then echo "Awake after $attempt tries."; exit 0; fi
+            # While it starts, Render can answer with a page of its own, so the answer has to be ours.
+            if [ "$code" = 200 ] && jq -e '.status == "healthy"' health.json > /dev/null 2>&1; then echo "Awake after $attempt tries."; exit 0; fi
             echo "Try $attempt: answered $code."
             sleep 15
           done
@@ -31,12 +32,12 @@ jobs:
           started=$(date -u -d '30 minutes ago' +%s)
           for attempt in $(seq 1 12); do
             curl --silent --max-time 60 --output health.json "$BACKEND_URL/api/health" || true
-            if [ "$(jq -r '.services.notificationScheduler.active' health.json)" = false ]; then
+            if [ "$(jq -r '.services.notificationScheduler.active' health.json 2> /dev/null)" = false ]; then
               echo "::warning::Alerts are switched off on the server (ENABLE_NOTIFICATION_SCHEDULER), so no reminders were sent."
               exit 0
             fi
-            ran=$(jq -r '.services.notificationScheduler.allRanAt // empty' health.json)
+            ran=$(jq -r '.services.notificationScheduler.allRanAt // empty' health.json 2> /dev/null || true)
             if [ -n "$ran" ] && [ "$(date -u -d "$ran" +%s)" -ge "$started" ]; then echo "Alert jobs finished at $ran."; exit 0; fi
             sleep 20
           done
-          echo "::warning::The alert jobs did not all finish: $(jq -c '.services.notificationScheduler.failing' health.json)"
+          echo "::warning::The alert jobs did not all finish: $(jq -c '.services.notificationScheduler.failing' health.json 2> /dev/null || echo 'no answer')"
