@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isObjectId } from "../utils/objectId.js";
 import Scholarship from "../models/Scholarship.js";
 import { getCatalogue } from "../catalogue/index.js";
 import { translationRequestSchema, translatePublicTitle, TranslationError } from "../services/translationService.js";
@@ -6,7 +6,7 @@ import { translationRequestSchema, translatePublicTitle, TranslationError } from
 export function createTranslationController({
 	translate = translatePublicTitle,
 	loadScholarship = id => Scholarship.findOne({
-		...(mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id }),
+		...(isObjectId(id) ? { _id: id } : { slug: id }),
 		"publication.state": "published",
 	}).select("title").lean(),
 	checkedEnglish = async id => { const entry = (await getCatalogue())?.entry(id); return entry?.translated === "machine" ? entry.title : null; },

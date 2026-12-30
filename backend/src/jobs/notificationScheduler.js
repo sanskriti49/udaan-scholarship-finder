@@ -71,6 +71,12 @@ export class NotificationScheduler {
 		}
 
 		try {
+			await withDistributedLock("lock:notification:new_matches", 600, () => notificationService.runNewMatchCheck());
+		} catch (err) {
+			console.error("[NotificationScheduler] New match check error:", err.message);
+		}
+
+		try {
 			await withDistributedLock("lock:notification:weekly_digest", 1200, async () => {
 				const digestResult = await notificationService.runWeeklyDigest();
 				this.lastWeeklyDigestRun = {
@@ -82,6 +88,12 @@ export class NotificationScheduler {
 		} catch (err) {
 			console.error("[NotificationScheduler] Weekly digest error:", err.message);
 		}
+
+		try {
+			await withDistributedLock("lock:notification:email_retry", 600, () => notificationService.retryFailedEmails());
+		} catch (err) {
+			console.error("[NotificationScheduler] Email retry error:", err.message);
+		}
 	}
 
 	async triggerJobManually(jobName = "all") {
@@ -90,6 +102,7 @@ export class NotificationScheduler {
 		if (jobName === "deadline" || jobName === "all") {
 			await notificationService.runDeadlineCheck();
 		}
+		if (jobName === "matches" || jobName === "all") await notificationService.runNewMatchCheck();
 		if (jobName === "digest" || jobName === "all") {
 			await notificationService.runWeeklyDigest(true);
 		}

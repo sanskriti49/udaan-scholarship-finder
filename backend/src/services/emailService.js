@@ -89,7 +89,8 @@ class EmailService {
 	}
 
 	renderTemplate(type, data) {
-		const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").replace(/\/+$/, "");
+		// FRONTEND_URL may list several allowed origins. Links go to the first one.
+		const frontendUrl = (process.env.FRONTEND_URL || "http://localhost:5173").split(",")[0].trim().replace(/\/+$/, "");
 		const logoSrc = process.env.EMAIL_LOGO_URL || (RESOLVED_LOGO_PATH ? "cid:udaanLogo" : `${frontendUrl}/logo.png`);
 		return renderEmail(type, data, { frontendUrl, logoSrc });
 	}

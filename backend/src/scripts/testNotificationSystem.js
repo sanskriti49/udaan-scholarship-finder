@@ -143,7 +143,8 @@ async function runTests() {
 			],
 		};
 
-		await notificationService.onScholarshipIngested(testScholarship, true, null);
+		await Scholarship.create({ ...testScholarship, description: "Test scheme", sourceSite: "Test", publication: { state: "published" } });
+		await notificationService.runNewMatchCheck();
 
 		const triggeredAlerts = await Notification.find({
 			user: testUser._id,

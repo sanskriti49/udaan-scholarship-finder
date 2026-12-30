@@ -89,7 +89,11 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 	const title = data.scholarshipTitle || data.title || "A scholarship", evidence = data.evidence ?? {};
 	const at = path => /^\/(?!\/)/.test(path ?? "") ? `${frontendUrl}${path}` : `${frontendUrl}/scholarships`;
 	const find = name => `${frontendUrl}/scholarships?search=${encodeURIComponent(name)}`;
-	// Alerts point at the whole list. When the scheme is known, open the list on it.
+	const open = item => item.slug ? `${frontendUrl}/scholarships/${encodeURIComponent(item.slug)}` : find(item.title);
+	const byDeadline = items => [...items].sort((a, b) => (valid(a.deadline) ? new Date(a.deadline).getTime() : Infinity) - (valid(b.deadline) ? new Date(b.deadline).getTime() : Infinity));
+	const cards = items => items.map(item => card({ title: item.title, provider: item.organization, amount: amountText(item.amount, item.amountPeriod), deadline: item.deadline, href: open(item) }, now)).join("");
+	const rows = items => items.map(item => `- ${[item.title, amountText(item.amount, item.amountPeriod), closes(daysLeft(item.deadline, now))].filter(Boolean).join(" | ")}`);
+	// Older alerts point at the whole list. When the scheme is known, open the list on it.
 	const href = data.scholarshipTitle && (!data.link || data.link === "/scholarships") ? find(title) : at(data.link);
 	const amount = amountText(data.amount, data.amountPeriod), days = daysLeft(data.deadline, now), closing = closes(days);
 	const one = card({ title, amount, deadline: data.deadline, href }, now);
@@ -100,6 +104,13 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 
 	switch (type) {
 		case "INSTANT_MATCH": case "STATE_GRANT_UPDATE": {
+			const several = Array.isArray(data.data?.topScholarships) ? byDeadline(data.data.topScholarships) : [];
+			if (several.length > 1) {
+				const total = Math.max(several.length, data.data.schemes?.length ?? 0), link = at(data.link), more = total - several.length;
+				const note = `We just added these, and your details fit the rules we could read.${more ? ` Here are ${several.length} of them.` : ""}`;
+				return finish({ subject: `${total} new scholarships could fit you`, kicker: "New scholarships for you", heading: "Wait… some of these could be yours.", image: "coin", preheader: several.slice(0, 2).map(item => item.title).join(", "), link,
+					body: `${paragraph(escape(note))}${cards(several)}${button(link, "See the new ones")}`, lines: [note, "", ...rows(several)] });
+			}
 			const regional = type === "STATE_GRANT_UPDATE" && evidence.state, matched = (evidence.passedRulesSummary ?? []).filter(Boolean).slice(0, 4);
 			const why = regional ? `This one is for students from ${regional}, and your details fit the rules we could read.` : "We just added this one, and your details fit the rules we could read.";
 			return finish({ subject: regional ? `New for ${regional} students: ${title}` : `This one could be yours: ${title}`, kicker: regional ? `New for ${regional}` : "A new scholarship for you",
@@ -123,11 +134,11 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 			const items = Array.isArray(data.data?.topScholarships) ? data.data.topScholarships : [], personal = data.data?.personalized !== false, count = items.length;
 			const noun = count === 1 ? "scholarship" : "scholarships", heading = `${count || "New"} ${noun} to look at this week.`;
 			const note = personal ? "Your details fit the rules we could read for these. Start with the one that closes first." : "These are open now. Add your details on Udaan and we’ll pick ones that fit you.";
-			const ordered = [...items].sort((a, b) => (valid(a.deadline) ? new Date(a.deadline).getTime() : Infinity) - (valid(b.deadline) ? new Date(b.deadline).getTime() : Infinity));
+			const ordered = byDeadline(items);
 			const link = `${frontendUrl}/scholarships`;
 			return finish({ subject: count ? `${count} ${noun} to look at this week` : "Your weekly scholarships", kicker: "Your Monday list", heading, image: "board", preheader: ordered.slice(0, 2).map(item => item.title).join(", ") || note, link,
-				body: `${paragraph(escape(note))}${ordered.map(item => card({ title: item.title, provider: item.organization, amount: amountText(item.amount, item.amountPeriod), deadline: item.deadline, href: find(item.title) }, now)).join("")}${button(link, "See all scholarships")}`,
-				lines: [note, "", ...ordered.map(item => `- ${[item.title, amountText(item.amount, item.amountPeriod), closes(daysLeft(item.deadline, now))].filter(Boolean).join(" | ")}`)] });
+				body: `${paragraph(escape(note))}${cards(ordered)}${button(link, "See all scholarships")}`,
+				lines: [note, "", ...rows(ordered)] });
 		}
 		case "ELIGIBILITY_CHANGED": {
 			const link = `${frontendUrl}/navigator`;

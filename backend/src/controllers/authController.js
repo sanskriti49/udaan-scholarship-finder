@@ -8,7 +8,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const registerUser = async (req, res) => {
 	try {
-		const { name, email, password } = req.body;
+		const { name, email, password } = req.body ?? {};
 		const rawName = String(name || "").trim();
 		const rawEmail = String(email || "").trim().toLowerCase();
 		const rawPassword = String(password || "");
@@ -50,13 +50,16 @@ export const registerUser = async (req, res) => {
 			},
 		});
 	} catch (err) {
-		res.status(500).json({ message: "Server error", error: err.message });
+		// Two sign-ups at the same moment both pass the check above. The database lets only one through.
+		if (err.code === 11000) return res.status(400).json({ message: "User already exists" });
+		console.error("[Auth] Sign-up failed:", err.message);
+		return res.status(500).json({ message: "Something went wrong on our side. Please try again." });
 	}
 };
 
 export const loginUser = async (req, res) => {
 	try {
-		const { email, password } = req.body;
+		const { email, password } = req.body ?? {};
 		const rawEmail = String(email || "").trim().toLowerCase();
 		const rawPassword = String(password || "");
 
@@ -80,7 +83,7 @@ export const loginUser = async (req, res) => {
 			});
 		}
 
-		const isMatch = await bcrypt.compare(password, user.password);
+		const isMatch = await bcrypt.compare(rawPassword, user.password);
 		if (!isMatch) {
 			return res.status(401).json({ message: "Invalid email or password" });
 		}
@@ -98,9 +101,8 @@ export const loginUser = async (req, res) => {
 			},
 		});
 	} catch (err) {
-		return res
-			.status(500)
-			.json({ message: "Server error", error: err.message });
+		console.error("[Auth] Sign-in failed:", err.message);
+		return res.status(500).json({ message: "Something went wrong on our side. Please try again." });
 	}
 };
 
@@ -299,7 +301,7 @@ export async function verifyGoogleCredential(credential, options = {}) {
 
 export const googleLogin = async (req, res) => {
 	try {
-		const { credential } = req.body;
+		const { credential } = req.body ?? {};
 
 		const { email, sub, name } = await verifyGoogleCredential(credential);
 
@@ -377,7 +379,7 @@ export const googleLogin = async (req, res) => {
 
 export const linkGoogleAccount = async (req, res) => {
 	try {
-		const { credential, password } = req.body;
+		const { credential, password } = req.body ?? {};
 		if (!credential) {
 			return res.status(400).json({
 				message: "Google credential is required",
@@ -398,7 +400,7 @@ export const linkGoogleAccount = async (req, res) => {
 		}
 
 		if (user.password) {
-			if (!password) {
+			if (!password || typeof password !== "string") {
 				return res.status(400).json({
 					message: "Current password is required to link a Google account.",
 					error: { code: "PASSWORD_REQUIRED" },

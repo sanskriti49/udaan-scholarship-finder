@@ -1,8 +1,9 @@
-import mongoose from "mongoose";
+import { isObjectId } from "../utils/objectId.js";
 import Bookmark from "../models/Bookmark.js";
 import Scholarship from "../models/Scholarship.js";
 import User from "../models/User.js";
 import { getCatalogue } from "../catalogue/index.js";
+import { withLiveStatus } from "./scholarshipController.js";
 
 export const getBookmarks = async (req, res) => {
 	try {
@@ -10,16 +11,23 @@ export const getBookmarks = async (req, res) => {
 			.populate({
 				path: "scholarship",
 				select:
-					"title organization deadline amount category level state slug trustScore hasChanges latestChangeSummary status statusReason sourceType applicationLink officialLinks requiredDocuments summary description verified popular fieldEvidence rules provenanceQuotes",
+					"title organization deadline amount category level state slug trustScore hasChanges latestChangeSummary status statusReason sourceType applicationLink officialLinks requiredDocuments summary description verified popular fieldEvidence rules ruleTree provenanceQuotes eligibility freshness currentCycle publication legacy sourceUrl officialTitle",
 			})
 			.sort({ createdAt: -1 })
 			.lean();
 
 		const catalogue = await getCatalogue();
+		const now = new Date();
+		const shown = (saved) => {
+			// A withdrawn listing stays on the list, so the student learns why it is no longer offered.
+			if (saved.publication?.state !== "published") return { ...saved, withdrawn: true, status: "unknown", applicationLink: null, deadline: null };
+			const live = withLiveStatus(saved, now);
+			return catalogue ? catalogue.present(live) : live;
+		};
 		const scholarships = bookmarks
 			.filter((b) => b.scholarship)
 			.map((b) => ({
-				...(catalogue ? catalogue.present(b.scholarship) : b.scholarship),
+				...shown(b.scholarship),
 				isBookmarked: true,
 				bookmarkedAt: b.createdAt,
 			}));
@@ -34,7 +42,6 @@ export const getBookmarks = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Server error fetching bookmarks",
-			error: error.message,
 		});
 	}
 };
@@ -47,7 +54,7 @@ async function mutateBookmark(req, res, saveOnly) {
 	try {
 		const { scholarshipId } = req.params;
 
-		if (!scholarshipId || !mongoose.Types.ObjectId.isValid(scholarshipId)) {
+		if (!scholarshipId || !isObjectId(scholarshipId)) {
 			return res.status(400).json({
 				success: false,
 				message: "Invalid scholarship ID format",
@@ -137,7 +144,6 @@ async function mutateBookmark(req, res, saveOnly) {
 		return res.status(500).json({
 			success: false,
 			message: "Server error modifying bookmark",
-			error: error.message,
 		});
 	}
 }
@@ -146,7 +152,7 @@ export const removeBookmark = async (req, res) => {
 	try {
 		const { scholarshipId } = req.params;
 
-		if (!scholarshipId || !mongoose.Types.ObjectId.isValid(scholarshipId)) {
+		if (!scholarshipId || !isObjectId(scholarshipId)) {
 			return res.status(400).json({
 				success: false,
 				message: "Invalid scholarship ID format",
@@ -167,7 +173,6 @@ export const removeBookmark = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Server error removing bookmark",
-			error: error.message,
 		});
 	}
 };

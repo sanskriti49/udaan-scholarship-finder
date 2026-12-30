@@ -1,3 +1,4 @@
+import { isObjectId } from "../utils/objectId.js";
 import crypto from "crypto";
 import { stateSpellings } from "../engine/eligibilityLexicon.js";
 import mongoose from "mongoose";
@@ -29,7 +30,7 @@ import { getCatalogue } from "../catalogue/index.js";
 const PUBLIC_FILTER = { "publication.state": "published" };
 const HIDDEN_FIELDS = { legacySnapshot: 0, fieldEvidence: 0, dataHash: 0 };
 
-function withLiveStatus(doc, now = new Date()) {
+export function withLiveStatus(doc, now = new Date()) {
 	if (!doc || doc.legacy) return doc;
 	const s = computeStatus(doc, now);
 	return { ...doc, status: s.status, statusReason: s.reason, stale: s.stale };
@@ -295,7 +296,6 @@ export const getScholarships = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Server error fetching scholarships",
-			error: error.message,
 		});
 	}
 };
@@ -335,14 +335,16 @@ export const getFeaturedScholarships = async (req, res) => {
 			.lean();
 
 		if (featured.length === 0) {
-			featured = await Scholarship.find(PUBLIC_FILTER)
+			featured = await Scholarship.find({ ...PUBLIC_FILTER, status: { $ne: "closed" } })
 				.select(HIDDEN_FIELDS)
 				.sort({ sortDeadline: 1 })
 				.limit(limit)
 				.lean();
 		}
 
-		return res.status(200).json({ success: true, data: oneEach(featured).map((d) => { const item = withLiveStatus(withPublicUpdateState(d, updateIndex)); return catalogue ? catalogue.present(item) : item; }) });
+		// The stored status is refreshed in batches, so one can close between two refreshes.
+		const live = featured.map((d) => withLiveStatus(withPublicUpdateState(d, updateIndex))).filter((item) => item.status !== "closed");
+		return res.status(200).json({ success: true, data: oneEach(live).map((item) => (catalogue ? catalogue.present(item) : item)) });
 	} catch (error) {
 		return res
 			.status(500)
@@ -355,7 +357,7 @@ export const getScholarshipById = async (req, res) => {
 		const { id } = req.params;
 		let query;
 
-		if (mongoose.Types.ObjectId.isValid(id)) {
+		if (isObjectId(id)) {
 			query = { _id: id };
 		} else {
 			query = { slug: id };
@@ -405,7 +407,7 @@ export const getScholarshipById = async (req, res) => {
 export const getScholarshipHistory = async (req, res) => {
 	try {
 		const { id } = req.params;
-		const query = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id };
+		const query = isObjectId(id) ? { _id: id } : { slug: id };
 		const s = await Scholarship.findOne({ ...query, ...PUBLIC_FILTER }).select("_id").lean();
 		if (!s) {
 			return res
@@ -592,7 +594,6 @@ export const evaluateScholarships = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Error evaluating scholarship eligibility",
-			error: error.message,
 		});
 	}
 };
@@ -642,7 +643,7 @@ export const getCrawlerStatus = async (req, res) => {
 		});
 	} catch (error) {
 		console.error("Error retrieving crawler status:", error);
-		return res.status(500).json({ success: false, message: "Failed to retrieve crawler status", error: error.message });
+		return res.status(500).json({ success: false, message: "Failed to retrieve crawler status", });
 	}
 };
 
@@ -660,7 +661,7 @@ export const runCrawler = async (req, res) => {
 		return res.status(200).json({ success: true, reports });
 	} catch (error) {
 		console.error("Error running crawler:", error);
-		return res.status(500).json({ success: false, message: "Crawler execution encountered an error", error: error.message });
+		return res.status(500).json({ success: false, message: "Crawler execution encountered an error", });
 	}
 };
 
@@ -744,7 +745,7 @@ export const {
 export const getScholarshipEvidence = async (req, res) => {
 	try {
 		const { id } = req.params;
-		const query = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id };
+		const query = isObjectId(id) ? { _id: id } : { slug: id };
 		const scholarship = await Scholarship.findOne({ ...query, ...PUBLIC_FILTER })
 			.select({
 				title: 1,
@@ -800,7 +801,7 @@ export const getScholarshipEvidence = async (req, res) => {
 			data,
 		});
 	} catch (error) {
-		return res.status(500).json({ success: false, message: "Failed to load evidence", error: error.message });
+		return res.status(500).json({ success: false, message: "Failed to load evidence", });
 	}
 };
 
@@ -816,7 +817,6 @@ export const flushScholarshipCache = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed to flush scholarship cache",
-			error: error.message,
 		});
 	}
 };
@@ -874,7 +874,6 @@ export const getScholarshipSuggestions = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed to retrieve suggestions",
-			error: error.message,
 		});
 	}
 };
@@ -884,7 +883,7 @@ export const getScholarshipSuggestions = async (req, res) => {
 export const replayScholarshipEligibility = async (req, res) => {
 	try {
 		const { id } = req.params;
-		const query = mongoose.Types.ObjectId.isValid(id) ? { _id: id } : { slug: id };
+		const query = isObjectId(id) ? { _id: id } : { slug: id };
 		const scholarship = await Scholarship.findOne({ ...query, ...PUBLIC_FILTER }).lean();
 		if (!scholarship) {
 			return res.status(404).json({ success: false, message: "Scholarship not found" });
@@ -1047,7 +1046,6 @@ export const replayScholarshipEligibility = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed to replay eligibility",
-			error: error.message,
 		});
 	}
 };

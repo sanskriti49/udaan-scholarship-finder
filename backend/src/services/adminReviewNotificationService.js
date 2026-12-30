@@ -187,7 +187,7 @@ export async function dispatchAdminDigest({
 
 	const { subject, html, text } = renderAdminDigestEmail({
 		digest: claimed,
-		frontendUrl: env.FRONTEND_URL || "http://localhost:5173",
+		frontendUrl: (env.FRONTEND_URL || "http://localhost:5173").split(",")[0].trim(),
 	});
 
 	try {

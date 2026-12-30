@@ -14,7 +14,7 @@ import verifyRoutes from "./src/routes/verifyRoutes.js";
 import profileRoutes from "./src/routes/profileRoutes.js";
 import bookmarkRoutes from "./src/routes/bookmarkRoutes.js";
 import { apiLimiter } from "./src/middlewares/rateLimiterMiddleware.js";
-import { protectScholarshipAlias } from "./src/middlewares/scholarshipAliasProtection.js";
+import { ALIASES, protectScholarshipAlias } from "./src/middlewares/scholarshipAliasProtection.js";
 import { linkChecker } from "./src/links/index.js";
 import { crawlerScheduler } from "./src/pipeline/scheduler.js";
 import { notificationScheduler } from "./src/jobs/notificationScheduler.js";
@@ -127,7 +127,7 @@ app.use("/api/bookmarks", bookmarkRoutes);
 app.use("/api/navigator/discovery", createDiscoveryRouter());
 app.use("/api/navigator", createNavigatorRouter({ getRuntime: navigatorReadiness.getRuntime, getReadiness: navigatorReadiness.status }));
 
-app.use(['/auth', '/scholarships', '/notifications', '/verify', '/user/profile', '/bookmarks'], databaseGate());
+app.use(ALIASES, databaseGate());
 app.use("/auth", authRoutes);
 app.use("/scholarships", scholarshipRoutes);
 app.use("/notifications", notificationRoutes);
@@ -233,7 +233,8 @@ app.use((err, req, res, next) => {
 	const statusCode = err.statusCode || err.status || 500;
 	return res.status(statusCode).json({
 		success: false,
-		message: err.message || "Internal server error",
+		// A server fault can carry database or file details. Only a client mistake is explained.
+		message: statusCode < 500 ? err.message : "Something went wrong on our side. Please try again.",
 		...(process.env.NODE_ENV === "development" && { stack: err.stack }),
 	});
 });
@@ -274,6 +275,9 @@ const gracefulShutdown = async (signal) => {
 			process.exit(1);
 		}
 	});
+
+	// A search that is still streaming would otherwise hold the server open until the forced exit.
+	setTimeout(() => server.closeAllConnections(), 5000).unref();
 
 	setTimeout(() => {
 		console.error("[Server] Forced shutdown due to timeout.");

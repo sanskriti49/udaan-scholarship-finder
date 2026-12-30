@@ -1,3 +1,6 @@
+import { indianDate, timeLeft, within48Hours } from "../utils/deadlineWording.js";
+import { scholarshipPath } from "../utils/scholarshipPath.js";
+
 export async function processReminderJob(job, { Scholarship, Bookmark, notificationService, NotificationLog, clock = () => new Date() }) {
 	const {
 		userId,
@@ -67,6 +70,10 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 	if (reminderWindow === "48_hours" && !prefs.deadline48Hours) {
 		return { status: "SKIPPED", reason: "48-hour alerts disabled by user" };
 	}
+	// Saving a scheme two days before it closes queues both reminders at once. One is enough.
+	if (reminderWindow === "7_days" && prefs.deadline48Hours && within48Hours(cutoff, now)) {
+		return { status: "SKIPPED", reason: "Covered by the 48-hour reminder" };
+	}
 
 	const alertType =
 		reminderWindow === "48_hours" ? "DEADLINE_48_HOURS" : "DEADLINE_7_DAYS";
@@ -78,14 +85,8 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 
 	const notification = await notificationService.createNotification(userId, {
 		type: alertType,
-		title: isUrgent
-			? `Urgent: 48 Hours Left to Apply: ${scholarship.title}`
-			: `7 Days Remaining: ${scholarship.title}`,
-		message: `Application deadline arrives on ${new Date(
-			scholarship.deadline,
-		).toLocaleDateString(
-			"en-IN",
-		)}. Submit your application on the official portal.`,
+		title: `${timeLeft(cutoff, now)}: ${scholarship.title}`,
+		message: `The last date to apply is ${indianDate(cutoff)}. You apply on the official website.`,
 		priority: isUrgent ? "urgent" : "high",
 		scholarship: scholarship._id,
 		scholarshipTitle: scholarship.title,
@@ -98,7 +99,7 @@ export async function processReminderJob(job, { Scholarship, Bookmark, notificat
 			state: scholarship.state,
 			category: scholarship.category,
 		},
-		link: "/scholarships",
+		link: scholarshipPath(scholarship),
 		dedupKey,
 	});
 
