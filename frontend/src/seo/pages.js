@@ -51,7 +51,8 @@ export const PAGES = {
 /** The same page under an older address. Search engines are pointed at the main one. */
 const ALIASES = { "/verify": "/trust-shield", "/document-vault": "/documents", "/eligibility": "/navigator", "/scanner.html": "/scanner" };
 const PRIVATE = {
-	"/saved": "Saved scholarships", "/bookmarks": "Saved scholarships", "/settings": "Settings", "/login": "Log in", "/signup": "Sign up", "/admin": "Admin",
+	"/saved": "Saved scholarships", "/bookmarks": "Saved scholarships", "/settings": "Settings", "/login": "Log in", "/signup": "Sign up",
+	"/forgot-password": "Forgot password", "/reset-password": "Set a new password", "/confirm-email": "Confirm your email", "/admin": "Admin",
 };
 
 /** Lists people search for. `query` is the filter the scholarship list already understands. */

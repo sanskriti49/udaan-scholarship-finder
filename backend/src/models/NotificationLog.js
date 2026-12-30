@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const notificationLogSchema = new mongoose.Schema(
 	{
@@ -57,7 +58,7 @@ const notificationLogSchema = new mongoose.Schema(
 	{ timestamps: true },
 );
 
-notificationLogSchema.index({ createdAt: -1 });
+notificationLogSchema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.emailLog });
 
 export default mongoose.models.NotificationLog ||
 	mongoose.model("NotificationLog", notificationLogSchema);

@@ -1,6 +1,16 @@
 import { notificationService } from "../services/notificationService.js";
 import { withDistributedLock } from "../utils/distributedLock.js";
 import { relayEligibilityAlerts } from "../services/eligibilityAlertRelay.js";
+import { jobMonitor } from "../services/jobMonitor.js";
+
+/** Every alert job, in the order it runs. `lock` seconds are renewed while a job is still working. */
+const JOBS = [
+	{ name: "eligibility", key: "eligibility_relay", lock: 300, run: () => relayEligibilityAlerts() },
+	{ name: "deadline", key: "deadline_scan", lock: 600, run: () => notificationService.runDeadlineCheck() },
+	{ name: "matches", key: "new_matches", lock: 600, run: () => notificationService.runNewMatchCheck() },
+	{ name: "digest", key: "weekly_digest", lock: 1200, run: (force) => notificationService.runWeeklyDigest(force) },
+	{ name: "email_retry", key: "email_retry", lock: 600, run: () => notificationService.retryFailedEmails() },
+];
 
 export class NotificationScheduler {
 	constructor(options = {}) {
@@ -8,10 +18,10 @@ export class NotificationScheduler {
 			options.intervalMs ||
 			parseInt(process.env.NOTIFICATION_SCHEDULER_INTERVAL_MS, 10) ||
 			30 * 60 * 1000;
+		this.monitor = options.monitor || jobMonitor;
+		this.jobs = options.jobs || JOBS;
 		this.timer = null;
 		this.active = false;
-		this.lastDeadlineScan = null;
-		this.lastWeeklyDigestRun = null;
 		this.executionCount = 0;
 	}
 
@@ -32,7 +42,7 @@ export class NotificationScheduler {
 			if (this.active) {
 				await this.executeJobs("STARTUP_SCAN");
 			}
-		}, 10000);
+		}, 10000).unref();
 
 		this.timer = setInterval(async () => {
 			await this.executeJobs("PERIODIC_INTERVAL");
@@ -51,71 +61,24 @@ export class NotificationScheduler {
 	async executeJobs(triggerReason = "SCHEDULED") {
 		this.executionCount++;
 		console.log(`[NotificationScheduler] Executing scheduled jobs (${triggerReason})...`);
-		try {
-			await withDistributedLock("lock:notification:eligibility_relay", 300, () => relayEligibilityAlerts());
-		} catch (error) {
-			console.error("[NotificationScheduler] Eligibility relay error:", error.message);
-		}
-
-		try {
-			await withDistributedLock("lock:notification:deadline_scan", 600, async () => {
-				const deadlineResult = await notificationService.runDeadlineCheck();
-				this.lastDeadlineScan = {
-					timestamp: new Date(),
-					result: deadlineResult,
-				};
-				return deadlineResult;
-			});
-		} catch (err) {
-			console.error("[NotificationScheduler] Deadline check error:", err.message);
-		}
-
-		try {
-			await withDistributedLock("lock:notification:new_matches", 600, () => notificationService.runNewMatchCheck());
-		} catch (err) {
-			console.error("[NotificationScheduler] New match check error:", err.message);
-		}
-
-		try {
-			await withDistributedLock("lock:notification:weekly_digest", 1200, async () => {
-				const digestResult = await notificationService.runWeeklyDigest();
-				this.lastWeeklyDigestRun = {
-					timestamp: new Date(),
-					result: digestResult,
-				};
-				return digestResult;
-			});
-		} catch (err) {
-			console.error("[NotificationScheduler] Weekly digest error:", err.message);
-		}
-
-		try {
-			await withDistributedLock("lock:notification:email_retry", 600, () => notificationService.retryFailedEmails());
-		} catch (err) {
-			console.error("[NotificationScheduler] Email retry error:", err.message);
+		for (const job of this.jobs) {
+			// One job that fails does not stop the ones after it.
+			try { await withDistributedLock(`lock:notification:${job.key}`, job.lock, () => this.monitor.track(job.name, () => job.run(false))); }
+			catch (error) { console.error(`[NotificationScheduler] ${job.name} job failed:`, error.message); }
 		}
 	}
 
 	async triggerJobManually(jobName = "all") {
 		console.log(`[NotificationScheduler] Manual trigger requested for: '${jobName}'`);
-		if (jobName === "eligibility" || jobName === "all") await relayEligibilityAlerts();
-		if (jobName === "deadline" || jobName === "all") {
-			await notificationService.runDeadlineCheck();
-		}
-		if (jobName === "matches" || jobName === "all") await notificationService.runNewMatchCheck();
-		if (jobName === "digest" || jobName === "all") {
-			await notificationService.runWeeklyDigest(true);
+		for (const job of this.jobs) {
+			if (jobName !== job.name && jobName !== "all") continue;
+			await withDistributedLock(`lock:notification:${job.key}`, job.lock, () => this.monitor.track(job.name, () => job.run(true)));
 		}
 	}
 
+	/** For the public health check. */
 	getStatus() {
-		return {
-			active: this.active,
-			intervalMinutes: this.intervalMs / 1000 / 60,
-			executionCount: this.executionCount,
-			lastDeadlineScan: this.lastDeadlineScan,
-			lastWeeklyDigestRun: this.lastWeeklyDigestRun,
-		};
+		return { active: this.active, everyMinutes: this.intervalMs / 60000, ...this.monitor.summary(this.jobs.map((job) => job.name)) };
 	}
 }
 

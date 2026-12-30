@@ -33,6 +33,10 @@ const userSchema = new mongoose.Schema(
 			enum: ["local", "google"],
 			default: "local",
 		},
+		/** false until a new student opens the link we send. Older accounts have no value and are treated as confirmed. */
+		emailVerified: { type: Boolean },
+		/** Sign-ins without a session record are refused if they are older than this. */
+		sessionsValidFrom: { type: Date },
 	},
 	{ timestamps: true },
 );

@@ -136,15 +136,26 @@ export const authLimiter = rateLimiter({
 	message: "Too many sign-in attempts from this network. Please try again in 15 minutes.",
 });
 
+const accountKey = (req) => {
+	const email = String(req.user?.email || req.body?.email || "").trim().toLowerCase();
+	return email ? crypto.createHash("sha256").update(email).digest("hex").slice(0, 32) : null;
+};
+
 export const accountLimiter = rateLimiter({
 	windowMs: 15 * 60 * 1000,
 	max: 15,
 	keyPrefix: "auth-account",
 	message: "Too many sign-in attempts for this email. Please try again in 15 minutes.",
-	identify: (req) => {
-		const email = String(req.body?.email || "").trim().toLowerCase();
-		return email ? crypto.createHash("sha256").update(email).digest("hex").slice(0, 32) : null;
-	},
+	identify: accountKey,
+});
+
+/** Stops anyone filling a student's inbox with reset links. */
+export const accountEmailLimiter = rateLimiter({
+	windowMs: 60 * 60 * 1000,
+	max: 5,
+	keyPrefix: "account-email",
+	message: "We’ve sent a few emails to that address already. Check your spam folder, or try again in an hour.",
+	identify: accountKey,
 });
 
 export const apiLimiter = rateLimiter({

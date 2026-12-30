@@ -34,3 +34,16 @@
   .st-save { flex-direction: column; align-items: stretch; gap: 10px; }
   .st-save .nva-editor-actions { display: grid; }
 }
+.st-password { display: grid; gap: 14px; max-width: 420px; }
+.st-field { display: grid; gap: 6px; font-size: .94rem; font-weight: 650; }
+.st-field input { min-height: 48px; padding: 10px 14px; border: 1px solid #a9bcab; border-radius: 10px; background: #fff; color: #193d34; font-size: 16px; font-weight: 400; }
+.st-field input:focus-visible { outline: 3px solid #f0c13c; outline-offset: 1px; }
+.st-field input[aria-invalid] { border-color: #b3261e; }
+.nva-kit .st-problem { color: #b3261e; font-weight: 600; }
+.st-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.st-devices { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.st-devices li { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 8px 0; border-top: 1px solid #dfe8df; }
+.st-devices li:first-child { border-top: 0; }
+.st-devices span { display: grid; min-width: 0; color: #526858; }
+.st-devices strong { color: #193d34; }
+.st-textbutton { min-height: 32px; color: #193d34; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

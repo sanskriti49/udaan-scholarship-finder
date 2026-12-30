@@ -86,7 +86,7 @@ test("two sign-ups at the same moment end in a clear answer, not a server error"
 	t.mock.method(User, "findOne", async () => null);
 	t.mock.method(User, "create", async () => { throw Object.assign(new Error("E11000 dup key email secret@example.invalid"), { code: 11000 }); });
 	const res = respond();
-	await registerUser({ body: { name: "A", email: "a@example.invalid", password: "secret1" } }, res);
+	await registerUser({ body: { name: "A", email: "a@example.invalid", password: "scholar-2027" } }, res);
 	assert.deepEqual([res.statusCode, res.body], [400, { message: "User already exists" }]);
 	const empty = respond();
 	await registerUser({}, empty);

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const schema = new mongoose.Schema({
 	user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
@@ -10,4 +11,5 @@ const schema = new mongoose.Schema({
 	leaseUntil: Date,
 }, { timestamps: true });
 schema.index({ user: 1, scholarship: 1, version: 1 }, { unique: true });
+schema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.alertReceipts });
 export default mongoose.models.EligibilityAlertDelivery || mongoose.model("EligibilityAlertDelivery", schema);

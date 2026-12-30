@@ -70,6 +70,23 @@ export async function releaseLock(lockKey, token) {
 	return false;
 }
 
+const LUA_RENEW_SCRIPT = `
+if redis.call("get", KEYS[1]) == ARGV[1] then
+    return redis.call("expire", KEYS[1], ARGV[2])
+else
+    return 0
+end
+`;
+
+/** Keeps a lock that is still ours. A long alert run could otherwise outlive it and be started a second time. */
+export async function renewLock(lockKey, token, ttlSeconds) {
+	const held = memoryLockStore.get(lockKey);
+	if (held?.token === token) { held.expiresAt = Date.now() + ttlSeconds * 1000; return true; }
+	if (!isRedisAvailable()) return false;
+	try { return await getRedisClient().eval(LUA_RENEW_SCRIPT, 1, lockKey, token, ttlSeconds) === 1; }
+	catch { return false; }
+}
+
 export async function withDistributedLock(lockKey, ttlSeconds, taskFn) {
 	const token = await acquireLock(lockKey, ttlSeconds);
 	if (!token) {
@@ -77,10 +94,13 @@ export async function withDistributedLock(lockKey, ttlSeconds, taskFn) {
 		return { executed: false, skipped: true };
 	}
 
+	const renewal = setInterval(() => renewLock(lockKey, token, ttlSeconds), ttlSeconds * 1000 / 3);
+	renewal.unref();
 	try {
 		const result = await taskFn();
 		return { executed: true, result };
 	} finally {
+		clearInterval(renewal);
 		await releaseLock(lockKey, token);
 	}
 }

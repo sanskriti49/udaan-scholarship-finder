@@ -21,6 +21,10 @@ import { safeReturnPath } from "./utils/authNavigation";
 const Support = lazy(() => import("./pages/Support"));
 const SignUp = lazy(() => import("./pages/SignUp"));
 const Login = lazy(() => import("./pages/Login"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword"));
+const ConfirmEmail = lazy(() => import("./pages/ConfirmEmail"));
+const AdminStatus = lazy(() => import("./pages/AdminStatus"));
 const Resources = lazy(() => import("./pages/Resources"));
 const Scholarships = lazy(() => import("./pages/Scholarships"));
 const ScholarshipPage = lazy(() => import("./pages/ScholarshipPage"));
@@ -128,6 +132,7 @@ const router = createBrowserRouter([{ element: <Root />, errorElement: <BrokenPa
 			{ path: "application-guide", element: withSuspense(ApplicationGuide) },
 			{ path: "how-to-apply", element: withSuspense(HowToApply) },
 			{ path: "settings", element: withAuth(Settings) },
+			{ path: "admin/status", element: withAdmin(AdminStatus) },
 			{ path: "admin/review", element: withAdmin(AdminReview) },
 			{ path: "admin/review/:issueId", element: withAdmin(AdminReview) },
 			{ path: "*", element: withSuspense(NotFoundPage) },
@@ -135,6 +140,9 @@ const router = createBrowserRouter([{ element: <Root />, errorElement: <BrokenPa
 	},
 	{ path: "signup", element: <GuestOnly>{withSuspense(SignUp)}</GuestOnly> },
 	{ path: "login", element: <GuestOnly>{withSuspense(Login)}</GuestOnly> },
+	{ path: "forgot-password", element: withSuspense(ForgotPassword) },
+	{ path: "reset-password", element: withSuspense(ResetPassword) },
+	{ path: "confirm-email", element: withSuspense(ConfirmEmail) },
 ] }]);
 
 export default function App() {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
 	RefreshCw,
 	Play,
@@ -271,6 +271,7 @@ export default function AdminReview() {
 				<header className="rv-head">
 					<div>
 						<h1 className="rv-h1">Ingestion review</h1>
+						<Link to="/admin/status" className="underline">System status</Link>
 						<div className="rv-glance">
 							<span className={counts.open > 0 ? "is-hot" : ""}>
 								<b>{counts.open ?? 0}</b> open

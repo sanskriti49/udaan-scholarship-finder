@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const notificationSchema = new mongoose.Schema(
 	{
@@ -117,6 +118,8 @@ const notificationSchema = new mongoose.Schema(
 notificationSchema.index({ user: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, type: 1, createdAt: -1 });
 notificationSchema.index({ "deliveryChannels.email.status": 1, createdAt: -1 });
+
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.notifications });
 
 export default mongoose.models.Notification ||
 	mongoose.model("Notification", notificationSchema);

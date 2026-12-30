@@ -59,7 +59,9 @@ const scheme = (id, state, extra = {}) => ({ _id: id, slug: `scheme-${id}`, titl
 function matches(t, { schemes, profiles, earlier = [], preferences = prefs }) {
 	const service = new NotificationService(), created = [];
 	t.mock.method(Scholarship, "find", () => lean(schemes));
-	t.mock.method(UserProfile, "find", () => lean(profiles));
+	const page = { sort: () => page, limit: () => page, ...lean(profiles) };
+	t.mock.method(UserProfile, "find", () => page);
+	t.mock.method(NotificationPreference, "find", () => lean([]));
 	t.mock.method(Notification, "find", () => ({ select: () => lean(earlier) }));
 	service.getPreferences = async () => preferences;
 	service.createNotification = async (user, payload) => { created.push({ user, ...payload }); return { _id: "x" }; };

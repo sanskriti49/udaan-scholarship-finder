@@ -1,0 +1,42 @@
+# Render's free plan stops the server after 15 quiet minutes, and a stopped server sends no reminders.
+# This opens it a few times a day so the alert jobs run, and fails (GitHub then emails you) only if it cannot be reached.
+name: Wake server for reminders
+on:
+  schedule:
+    # 8:07 am, 12:07 pm, 4:07 pm and 8:07 pm in India. Not on the hour, when GitHub is busiest and may skip runs.
+    - cron: '37 2,6,10,14 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: wake-for-reminders
+jobs:
+  wake:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      BACKEND_URL: ${{ vars.BACKEND_URL || 'https://udaan-scholarship-finder.onrender.com' }}
+    steps:
+      - name: Wake the server
+        run: |
+          for attempt in $(seq 1 12); do
+            code=$(curl --silent --max-time 90 --output health.json --write-out '%{http_code}' "$BACKEND_URL/api/health" || true)
+            if [ "$code" = 200 ]; then echo "Awake after $attempt tries."; exit 0; fi
+            echo "Try $attempt: answered $code."
+            sleep 15
+          done
+          echo "::error::The server did not become healthy. Check its logs and its free hours in Render."
+          exit 1
+      - name: Wait for the alert jobs
+        run: |
+          started=$(date -u -d '30 minutes ago' +%s)
+          for attempt in $(seq 1 12); do
+            curl --silent --max-time 60 --output health.json "$BACKEND_URL/api/health" || true
+            if [ "$(jq -r '.services.notificationScheduler.active' health.json)" = false ]; then
+              echo "::warning::Alerts are switched off on the server (ENABLE_NOTIFICATION_SCHEDULER), so no reminders were sent."
+              exit 0
+            fi
+            ran=$(jq -r '.services.notificationScheduler.allRanAt // empty' health.json)
+            if [ -n "$ran" ] && [ "$(date -u -d "$ran" +%s)" -ge "$started" ]; then echo "Alert jobs finished at $ran."; exit 0; fi
+            sleep 20
+          done
+          echo "::warning::The alert jobs did not all finish: $(jq -c '.services.notificationScheduler.failing' health.json)"

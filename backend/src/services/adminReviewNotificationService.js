@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import AdminReviewDigest from "../models/AdminReviewDigest.js";
 import User from "../models/User.js";
+import { frontendAddress } from "../config/environment.js";
 import { ACTIONABLE_SEVERITIES, renderAdminDigestEmail } from "../pipeline/core/reviewNotifications.js";
 import { rootLogger } from "../pipeline/core/logger.js";
 
@@ -92,8 +93,8 @@ export async function recordAdminReviewEvents({
 async function defaultMailer() {
 	const { default: emailService } = await import("./emailService.js");
 	return {
-		isConfigured: Boolean(emailService.isConfigured && emailService.transporter),
-		sendMail: (msg) => emailService.transporter.sendMail(msg),
+		isConfigured: emailService.canSend(),
+		sendMail: (msg) => emailService.deliver(msg),
 	};
 }
 
@@ -187,7 +188,7 @@ export async function dispatchAdminDigest({
 
 	const { subject, html, text } = renderAdminDigestEmail({
 		digest: claimed,
-		frontendUrl: (env.FRONTEND_URL || "http://localhost:5173").split(",")[0].trim(),
+		frontendUrl: env.FRONTEND_URL ? env.FRONTEND_URL.split(",")[0].trim() : frontendAddress(),
 	});
 
 	try {

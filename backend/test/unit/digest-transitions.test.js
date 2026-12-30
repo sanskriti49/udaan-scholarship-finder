@@ -4,6 +4,7 @@ import User from '../../src/models/User.js';
 import UserProfile from '../../src/models/UserProfile.js';
 import Scholarship from '../../src/models/Scholarship.js';
 import NotificationPreference from '../../src/models/NotificationPreference.js';
+import Notification from '../../src/models/Notification.js';
 import NotificationLog from '../../src/models/NotificationLog.js';
 import { NotificationService } from '../../src/services/notificationService.js';
 
@@ -13,7 +14,9 @@ for (const [field, operator, targetValue, passes, fails] of [
   ['percentage', 'GTE', 75, 90, 60],
   ['hasDisability', 'BOOLEAN_MATCH', true, true, false],
 ]) test(`weekly digest caches cannot reuse another student's ${field} eligibility result`, async t => {
-  t.mock.method(User, 'find', () => ({ lean: async () => [{ _id: 'first' }, { _id: 'second' }] }));
+  const page = rows => { const query = { sort: () => query, limit: () => query, select: () => query, lean: async () => rows }; return query; };
+  t.mock.method(Notification, 'find', () => page([]));
+  t.mock.method(User, 'find', () => page( [{ _id: 'first' }, { _id: 'second' }]));
   t.mock.method(UserProfile, 'find', () => ({ lean: async () => [
     { user: 'first', state: 'Delhi', familyIncome: 100000, [field]: passes },
     { user: 'second', state: 'Delhi', familyIncome: 100000, [field]: fails },

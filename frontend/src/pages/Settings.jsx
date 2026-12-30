@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Bell, Download, Shield, User } from "lucide-react";
 import { toast } from "sonner";
 import AlertPreferences from "../components/AlertPreferences";
+import AccountAccess from "../components/AccountAccess";
 import ProfileForm from "../components/ProfileForm";
 import { useAuth } from "../hooks/useAuth";
 import { getUserProfile } from "../services/scholarshipService";
@@ -19,7 +20,7 @@ const TABS = [
 const INTRO = {
 	profile: "We match scholarships against these, so you only fill them in once.",
 	notifications: "Choose what you’d like to hear about, and where.",
-	security: "How you sign in, your data, and closing your account.",
+	security: "How you sign in, where you’re signed in, and your data.",
 };
 
 export default function Settings() {
@@ -152,7 +153,6 @@ export default function Settings() {
 		}
 	};
 
-	const google = user?.authProvider === "google" || Boolean(user?.googleId);
 	return (
 		<div className="settings-page nva-kit">
 			<div className="st-wrap">
@@ -174,11 +174,7 @@ export default function Settings() {
 								onSave={saveNotifications} onTest={sendTestAlert} error={notifError} onRetry={loadNotificationPreferences} email={user.email} state={homeState} />
 						) : (
 							<div className="st-stack">
-								<section className="nva-card st-group">
-									<h2>How you sign in</h2>
-									<p><strong>{user.email}</strong></p>
-									<p>{google ? "You sign in with Google, so there’s no Udaan password to manage." : "You sign in with your email and password. You can’t change your password here yet. If you need to, our support page can help."}</p>
-								</section>
+								<AccountAccess />
 								<section className="nva-card st-group st-row">
 									<div><h2>Your data</h2><p>Download your saved details and alert settings as a file.</p></div>
 									<button type="button" className="nva-button is-small is-plain" onClick={exportData} disabled={exporting}><Download size={16} aria-hidden="true" /> {exporting ? "Preparing…" : "Download my data"}</button>
