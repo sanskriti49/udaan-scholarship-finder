@@ -15,8 +15,8 @@ export const getScholarships = async (params = {}, options = {}) => {
 	return response.data;
 };
 
-export const getScholarshipById = async (id) => {
-	const response = await api.get(`/scholarships/${id}`);
+export const getScholarshipById = async (id, options = {}) => {
+	const response = await api.get(`/scholarships/${encodeURIComponent(id)}`, options);
 	return response.data;
 };
 
@@ -60,11 +60,6 @@ export const updateUserProfile = async (profileData) => {
 
 export const getBookmarks = async (options = {}) => {
 	const response = await api.get("/bookmarks", options);
-	return response.data;
-};
-
-export const toggleBookmark = async (scholarshipId) => {
-	const response = await api.post(`/bookmarks/${scholarshipId}`);
 	return response.data;
 };
 

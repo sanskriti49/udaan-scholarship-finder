@@ -11,6 +11,7 @@ import { CategoryCardHeader } from "./CategoryMotif";
 import { formatGrant } from "../utils/formatGrant";
 import { formatChangeNotice } from "../utils/formatEvidence";
 import { checkedOn, listingOf, versionsNote } from "../utils/listing";
+import { scholarshipPath } from "../seo/scholarship.js";
 import { deadlineInfo, whyItFits } from "../utils/scholarshipMeta";
 import AddToCalendarButton from "./AddToCalendarButton";
 import FitChecklist from "./FitChecklist";
@@ -309,6 +310,11 @@ export function ScholarshipCard({
 					</div>
 				)}
 
+				{s.withdrawn && (
+					<p className="mt-3 border-l-2 border-rose-400 pl-3 text-sm leading-snug text-emerald-950/75">
+						We took this one off Udaan because we couldn’t confirm it on an official website. Check with the provider before you apply.
+					</p>
+				)}
 				{change && (
 					<p className="mt-3 line-clamp-2 border-l-2 border-yellow-400 pl-3 text-sm leading-snug text-emerald-950/70">
 						{change}
@@ -326,13 +332,19 @@ export function ScholarshipCard({
 						)}
 						<SourceLine source={listing.source} alsoListed={listing.alsoListed} className="mt-3" />
 						<div className="mt-3 flex items-center justify-between gap-2">
-							<button
-								type="button"
-								onClick={onOpen}
-								className={`-ml-1 min-h-[40px] cursor-pointer rounded-full px-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
+							{/* A real address, so it can be opened in a new tab, shared, and found by search engines. */}
+							<a
+								href={scholarshipPath(s)}
+								aria-label={`See details of ${listing.cardTitle}`}
+								onClick={(event) => {
+									if (!onOpen || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+									event.preventDefault();
+									onOpen();
+								}}
+								className={`-ml-1 inline-flex min-h-[40px] items-center rounded-full px-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 							>
 								See details
-							</button>
+							</a>
 							{action && (
 								<a
 									href={action.url}

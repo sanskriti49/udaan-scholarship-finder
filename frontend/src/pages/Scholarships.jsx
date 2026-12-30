@@ -15,7 +15,8 @@ import {
 	getScholarships,
 	getScholarshipSuggestions,
 	getBookmarks,
-	toggleBookmark as apiToggleBookmark,
+	removeBookmark,
+	saveBookmark,
 } from "../services/scholarshipService";
 import EvidenceModal from "../components/EvidenceModal";
 import AuthPromptModal from "../components/AuthPromptModal";
@@ -478,7 +479,8 @@ export default function Scholarships() {
 		});
 
 		try {
-			const res = await apiToggleBookmark(id);
+			// Says what the student asked for. A plain toggle would undo a save made in another tab.
+			const res = await (willBeSaved ? saveBookmark(id) : removeBookmark(id));
 			const finalState = res.bookmarked ?? willBeSaved;
 			emitBookmarkChanged(id, finalState);
 			if (finalState) {

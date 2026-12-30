@@ -34,7 +34,7 @@ export default function AlertPreferences({ value, onChange, savedValue, loading,
 				<section className="nva-card">
 					<h2>What to tell you about</h2>
 					<ul className="ap-list">
-						<Row icon={CalendarClock} title="Deadlines coming up" description="For scholarships you’ve saved." checked={value.deadlineAlerts} onChange={(next) => update("deadlineAlerts", next)}>
+						<Row icon={CalendarClock} title="Deadlines coming up" description="For scholarships you’ve saved or that fit your details." checked={value.deadlineAlerts} onChange={(next) => update("deadlineAlerts", next)}>
 							{value.deadlineAlerts && <>
 								<label className="nva-check"><input type="checkbox" checked={value.deadline7Days} onChange={(event) => update("deadline7Days", event.target.checked)} /> 7 days before</label>
 								<label className="nva-check"><input type="checkbox" checked={value.deadline48Hours} onChange={(event) => update("deadline48Hours", event.target.checked)} /> 48 hours before</label>

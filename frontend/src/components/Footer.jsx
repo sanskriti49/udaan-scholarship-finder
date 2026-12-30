@@ -13,8 +13,10 @@ const CATALOG = [
 	{ label: "All scholarships", path: "/scholarships" },
 	{ label: "Find what fits me", path: "/navigator" },
 	{ label: "Government scholarships", path: "/scholarships?category=Government" },
-	{ label: "Scholarships for women", path: "/scholarships?category=Women" },
-	{ label: "STEM scholarships", path: "/scholarships?category=STEM" },
+	{ label: "Scholarships for women", path: "/scholarships/for/girls" },
+	{ label: "For SC, ST and OBC students", path: "/scholarships/for/sc-st-obc" },
+	{ label: "For Class 12 students", path: "/scholarships/for/class-12" },
+	{ label: "STEM scholarships", path: "/scholarships/for/science-engineering" },
 	{ label: "Recently updated", path: "/scholarships?hasChanges=true" },
 ];
 

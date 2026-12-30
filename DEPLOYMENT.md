@@ -60,9 +60,19 @@ Add the following under **Settings** > **Environment Variables**:
 - `VITE_API_URL`: Your Render backend URL (e.g. `https://udaan-api.onrender.com/api`)
 - `VITE_GOOGLE_CLIENT_ID`: Your Google OAuth client ID (if enabled)
 - `VITE_TURNSTILE_SITE_KEY`: Cloudflare Turnstile site key (if enabled)
+- `VITE_SITE_URL`: Public address used in canonical links and the sitemap. Only needed if it is not `https://udaan-scholarships.vercel.app`
+- `VITE_GOOGLE_SITE_VERIFICATION`: Code from Google Search Console (optional)
 
 ### Step 4: Deploy
 Click **Deploy**. Vercel will build and launch your application at a `*.vercel.app` domain.
+
+### Step 5: Get found on Google
+`npm run build` also writes an HTML file for each public page and each published scholarship, plus `sitemap.xml` and `robots.txt` (`frontend/scripts/prerender.mjs`). It reads the scholarships from `VITE_API_URL` and waits up to three minutes for a sleeping server. If the server never answers, the build still succeeds, but the scholarship pages are missing until the next deploy; the build log says so.
+
+1. Add the site in [Google Search Console](https://search.google.com/search-console). For the HTML tag method, put the code in `VITE_GOOGLE_SITE_VERIFICATION` and deploy again.
+2. Submit `sitemap.xml` under **Sitemaps**.
+3. New scholarships appear in the sitemap only after a deploy. Create a deploy hook in Vercel (**Settings** > **Git** > **Deploy Hooks**) and call it once a day from a scheduler.
+4. After a deploy, open `/sitemap.xml` and check that it lists scholarships.
 
 ---
 

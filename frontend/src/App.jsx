@@ -3,6 +3,7 @@ import {
 	createBrowserRouter,
 	Link,
 	Navigate,
+	Outlet,
 	RouterProvider,
 	useLocation,
 } from "react-router-dom";
@@ -12,6 +13,9 @@ import Mainlayout from "./layouts/Mainlayout";
 import HomePage from "./pages/HomePage";
 import FullScreenLoader from "./components/FullScreenLoader";
 import { useAuth } from "./hooks/useAuth";
+import BrokenPage from "./pages/BrokenPage";
+import { useRouteMeta } from "./hooks/usePageMeta";
+import { metaForPath } from "./seo/pages.js";
 import { safeReturnPath } from "./utils/authNavigation";
 
 const Support = lazy(() => import("./pages/Support"));
@@ -19,6 +23,8 @@ const SignUp = lazy(() => import("./pages/SignUp"));
 const Login = lazy(() => import("./pages/Login"));
 const Resources = lazy(() => import("./pages/Resources"));
 const Scholarships = lazy(() => import("./pages/Scholarships"));
+const ScholarshipPage = lazy(() => import("./pages/ScholarshipPage"));
+const TopicPage = lazy(() => import("./pages/TopicPage"));
 const Scanner = lazy(() => import("./scanner/Scanner"));
 const ApplicationGuide = lazy(() => import("./pages/ApplicationGuide"));
 const HowToApply = lazy(() => import("./pages/HowToApply"));
@@ -93,7 +99,13 @@ const withAdmin = (Component) => (
 	<RequireAdmin>{withSuspense(Component)}</RequireAdmin>
 );
 
-const router = createBrowserRouter([
+/** Names every page for search engines, link previews and the browser tab. */
+function Root() {
+	useRouteMeta(metaForPath(useLocation().pathname));
+	return <Outlet />;
+}
+
+const router = createBrowserRouter([{ element: <Root />, errorElement: <BrokenPage />, children: [
 	{
 		element: <Mainlayout />,
 		children: [
@@ -101,6 +113,8 @@ const router = createBrowserRouter([
 			{ path: "support", element: withSuspense(Support) },
 			{ path: "eligibility", element: <Navigate to="/navigator" replace /> },
 			{ path: "scholarships", element: withSuspense(Scholarships) },
+			{ path: "scholarships/for/:topic", element: withSuspense(TopicPage) },
+			{ path: "scholarships/:slug", element: withSuspense(ScholarshipPage) },
 			{ path: "navigator/*", element: withSuspense(Navigator) },
 			{ path: "scanner", element: withSuspense(Scanner) },
 			{ path: "scanner.html", element: <LegacyScannerRedirect /> },
@@ -121,7 +135,7 @@ const router = createBrowserRouter([
 	},
 	{ path: "signup", element: <GuestOnly>{withSuspense(SignUp)}</GuestOnly> },
 	{ path: "login", element: <GuestOnly>{withSuspense(Login)}</GuestOnly> },
-]);
+] }]);
 
 export default function App() {
 	return (

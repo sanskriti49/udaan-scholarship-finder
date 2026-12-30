@@ -80,7 +80,6 @@ function ModeSwitch({ research = false }) {
 /** Moves focus to the page heading and names the page, as each step is a new page to a screen reader. */
 function usePageHeading(rootRef, title, pathname) {
 	useEffect(() => {
-		const previousTitle = document.title;
 		document.title = `${title} · Navigator · Udaan`;
 		// Each step is a new page, so it starts at the top like one.
 		window.scrollTo(0, 0);
@@ -89,9 +88,6 @@ function usePageHeading(rootRef, title, pathname) {
 			heading.tabIndex = -1;
 			heading.focus({ preventScroll: true });
 		}
-		return () => {
-			document.title = previousTitle;
-		};
 	}, [pathname, rootRef, title]);
 }
 
