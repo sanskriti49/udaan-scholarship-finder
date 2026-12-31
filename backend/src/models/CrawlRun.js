@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const crawlRunSchema = new mongoose.Schema(
 	{
@@ -17,5 +18,6 @@ const crawlRunSchema = new mongoose.Schema(
 	{ timestamps: true },
 );
 crawlRunSchema.index({ sourceId: 1, startedAt: -1 });
+crawlRunSchema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.crawlRuns });
 
 export default mongoose.models.CrawlRun || mongoose.model("CrawlRun", crawlRunSchema);

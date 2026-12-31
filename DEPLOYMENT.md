@@ -60,9 +60,19 @@ Add the following under **Settings** > **Environment Variables**:
 - `VITE_API_URL`: Your Render backend URL (e.g. `https://udaan-api.onrender.com/api`)
 - `VITE_GOOGLE_CLIENT_ID`: Your Google OAuth client ID (if enabled)
 - `VITE_TURNSTILE_SITE_KEY`: Cloudflare Turnstile site key (if enabled)
+- `VITE_SITE_URL`: Public address used in canonical links and the sitemap. Only needed if it is not `https://udaan-scholarships.vercel.app`
+- `VITE_GOOGLE_SITE_VERIFICATION`: Code from Google Search Console (optional)
 
 ### Step 4: Deploy
 Click **Deploy**. Vercel will build and launch your application at a `*.vercel.app` domain.
+
+### Step 5: Get found on Google
+`npm run build` also writes an HTML file for each public page and each published scholarship, plus `sitemap.xml` and `robots.txt` (`frontend/scripts/prerender.mjs`). It reads the scholarships from `VITE_API_URL` and waits up to three minutes for a sleeping server. If the server never answers, the build still succeeds, but the scholarship pages are missing until the next deploy; the build log says so.
+
+1. Add the site in [Google Search Console](https://search.google.com/search-console). For the HTML tag method, put the code in `VITE_GOOGLE_SITE_VERIFICATION` and deploy again.
+2. Submit `sitemap.xml` under **Sitemaps**.
+3. New scholarships appear in the sitemap only after a deploy. Create a deploy hook in Vercel (**Settings** > **Git** > **Deploy Hooks**) and call it once a day from a scheduler.
+4. After a deploy, open `/sitemap.xml` and check that it lists scholarships.
 
 ---
 
@@ -99,10 +109,21 @@ Under the **Environment** tab, add:
 - `REDIS_URL`: The Redis connection URL from Step 1
 - `CACHE_TTL_SECONDS`: `1800`
 - `ENABLE_BULLMQ_WORKER`: `true` (runs worker inside the web service)
-- `SMTP_HOST`: (Optional) Your SMTP provider, e.g., `smtp.gmail.com`
+- `ENABLE_NOTIFICATION_SCHEDULER`: leave this unset, or `true`. **`false` switches off every reminder, match alert and digest.**
+- `BREVO_API_KEY` and `EMAIL_FROM`: for sending email on Render's **free** plan (see [Email](#email) below)
+- `SMTP_HOST`: (Optional, paid Render plans only) Your SMTP provider, e.g., `smtp.gmail.com`
 - `SMTP_PORT`: `587`
 - `SMTP_USER`: (Optional) Your SMTP email address
 - `SMTP_PASS`: (Optional) Your SMTP app password
+
+#### Email
+Password reset, email confirmation and reminder emails all need this.
+
+- **Free Render plan:** [Render blocks SMTP ports 25, 465 and 587 on free web services](https://render.com/changelog/free-web-services-will-no-longer-allow-outbound-traffic-to-smtp-ports), so Gmail SMTP cannot work there. Create a [Brevo](https://www.brevo.com) account, add and verify the address you will send from, create an API key, and set `BREVO_API_KEY` and `EMAIL_FROM` (for example `Udaan <you@example.com>`) in Render. Brevo's free plan allows 300 emails a day.
+- **Paid Render plan:** set the `SMTP_*` values. `BREVO_API_KEY` is used first if both are set.
+- `FRONTEND_URL` must be the website's address, because links in emails start with it.
+
+Until one of these is set, "Forgot password?" says that emails cannot be sent, and new students are not asked to confirm their address.
 
 ### Step 4: Configure Database Access and Readiness
 1. In Atlas **Network Access**, allow the Render service's outbound IP ranges shown by Render, and your current IP for local development. Keep the cluster running and use a database user's credentials in `MONGO_URI`. Do not publish the connection string. See [Atlas access-list guidance](https://www.mongodb.com/docs/atlas/security/ip-access-list/).
@@ -119,6 +140,32 @@ During recovery, health reports the safe failure category, connection-attempt co
 The frontend also recovers GET requests explicitly rejected with `503 DATABASE_INITIALIZING`: at most six attempts within a twenty-second window, honoring `Retry-After` and cancellation. Scholarship and bookmark pages keep their loading state during this recovery, cancel obsolete loads, and offer an explicit retry if startup remains slow. Permanent database errors, network errors, provider failures and non-GET operations are not automatically retried. Session changes cancel queued reads. Seeing temporary `503` entries before `MongoDB Connected` is expected; the page should recover without a refresh when startup completes within this read window. This does not remove Render Free cold-start delays or extend them with unbounded polling.
 
 `MONGO_DNS_SERVERS` is an optional comma-separated list of resolver IPs for diagnosed SRV/TXT failures. Production uses its existing DNS unless explicitly configured. Do not set public resolvers for private database endpoints. Connection strings, passwords, hosts, raw driver messages and stack traces are excluded from startup failure diagnostics.
+
+### Step 6: Keep Reminders Going on the Free Plan
+A free Render service stops after 15 minutes without a visitor, and a stopped server sends nothing. No code inside the server can change that.
+
+- `.github/workflows/wake-for-reminders.yml` opens the server four times a day (about 8 am, noon, 4 pm and 8 pm in India). Alert jobs run shortly after each start and catch up on what was missed. Reminders can therefore be a few hours late.
+- It runs only from the default branch. GitHub may delay or skip a run when busy, and [switches schedules off after 60 days without activity in a public repository](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). Re-enable it under **Actions**, or use any uptime service that opens `/api/health`.
+- If the server cannot be reached, the run fails and GitHub emails you. If alerts are switched off, the run passes with a warning.
+- If your address changes, set a repository variable named `BACKEND_URL` (**Settings → Secrets and variables → Actions → Variables**).
+- For reminders on time, use a paid Render instance, which does not stop.
+
+### Step 7: See How It Is Doing
+Sign in as an administrator and open `/admin/status`. It shows what needs attention, when each alert job last worked, emails sent and failed, failed requests and how much is stored. `/api/health` shows the public part.
+
+### What Is Deleted, and When
+MongoDB removes old rows itself, even while the server is stopped. The periods are in `backend/src/config/retention.js`.
+
+| Data | Kept for |
+| --- | --- |
+| Notifications under the bell | 180 days |
+| Email and job log (has email addresses) | 90 days |
+| Crawler run history | 90 days |
+| Admin review emails | 180 days |
+| Rule-change alert receipts | 1 year |
+| Sign-ins | 7 days |
+
+Scholarships, their versions and their evidence are never deleted by this. To change a period after the first deploy, change the file and also run `collMod` on the existing index, because MongoDB does not update it by itself.
 
 ---
 

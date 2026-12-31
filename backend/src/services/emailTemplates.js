@@ -40,7 +40,7 @@ ${provider ? `<div style="margin-top:5px;font-family:${sans};font-size:14px;line
 </tr></table></td></tr></table>`;
 }
 
-function layout({ kicker, heading, image, preheader, body, frontendUrl, logoSrc }) {
+function layout({ kicker, heading, image, preheader, body, frontendUrl, logoSrc, account = false }) {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -77,7 +77,7 @@ function layout({ kicker, heading, image, preheader, body, frontendUrl, logoSrc 
 ${body}
 </td></tr>
 <tr><td class="u-pad" style="padding:20px 32px 26px;font-family:${sans};font-size:13px;line-height:1.6;color:${muted};">
-Udaan helps you find scholarships. You apply on the official website, and its rules have the final word.<br><a href="${escape(frontendUrl)}/settings?tab=notifications" style="color:${ink};font-weight:700;text-decoration:underline;">Choose which emails you get</a>
+${account ? "This email is about your Udaan account, so it comes even if your alerts are off." : `Udaan helps you find scholarships. You apply on the official website, and its rules have the final word.<br><a href="${escape(frontendUrl)}/settings?tab=notifications" style="color:${ink};font-weight:700;text-decoration:underline;">Choose which emails you get</a>`}
 </td></tr>
 </table></td></tr></table>
 </body>
@@ -89,17 +89,35 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 	const title = data.scholarshipTitle || data.title || "A scholarship", evidence = data.evidence ?? {};
 	const at = path => /^\/(?!\/)/.test(path ?? "") ? `${frontendUrl}${path}` : `${frontendUrl}/scholarships`;
 	const find = name => `${frontendUrl}/scholarships?search=${encodeURIComponent(name)}`;
-	// Alerts point at the whole list. When the scheme is known, open the list on it.
+	const open = item => item.slug ? `${frontendUrl}/scholarships/${encodeURIComponent(item.slug)}` : find(item.title);
+	const byDeadline = items => [...items].sort((a, b) => (valid(a.deadline) ? new Date(a.deadline).getTime() : Infinity) - (valid(b.deadline) ? new Date(b.deadline).getTime() : Infinity));
+	const cards = items => items.map(item => card({ title: item.title, provider: item.organization, amount: amountText(item.amount, item.amountPeriod), deadline: item.deadline, href: open(item) }, now)).join("");
+	const rows = items => items.map(item => `- ${[item.title, amountText(item.amount, item.amountPeriod), closes(daysLeft(item.deadline, now))].filter(Boolean).join(" | ")}`);
+	// Older alerts point at the whole list. When the scheme is known, open the list on it.
 	const href = data.scholarshipTitle && (!data.link || data.link === "/scholarships") ? find(title) : at(data.link);
 	const amount = amountText(data.amount, data.amountPeriod), days = daysLeft(data.deadline, now), closing = closes(days);
 	const one = card({ title, amount, deadline: data.deadline, href }, now);
 	const facts = [title, amount, closing && `${closing} (${dateText(data.deadline, true)})`].filter(Boolean);
+	const aboutAccount = ({ subject, heading, note, label, after }) => {
+		const link = `${frontendUrl}${data.link || "/login"}`, hello = data.name ? `Hi ${String(data.name).trim().split(/\s+/)[0].slice(0, 40)},` : "Hi,";
+		return { subject, images: ["reader"],
+			html: layout({ kicker: "Your Udaan account", heading, image: "reader", preheader: note, frontendUrl, logoSrc, account: true,
+				body: `${paragraph(escape(hello))}${paragraph(escape(note))}${button(link, label)}<div style="height:18px;"></div>${paragraph(escape(after))}` }),
+			text: [hello, "", note, "", link, "", after].join("\n") };
+	};
 	const finish = ({ subject, kicker, heading, image, preheader, body, lines, link = href }) => ({ subject, images: [image],
 		html: layout({ kicker, heading, image, preheader, body, frontendUrl, logoSrc }),
 		text: [heading, "", ...lines, "", link, "", "You apply on the official website, and its rules have the final word.", `Choose which emails you get: ${frontendUrl}/settings?tab=notifications`].join("\n") });
 
 	switch (type) {
 		case "INSTANT_MATCH": case "STATE_GRANT_UPDATE": {
+			const several = Array.isArray(data.data?.topScholarships) ? byDeadline(data.data.topScholarships) : [];
+			if (several.length > 1) {
+				const total = Math.max(several.length, data.data.schemes?.length ?? 0), link = at(data.link), more = total - several.length;
+				const note = `We just added these, and your details fit the rules we could read.${more ? ` Here are ${several.length} of them.` : ""}`;
+				return finish({ subject: `${total} new scholarships could fit you`, kicker: "New scholarships for you", heading: "Wait… some of these could be yours.", image: "coin", preheader: several.slice(0, 2).map(item => item.title).join(", "), link,
+					body: `${paragraph(escape(note))}${cards(several)}${button(link, "See the new ones")}`, lines: [note, "", ...rows(several)] });
+			}
 			const regional = type === "STATE_GRANT_UPDATE" && evidence.state, matched = (evidence.passedRulesSummary ?? []).filter(Boolean).slice(0, 4);
 			const why = regional ? `This one is for students from ${regional}, and your details fit the rules we could read.` : "We just added this one, and your details fit the rules we could read.";
 			return finish({ subject: regional ? `New for ${regional} students: ${title}` : `This one could be yours: ${title}`, kicker: regional ? `New for ${regional}` : "A new scholarship for you",
@@ -123,17 +141,25 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 			const items = Array.isArray(data.data?.topScholarships) ? data.data.topScholarships : [], personal = data.data?.personalized !== false, count = items.length;
 			const noun = count === 1 ? "scholarship" : "scholarships", heading = `${count || "New"} ${noun} to look at this week.`;
 			const note = personal ? "Your details fit the rules we could read for these. Start with the one that closes first." : "These are open now. Add your details on Udaan and we’ll pick ones that fit you.";
-			const ordered = [...items].sort((a, b) => (valid(a.deadline) ? new Date(a.deadline).getTime() : Infinity) - (valid(b.deadline) ? new Date(b.deadline).getTime() : Infinity));
+			const ordered = byDeadline(items);
 			const link = `${frontendUrl}/scholarships`;
 			return finish({ subject: count ? `${count} ${noun} to look at this week` : "Your weekly scholarships", kicker: "Your Monday list", heading, image: "board", preheader: ordered.slice(0, 2).map(item => item.title).join(", ") || note, link,
-				body: `${paragraph(escape(note))}${ordered.map(item => card({ title: item.title, provider: item.organization, amount: amountText(item.amount, item.amountPeriod), deadline: item.deadline, href: find(item.title) }, now)).join("")}${button(link, "See all scholarships")}`,
-				lines: [note, "", ...ordered.map(item => `- ${[item.title, amountText(item.amount, item.amountPeriod), closes(daysLeft(item.deadline, now))].filter(Boolean).join(" | ")}`)] });
+				body: `${paragraph(escape(note))}${cards(ordered)}${button(link, "See all scholarships")}`,
+				lines: [note, "", ...rows(ordered)] });
 		}
 		case "ELIGIBILITY_CHANGED": {
 			const link = `${frontendUrl}/navigator`;
 			return finish({ subject: data.title || "A scholarship rule changed for you", kicker: "A rule changed", heading: "This may change things for you.", image: "reader", preheader: data.message || "A scholarship rule changed", link,
 				body: `${eligibilityEmailContent(data)}${button(link, "Check your saved details")}`, lines: eligibilityEmailText(data) });
 		}
+		case "PASSWORD_RESET": return aboutAccount({ subject: "Set a new Udaan password", heading: "Let’s get you back in.", note: "You asked to set a new password for Udaan. This link works once, for one hour.", label: "Set a new password",
+			after: "Didn’t ask for this? You can ignore this email. Your password stays the same." });
+		case "CONFIRM_EMAIL": return aboutAccount({ subject: "Confirm your email for Udaan", heading: "Is this your email?", note: "Confirm it so we can write to you before a last date. This link works for 48 hours.", label: "Confirm my email",
+			after: "Didn’t sign up for Udaan? You can ignore this email, and we won’t send you any alerts." });
+		case "PASSWORD_CHANGED": return aboutAccount({ subject: "Your Udaan password was changed", heading: "Your password was changed.", note: "Your Udaan password has just been changed, and every other device was signed out.", label: "This wasn’t me",
+			after: "If you did this, there’s nothing more to do. If you didn’t, use the button to set a new password now." });
+		case "SIGN_IN_WITH_GOOGLE": return aboutAccount({ subject: "How to sign in to Udaan", heading: "You sign in with Google.", note: "You asked for a new Udaan password, but your account uses Google, so there’s no password to reset. Choose “Continue with Google” on the sign-in page.", label: "Go to sign in",
+			after: "Didn’t ask for this? You can ignore this email." });
 		default: {
 			const heading = data.title || "An update from Udaan", link = at(data.link ?? "/");
 			return finish({ subject: heading, kicker: "Hello from Udaan", heading, image: "cheering", preheader: data.message || heading, link, body: `${data.message ? paragraph(escape(data.message)) : ""}${button(link, "Open Udaan")}`, lines: [data.message].filter(Boolean) });

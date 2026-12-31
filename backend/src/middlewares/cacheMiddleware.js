@@ -2,6 +2,14 @@ import { redisClient, isRedisAvailable } from "../config/redis.js";
 import { catalogueNamespace } from "../pipeline/lock.js";
 import { canonicalizeCatalogueQuery, serializeQueryValue } from "../engine/catalogueQuery.js";
 
+const CACHED_PARAMS = new Set(["search", "category", "level", "state", "sourceType", "minAmount", "maxAmount", "hasChanges", "status", "sort", "page", "limit", "q",
+	"_", "t", "timestamp", "utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content", "fbclid", "gclid"]);
+// Made-up or very long parameters would each store a copy of the same answer and fill the cache.
+const worthCaching = (query = {}) => Object.entries(query).every(([key, value]) => CACHED_PARAMS.has(key) && String(value).length <= 300);
+
+const building = new Map();
+const BUILD_WAIT_MS = 4000;
+
 /**
  * Cache Middleware for Express
  *
@@ -19,7 +27,7 @@ export function cacheMiddleware(options = {}) {
 			return next();
 		}
 
-		if (!isRedisAvailable()) {
+		if (!isRedisAvailable() || !worthCaching(req.query)) {
 			res.setHeader("X-Cache", "BYPASS");
 			return next();
 		}
@@ -28,7 +36,12 @@ export function cacheMiddleware(options = {}) {
 		const cacheKey = buildDeterministicCacheKey(prefix, req);
 
 		try {
-			const cachedPayload = await redisClient.get(cacheKey);
+			let cachedPayload = await redisClient.get(cacheKey);
+			// When a popular entry expires, one request rebuilds it and the others wait for that answer.
+			if (!cachedPayload && building.has(cacheKey)) {
+				await building.get(cacheKey);
+				cachedPayload = await redisClient.get(cacheKey);
+			}
 
 			if (cachedPayload) {
 				res.setHeader("X-Cache", "HIT");
@@ -37,6 +50,17 @@ export function cacheMiddleware(options = {}) {
 			}
 
 			res.setHeader("X-Cache", "MISS");
+			let built = () => {};
+			if (!building.has(cacheKey)) {
+				let timer;
+				building.set(cacheKey, new Promise((resolve) => {
+					built = () => { clearTimeout(timer); building.delete(cacheKey); resolve(); };
+					timer = setTimeout(built, BUILD_WAIT_MS);
+					timer.unref();
+				}));
+			}
+			let stored = null;
+			res.once?.("close", () => Promise.resolve(stored).finally(built));
 			const originalJson = res.json.bind(res);
 
 			res.json = (body) => {
@@ -50,7 +74,7 @@ export function cacheMiddleware(options = {}) {
 
 					try {
 						const serialized = JSON.stringify(body);
-						redisClient.set(cacheKey, serialized, "EX", effectiveTtl).catch((err) => {
+						stored = redisClient.set(cacheKey, serialized, "EX", effectiveTtl).catch((err) => {
 							console.warn(`[Cache] Failed writing key '${cacheKey}':`, err.message);
 						});
 					} catch (serializeErr) {

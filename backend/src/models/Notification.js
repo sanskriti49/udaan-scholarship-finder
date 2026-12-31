@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const notificationSchema = new mongoose.Schema(
 	{
@@ -55,6 +56,7 @@ const notificationSchema = new mongoose.Schema(
 			type: Number,
 			default: null,
 		},
+		amountPeriod: { type: String, default: null },
 		evidence: {
 			matchScore: { type: Number, min: 0, max: 100 },
 			passedRulesSummary: [String],
@@ -105,6 +107,7 @@ const notificationSchema = new mongoose.Schema(
 				},
 				sentAt: Date,
 				error: String,
+				attempts: { type: Number, default: 0 },
 				messageId: String,
 			},
 		},
@@ -114,6 +117,9 @@ const notificationSchema = new mongoose.Schema(
 
 notificationSchema.index({ user: 1, isRead: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, type: 1, createdAt: -1 });
+notificationSchema.index({ "deliveryChannels.email.status": 1, createdAt: -1 });
+
+notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.notifications });
 
 export default mongoose.models.Notification ||
 	mongoose.model("Notification", notificationSchema);

@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { KEEP_SECONDS } from "../config/retention.js";
 
 const digestEventSchema = new mongoose.Schema(
 	{
@@ -45,5 +46,6 @@ const adminReviewDigestSchema = new mongoose.Schema(
 );
 
 adminReviewDigestSchema.index({ status: 1, nextRetryAt: 1, claimExpiresAt: 1 });
+adminReviewDigestSchema.index({ createdAt: 1 }, { expireAfterSeconds: KEEP_SECONDS.adminDigests });
 
 export default mongoose.models.AdminReviewDigest || mongoose.model("AdminReviewDigest", adminReviewDigestSchema);

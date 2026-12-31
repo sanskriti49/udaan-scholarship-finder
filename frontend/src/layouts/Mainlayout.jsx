@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Navbar from "../components/Navbar";
+import ConfirmEmailNotice from "../components/ConfirmEmailNotice";
 import Footer from "../components/Footer";
 import { useAuth } from "../hooks/useAuth";
 import FullScreenLoader from "../components/FullScreenLoader";
@@ -21,6 +22,7 @@ function Mainlayout() {
       {loading && <FullScreenLoader />}
       <div className="flex flex-col min-h-screen">
         <Navbar />
+        <ConfirmEmailNotice />
         <div key={pageKey} className="grow flex flex-col min-h-[calc(100vh-5rem)] animate-page-enter">
           <Outlet />
         </div>

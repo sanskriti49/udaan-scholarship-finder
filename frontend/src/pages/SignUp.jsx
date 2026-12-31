@@ -95,9 +95,9 @@ function SignUpContent() {
 	const passwordStrength = (() => {
 		const p = form.password;
 		if (!p) return null;
-		if (p.length < 6)
+		if (p.length < 8)
 			return { label: "Too short", color: "bg-rose-500", width: "w-1/4" };
-		if (p.length < 8 || !/[0-9]/.test(p))
+		if (p.length < 10 && !/[0-9]/.test(p))
 			return { label: "Weak", color: "bg-gold-ochre", width: "w-2/4" };
 		if (!/[^a-zA-Z0-9]/.test(p))
 			return { label: "Good", color: "bg-sage-600", width: "w-3/4" };
@@ -118,8 +118,8 @@ function SignUpContent() {
 			return;
 		}
 		try {
-			await signup({ ...form, turnstileToken: turnstileToken || "dev-bypass" });
-			toast.success("Account created successfully");
+			const created = await signup({ ...form, turnstileToken: turnstileToken || "dev-bypass" });
+			toast.success(created?.canConfirmEmail ? "Account created. We’ve sent you a link to confirm your email." : "Account created successfully");
 			await fulfillPendingBookmarkAndRedirect(navigate, saveBookmark, toast);
 		} catch (err) {
 			toast.error(err.response?.data?.message || "Signup failed");

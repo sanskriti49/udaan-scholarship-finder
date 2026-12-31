@@ -13,8 +13,13 @@ import notificationRoutes from "./src/routes/notificationRoutes.js";
 import verifyRoutes from "./src/routes/verifyRoutes.js";
 import profileRoutes from "./src/routes/profileRoutes.js";
 import bookmarkRoutes from "./src/routes/bookmarkRoutes.js";
+import adminRoutes from "./src/routes/adminRoutes.js";
+import { isProduction } from "./src/config/environment.js";
+import { requestMetrics } from "./src/middlewares/requestMetrics.js";
+import { emailService } from "./src/services/emailService.js";
+import { jobMonitor } from "./src/services/jobMonitor.js";
 import { apiLimiter } from "./src/middlewares/rateLimiterMiddleware.js";
-import { protectScholarshipAlias } from "./src/middlewares/scholarshipAliasProtection.js";
+import { ALIASES, protectScholarshipAlias } from "./src/middlewares/scholarshipAliasProtection.js";
 import { linkChecker } from "./src/links/index.js";
 import { crawlerScheduler } from "./src/pipeline/scheduler.js";
 import { notificationScheduler } from "./src/jobs/notificationScheduler.js";
@@ -93,13 +98,15 @@ app.use(
 	}),
 );
 
-app.use(morgan(process.env.NODE_ENV === "production" ? "combined" : "dev"));
+app.use(morgan(isProduction() ? "combined" : "dev"));
 
 app.use(cors(corsOptions));
 const jsonParser = express.json();
 app.use((req, res, next) => req.path.startsWith("/api/navigator") ? next() : jsonParser(req, res, next));
 
 registerHealthRoutes(app, getHealthStatus);
+// After the health check, which is asked for so often that it would hide everything else.
+app.use(requestMetrics.middleware);
 app.use("/api", apiLimiter);
 protectScholarshipAlias(app);
 
@@ -124,10 +131,11 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/verify", verifyRoutes);
 app.use("/api/user/profile", profileRoutes);
 app.use("/api/bookmarks", bookmarkRoutes);
+app.use("/api/admin", adminRoutes);
 app.use("/api/navigator/discovery", createDiscoveryRouter());
 app.use("/api/navigator", createNavigatorRouter({ getRuntime: navigatorReadiness.getRuntime, getReadiness: navigatorReadiness.status }));
 
-app.use(['/auth', '/scholarships', '/notifications', '/verify', '/user/profile', '/bookmarks'], databaseGate());
+app.use(ALIASES, databaseGate());
 app.use("/auth", authRoutes);
 app.use("/scholarships", scholarshipRoutes);
 app.use("/notifications", notificationRoutes);
@@ -153,7 +161,7 @@ function getHealthStatus() {
 		ingestion: { sourceCount: enabledSources().length, browser: browserHealth },
 		timestamp: new Date().toISOString(),
 		uptime: Math.round(process.uptime()),
-		environment: process.env.NODE_ENV || "development",
+		environment: isProduction() ? "production" : process.env.NODE_ENV || "development",
 		services: {
 			database: {
 				status: mongoStatusMap[mongoState] || "unknown",
@@ -171,9 +179,8 @@ function getHealthStatus() {
 				active: crawlerScheduler.active,
 			},
 			linkChecker: linkChecker.status(),
-			notificationScheduler: {
-				active: notificationScheduler.active,
-			},
+			notificationScheduler: notificationScheduler.getStatus(),
+			email: emailService.status(),
 		},
 	};
 }
@@ -233,8 +240,9 @@ app.use((err, req, res, next) => {
 	const statusCode = err.statusCode || err.status || 500;
 	return res.status(statusCode).json({
 		success: false,
-		message: err.message || "Internal server error",
-		...(process.env.NODE_ENV === "development" && { stack: err.stack }),
+		// A server fault can carry database or file details. Only a client mistake is explained.
+		message: statusCode < 500 ? err.message : "Something went wrong on our side. Please try again.",
+		...(process.env.NODE_ENV === "development" && !isProduction() && { stack: err.stack }),
 	});
 });
 const PORT = process.env.PORT || 5000;
@@ -242,7 +250,11 @@ const PORT = process.env.PORT || 5000;
 function startBackgroundJobs() {
 	crawlerScheduler.start();
 	linkChecker.start();
+	// Learns early whether the mail server can be reached, so nobody is promised an email that cannot be sent.
+	if (!emailService.usesApi()) emailService.verifyConnection();
+	jobMonitor.load().catch((error) => console.warn("[Jobs] Earlier runs could not be read:", error.message));
 	if (process.env.ENABLE_NOTIFICATION_SCHEDULER !== "false") notificationScheduler.start();
+	else console.warn("[NotificationScheduler] Off: ENABLE_NOTIFICATION_SCHEDULER is \"false\". No reminders, match alerts or digests will be sent.");
 	if (process.env.ENABLE_BULLMQ_WORKER !== "false") startReminderWorker();
 }
 
@@ -268,12 +280,15 @@ const gracefulShutdown = async (signal) => {
 			console.log(
 				"[Server] Database and queue connections closed. Exiting process.",
 			);
-			process.exit(0);
+			process.exit();
 		} catch (err) {
 			console.error("[Server] Error during teardown:", err.message);
 			process.exit(1);
 		}
 	});
+
+	// A search that is still streaming would otherwise hold the server open until the forced exit.
+	setTimeout(() => server.closeAllConnections(), 5000).unref();
 
 	setTimeout(() => {
 		console.error("[Server] Forced shutdown due to timeout.");
@@ -283,3 +298,14 @@ const gracefulShutdown = async (signal) => {
 
 process.on("SIGTERM", () => gracefulShutdown("SIGTERM"));
 process.on("SIGINT", () => gracefulShutdown("SIGINT"));
+// One forgotten promise should not end every student's request.
+process.on("unhandledRejection", (reason) => {
+	requestMetrics.crashed();
+	console.error("[Server] A background task failed without being handled:", reason);
+});
+// After this the state cannot be trusted, so the server closes cleanly and Render starts a fresh one.
+process.on("uncaughtException", (error) => {
+	console.error("[Server] Unexpected error, restarting:", error);
+	process.exitCode = 1;
+	gracefulShutdown("uncaughtException");
+});

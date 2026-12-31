@@ -17,7 +17,6 @@ export const getUserProfile = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Server error fetching user profile",
-			error: error.message,
 		});
 	}
 };
@@ -51,7 +50,7 @@ export const updateUserProfile = async (req, res) => {
 
 		const updatePayload = {};
 		for (const key of allowedFields) {
-			if (req.body[key] !== undefined) {
+			if (req.body?.[key] !== undefined) {
 				updatePayload[key] = req.body[key];
 			}
 		}
@@ -90,11 +89,16 @@ export const updateUserProfile = async (req, res) => {
 			data: profile,
 		});
 	} catch (error) {
+		const wrong = error.name === "ValidationError" ? Object.values(error.errors) : error.name === "CastError" ? [error] : null;
+		if (wrong) return res.status(400).json({
+			success: false,
+			message: "Some of these details don’t look right. Please check them and save again.",
+			errors: wrong.map(({ path, kind }) => ({ field: path, reason: kind })),
+		});
 		console.error("[ProfileController] Error updating profile:", error);
 		return res.status(500).json({
 			success: false,
 			message: "Server error updating user profile",
-			error: error.message,
 		});
 	}
 };

@@ -1,9 +1,14 @@
-import { formatFieldLabel, formatRuleRequirement } from "./formatEvidence";
+import { formatFieldLabel, formatRuleRequirement } from "./formatEvidence.js";
 
 export const DAY = 864e5;
+const INDIA = "Asia/Kolkata";
+const dayNumber = (value) => {
+	const [year, month, day] = new Intl.DateTimeFormat("en-CA", { timeZone: INDIA }).format(value).split("-").map(Number);
+	return Date.UTC(year, month - 1, day) / DAY;
+};
 export const lakh = (n) => `₹${(n / 1e5).toFixed(n % 1e5 ? 1 : 0)}L`;
 
-export function deadlineInfo(deadline, status) {
+export function deadlineInfo(deadline, status, now = Date.now()) {
 	if (status === "closed") return { tone: "closed", text: "Closed", days: null, pct: 100 };
 	if (status === "unknown") return { tone: "quiet", text: "Check dates on official site", days: null, pct: 0 };
 	if (!deadline)
@@ -13,9 +18,10 @@ export function deadlineInfo(deadline, status) {
 			days: null,
 			pct: 0,
 		};
-	const days = Math.ceil((new Date(deadline) - Date.now()) / DAY);
-	if (days < 0) return { tone: "closed", text: "Closed", days, pct: 100 };
-	const date = new Date(deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+	// A last date runs to midnight in India, so days are counted on the Indian calendar.
+	const closes = new Date(deadline), days = dayNumber(closes) - dayNumber(new Date(now));
+	if (closes.getTime() < now) return { tone: "closed", text: "Closed", days, pct: 100 };
+	const date = closes.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: INDIA });
 	return {
 		days,
 		date,

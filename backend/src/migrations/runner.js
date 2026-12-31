@@ -16,8 +16,9 @@ import * as m004 from "./004-quarantine-unverified-samples.js";
 import * as m005 from "./005-quarantine-original-feed-paths.js";
 import * as m006 from "./006-eligibility-alert-indexes.js";
 import * as m007 from "./007-user-google-id-index.js";
+import * as m008 from "./008-retention.js";
 
-export const MIGRATIONS = [m001, m002, m003, m004, m005, m006, m007];
+export const MIGRATIONS = [m001, m002, m003, m004, m005, m006, m007, m008];
 export const PIPELINE_MODELS = [Scholarship, ScholarshipCycle, ScholarshipVersion, EligibilityRuleVersion, EligibilityAlertDelivery, SourceSnapshot, SourceState, CrawlRun, IngestionIssue];
 
 export async function runMigrations({ log = console.log } = {}) {

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import bcrypt from "bcryptjs";
 import User from "../../src/models/User.js";
+import Session from "../../src/models/Session.js";
 import {
 	GoogleAuthError,
 	verifyGoogleCredential,
@@ -273,6 +274,7 @@ test("access token verification validates Google azp/aud token semantics strictl
 });
 
 test("googleLogin creates a new user when no account exists (real controller logic)", async t => {
+	t.mock.method(Session, "create", async session => session);
 	const prevSecret = process.env.JWT_SECRET;
 	const prevMock = process.env.ENABLE_MOCK_AUTH;
 	delete process.env.ENABLE_MOCK_AUTH;
@@ -322,6 +324,7 @@ test("googleLogin creates a new user when no account exists (real controller log
 });
 
 test("googleLogin logs in existing linked Google account without mutating", async t => {
+	t.mock.method(Session, "create", async session => session);
 	const prevSecret = process.env.JWT_SECRET;
 	const prevMock = process.env.ENABLE_MOCK_AUTH;
 	delete process.env.ENABLE_MOCK_AUTH;

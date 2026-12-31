@@ -33,7 +33,6 @@ export const scanLinkOrText = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to verify link or content.",
-      error: err.message,
     });
   }
 };
@@ -49,7 +48,6 @@ export const getOfficialRegistry = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to retrieve verified registry.",
-      error: err.message,
     });
   }
 };

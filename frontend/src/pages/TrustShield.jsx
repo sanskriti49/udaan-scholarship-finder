@@ -56,10 +56,19 @@ const VERDICTS = {
 		panel: "bg-emerald-50 border-emerald-950",
 		stampClass: "",
 	},
-	VERIFIED_CSR: {
-		headline: "This belongs to a known foundation.",
+	VERIFIED_EDUCATION: {
+		headline: "This belongs to a college or education body.",
 		summary:
-			"It matches a foundation on our list, and nothing in what you pasted looks like a scam.",
+			"Addresses like this one go only to registered colleges, universities and education bodies in India. Still, check that the scholarship itself is on their website.",
+		stamp: "Verified",
+		tilt: -6,
+		panel: "bg-emerald-50 border-emerald-950",
+		stampClass: "",
+	},
+	VERIFIED_CSR: {
+		headline: "This is a website we know.",
+		summary:
+			"It belongs to a foundation or scholarship website on our list, and nothing in what you pasted looks like a scam.",
 		stamp: "Verified",
 		tilt: -6,
 		panel: "bg-emerald-50 border-emerald-950",
@@ -140,8 +149,8 @@ export default function TrustShield() {
 			setResult(res.result);
 			setScanId((n) => n + 1);
 			const v = res.result.verdict;
-			if (v === "VERIFIED_OFFICIAL" || v === "VERIFIED_CSR") {
-				toast.success("This looks official.");
+			if (v === "VERIFIED_OFFICIAL" || v === "VERIFIED_CSR" || v === "VERIFIED_EDUCATION") {
+				toast.success("This address looks real.");
 			} else if (v === "HIGH_RISK_SUSPICIOUS") {
 				toast.error("Careful. Read the warnings before you do anything.");
 			} else {
@@ -373,13 +382,13 @@ export default function TrustShield() {
 									<div className="flex flex-col gap-3 border-t border-emerald-950/15 px-6 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
 										<div>
 											<p className="text-sm text-emerald-950/65">
-												This matches a scholarship on Udaan
+												Udaan lists this scholarship
 											</p>
 											<p className="font-semibold">
 												{result.crossReferencedScheme.title}
 											</p>
 											<p className="text-sm text-emerald-950/65">
-												Issued by {result.crossReferencedScheme.organization}
+												From {result.crossReferencedScheme.organization}
 											</p>
 										</div>
 										{result.crossReferencedScheme.officialPortal && (

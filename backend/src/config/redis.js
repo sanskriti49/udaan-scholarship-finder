@@ -4,6 +4,9 @@ import Redis from "ioredis";
 
 
 let isAvailable = false;
+let reconnectTimer = null;
+// The client gives up quickly so requests never wait on a dead cache. It then tries again in the background.
+const RECONNECT_AFTER_MS = 30000;
 let clientInstance = null;
 
 export function getRedisConfig() {
@@ -98,6 +101,18 @@ export function getRedisClient() {
 		isAvailable = false;
 	});
 
+	const client = clientInstance;
+	client.on("end", () => {
+		isAvailable = false;
+		if (clientInstance !== client || reconnectTimer) return;
+		reconnectTimer = setTimeout(() => {
+			reconnectTimer = null;
+			if (clientInstance === client && client.status === "end") client.connect().catch(() => {});
+		}, RECONNECT_AFTER_MS);
+		// Waiting to reconnect must never keep a finished process alive.
+		reconnectTimer.unref();
+	});
+
 	clientInstance.connect().catch(() => {
 		isAvailable = false;
 		console.warn(
@@ -115,11 +130,15 @@ export function isRedisAvailable() {
 }
 
 export async function closeRedisClient() {
-	if (clientInstance) {
+	const client = clientInstance;
+	clearTimeout(reconnectTimer);
+	reconnectTimer = null;
+	if (client) {
+		clientInstance = null;
+		isAvailable = false;
 		try {
-			await clientInstance.quit();
-			clientInstance = null;
-			isAvailable = false;
+			if (client.status === "ready") await client.quit();
+			else client.disconnect();
 			console.log("[Redis] Client closed gracefully.");
 		} catch (err) {
 			console.error("[Redis] Error during client shutdown:", err.message);

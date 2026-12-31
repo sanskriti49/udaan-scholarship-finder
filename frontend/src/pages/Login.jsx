@@ -223,10 +223,10 @@ function LoginContent() {
 									Password
 								</label>
 								<Link
-									to="/support"
+									to={`/forgot-password${form.email ? `?email=${encodeURIComponent(form.email)}` : ""}`}
 									className="text-[13.5px] text-emerald-700 font-semibold hover:text-emerald-800 hover:underline"
 								>
-									Can’t sign in?
+									Forgot password?
 								</Link>
 							</div>
 							<div className="relative">

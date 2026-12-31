@@ -5,16 +5,33 @@ import UserProfile from "../models/UserProfile.js";
 import User from "../models/User.js";
 import Scholarship from "../models/Scholarship.js";
 import Bookmark from "../models/Bookmark.js";
-import { evaluateEligibility, normalizeProfile } from "../engine/ruleEvaluator.js";
+import { evaluateEligibility } from "../engine/ruleEvaluator.js";
 import { emailService } from "./emailService.js";
 import EligibilityAlertDelivery from "../models/EligibilityAlertDelivery.js";
 import { deliverEligibilityNotification } from "./eligibilityDelivery.js";
+import { indianDate, indianWeekday, timeLeft } from "../utils/deadlineWording.js";
+import { scholarshipPath } from "../utils/scholarshipPath.js";
+import { canonicalState } from "../engine/eligibilityLexicon.js";
+import { computeStatus } from "../pipeline/core/status.js";
+import { eachLimited, inBatches } from "../utils/batches.js";
+
+const HOUR = 36e5, DAY = 24 * HOUR;
+const MAX_EMAIL_ATTEMPTS = 4;
+// A crash can leave an email marked as pending. After this long nobody is still sending it.
+const ABANDONED_AFTER = 15 * 60 * 1000;
+const NEW_SCHEME_WINDOW = 3 * DAY;
+const MAX_NEW_SCHEMES = 5;
+/** Emails sent side by side. More would trip the limits of small mail plans. */
+const SENDERS = 4;
 
 class NotificationService {
 	async getPreferences(userId) {
-		let prefs = await NotificationPreference.findOne({ user: userId }).lean();
-		if (!prefs) {
-			prefs = await NotificationPreference.create({
+		const prefs = await NotificationPreference.findOne({ user: userId }).lean();
+		if (prefs) return prefs;
+		// A new student's first page asks for these several times at once, so creating them must be repeatable.
+		const create = () => NotificationPreference.findOneAndUpdate(
+			{ user: userId },
+			{ $setOnInsert: {
 				user: userId,
 				instantMatch: true,
 				eligibilityChanges: false,
@@ -27,9 +44,10 @@ class NotificationService {
 				frequency: "instant",
 				timezone: "Asia/Kolkata",
 				minMatchScore: 70,
-			});
-		}
-		return prefs;
+			} },
+			{ new: true, upsert: true },
+		).lean();
+		return create().catch((error) => { if (error.code !== 11000) throw error; return create(); });
 	}
 
 	async updatePreferences(userId, updateData = {}) {
@@ -71,8 +89,22 @@ class NotificationService {
 		);
 	}
 
-	async createNotification(userId, payload) {
-		const prefs = await this.getPreferences(userId);
+	/** Choices for a whole batch in one query. A student who never opened the settings gets the defaults. */
+	async preferencesFor(userIds) {
+		const saved = await NotificationPreference.find({ user: { $in: userIds } }).lean();
+		const byUser = new Map(saved.map((prefs) => [String(prefs.user), prefs]));
+		await eachLimited(userIds.filter((id) => !byUser.has(String(id))), SENDERS, async (id) => { byUser.set(String(id), await this.getPreferences(id)); });
+		return byUser;
+	}
+
+	/** Which of these alerts were already made, so a repeated check costs one query and not one failed write each. */
+	async alreadyMade(keys) {
+		if (!keys.length) return new Set();
+		return new Set((await Notification.find({ dedupKey: { $in: keys } }).select("dedupKey").lean()).map((item) => item.dedupKey));
+	}
+
+	async createNotification(userId, payload, { prefs: known } = {}) {
+		const prefs = known ?? await this.getPreferences(userId);
 		if (payload.type === "ELIGIBILITY_CHANGED" && prefs.eligibilityChanges !== true) return null;
 
 		if (payload.type === "INSTANT_MATCH" && !prefs.instantMatch) return null;
@@ -119,169 +151,173 @@ class NotificationService {
 			throw err;
 		}
 
-		if (prefs.channels?.email) {
-			try {
-				const user = await User.findById(userId).select("email name").lean();
-				if (user?.email) {
-					const emailResult = await emailService.sendEmail({
-						to: user.email,
-						type: payload.type,
-						data: payload,
-						notificationId: notification._id,
-						userId,
-					});
-
-					await Notification.findByIdAndUpdate(notification._id, {
-						$set: {
-							"deliveryChannels.email.status": emailResult.success
-								? "sent"
-								: "failed",
-							"deliveryChannels.email.sentAt": new Date(),
-							"deliveryChannels.email.error": emailResult.error || null,
-							"deliveryChannels.email.messageId": emailResult.messageId || null,
-						},
-					});
-				}
-			} catch (emailErr) {
-				console.error(
-					`[NotificationService] Email delivery failure for ${userId}:`,
-					emailErr.message,
-				);
-			}
-		}
+		if (prefs.channels?.email) await this.sendNotificationEmail(notification, payload);
 
 		return notification;
 	}
 
+	/** Sends one stored notification by email and records what happened, so a failure can be tried again. */
+	async sendNotificationEmail(notification, payload) {
+		let result;
+		try {
+			const user = await User.findById(notification.user).select("email name emailVerified").lean();
+			if (!user?.email) return false;
+			// A mistyped address belongs to somebody else, so alerts wait until the student confirms it. The bell still shows them.
+			if (user.emailVerified === false) {
+				await Notification.updateOne({ _id: notification._id }, { $set: { "deliveryChannels.email.status": "skipped", "deliveryChannels.email.error": "Email address not confirmed" } });
+				return false;
+			}
+			result = await emailService.sendEmail({
+				to: user.email,
+				type: payload.type,
+				data: payload,
+				notificationId: notification._id,
+				userId: notification.user,
+			});
+		} catch (error) {
+			console.error(`[NotificationService] Email delivery failure for ${notification.user}:`, error.message);
+			result = { success: false, error: error.message };
+		}
+		const status = result.success ? "sent" : "failed";
+		try {
+			await Notification.findByIdAndUpdate(notification._id, {
+				$set: {
+					"deliveryChannels.email.status": status,
+					"deliveryChannels.email.sentAt": new Date(),
+					"deliveryChannels.email.error": result.error || null,
+					"deliveryChannels.email.messageId": result.messageId || null,
+				},
+				$inc: { "deliveryChannels.email.attempts": 1 },
+			});
+		} catch (error) {
+			console.error(`[NotificationService] Could not record the email result for ${notification.user}:`, error.message);
+		}
+		if (notification.deliveryChannels?.email) notification.deliveryChannels.email.status = status;
+		return result.success;
+	}
+
+	/**
+	 * Tries unsent emails again. The notification row is what stops duplicates, so without this a
+	 * reminder whose email failed once would never reach the student.
+	 */
+	async retryFailedEmails(now = new Date()) {
+		const failed = { "deliveryChannels.email.status": "failed" };
+		const abandoned = { "deliveryChannels.email.status": "pending", updatedAt: { $lt: new Date(now.getTime() - ABANDONED_AFTER) } };
+		const due = {
+			type: { $ne: "ELIGIBILITY_CHANGED" },
+			createdAt: { $gt: new Date(now.getTime() - DAY) },
+			"deliveryChannels.email.attempts": { $not: { $gte: MAX_EMAIL_ATTEMPTS } },
+			$or: [failed, abandoned],
+		};
+		const waiting = await Notification.find(due).sort({ createdAt: 1 }).limit(50).lean();
+		let sent = 0;
+		for (const item of waiting) {
+			const expired = item.type.startsWith("DEADLINE_") && item.type !== "DEADLINE_CHANGED" && item.deadline && new Date(item.deadline) <= now;
+			const prefs = await this.getPreferences(item.user);
+			if (expired || prefs.channels?.email === false) {
+				await Notification.updateOne({ _id: item._id, ...due }, { $set: { "deliveryChannels.email.status": "skipped" } });
+				continue;
+			}
+			// Claiming the row first means two servers never send the same email.
+			const claimed = await Notification.findOneAndUpdate({ _id: item._id, updatedAt: item.updatedAt, ...due },
+				{ $set: { "deliveryChannels.email.status": "pending" } }, { new: true }).lean();
+			if (claimed && await this.sendNotificationEmail(claimed, claimed)) sent++;
+		}
+		return { waiting: waiting.length, sent };
+	}
+
 	async onScholarshipIngested(scholarship, isNew, diffResult) {
 		try {
-			if (isNew) {
-				await this.handleNewScholarshipIngested(scholarship);
-			} else if (diffResult?.hasChanges) {
-				await this.handleScholarshipChanged(scholarship, diffResult);
-			}
+			// New schemes are gathered by runNewMatchCheck, so one crawl never sends a student several alerts.
+			if (!isNew && diffResult?.hasChanges) await this.handleScholarshipChanged(scholarship, diffResult);
 		} catch (err) {
 			console.error("[NotificationService] Ingestion hook error:", err.message);
 		}
 	}
 
-	async handleNewScholarshipIngested(scholarship) {
-		const isStateSpecific =
-			scholarship.state && scholarship.state !== "All India";
+	/** Tells each student about newly listed schemes that fit them: at most one alert a day, however many arrived. */
+	async runNewMatchCheck(now = new Date()) {
+		const recent = await Scholarship.find({
+			"publication.state": "published",
+			legacy: { $ne: true },
+			createdAt: { $gt: new Date(now.getTime() - NEW_SCHEME_WINDOW) },
+		}).lean();
+		const schemes = recent.filter((scheme) => computeStatus(scheme, now).status !== "closed");
+		if (!schemes.length) return { newSchemes: 0, alertsGenerated: 0 };
 
-		const profileConditions = [];
-
-		if (isStateSpecific && scholarship.state) {
-			profileConditions.push({
-				$or: [
-					{ state: scholarship.state },
-					{ state: "All India" },
-					{ state: null },
-					{ state: { $exists: false } },
-				],
+		let alertsGenerated = 0;
+		await inBatches(UserProfile, {}, async (profiles) => {
+			const users = profiles.map((profile) => profile.user);
+			const [earlier, choices] = await Promise.all([
+				Notification.find({ user: { $in: users }, type: { $in: ["INSTANT_MATCH", "STATE_GRANT_UPDATE"] }, createdAt: { $gt: new Date(now.getTime() - 2 * NEW_SCHEME_WINDOW) } })
+					.select("user createdAt data").lean(),
+				this.preferencesFor(users),
+			]);
+			const told = new Map();
+			for (const item of earlier) {
+				const entry = told.get(String(item.user)) ?? { schemes: new Set(), last: 0 };
+				(item.data?.schemes || []).forEach((id) => entry.schemes.add(String(id)));
+				entry.last = Math.max(entry.last, new Date(item.createdAt).getTime());
+				told.set(String(item.user), entry);
+			}
+			await eachLimited(profiles, SENDERS, async (profile) => {
+				const known = told.get(String(profile.user)), prefs = choices.get(String(profile.user));
+				if (known && now.getTime() - known.last < DAY) return;
+				try {
+					if (await this.tellAboutNewSchemes(profile, schemes, { prefs, known, now })) alertsGenerated++;
+				} catch (error) {
+					console.error(`[NotificationService] New match check failed for ${profile.user}:`, error.message);
+				}
 			});
+		});
+		return { newSchemes: schemes.length, alertsGenerated };
+	}
+
+	async tellAboutNewSchemes(profile, schemes, { prefs, known, now }) {
+		if (!prefs.instantMatch && !prefs.newGrantsInState) return null;
+		const home = canonicalState(profile.state);
+		const fits = [];
+		for (const scheme of schemes) {
+			if (known?.schemes.has(String(scheme._id))) continue;
+			const evaluation = evaluateEligibility(profile, scheme);
+			if (!evaluation.isEligible) continue;
+			const inState = Boolean(home) && canonicalState(scheme.state) === home;
+			const matches = prefs.instantMatch && evaluation.readinessScore >= (prefs.minMatchScore || 70);
+			if (matches || (inState && prefs.newGrantsInState)) fits.push({ scheme, evaluation, matches });
 		}
-
-		if (
-			scholarship.eligibility?.gender &&
-			scholarship.eligibility.gender !== "Any"
-		) {
-			profileConditions.push({
-				gender: { $in: [scholarship.eligibility.gender, "Other", null] },
-			});
-		}
-
-		if (scholarship.level) {
-			profileConditions.push({
-				educationLevel: { $in: [scholarship.level, null] },
-			});
-		}
-
-		const query =
-			profileConditions.length > 0 ? { $and: profileConditions } : {};
-		const profiles = await UserProfile.find(query).lean();
-		if (!profiles.length) return;
-
-		const CHUNK_SIZE = 25;
-		for (let i = 0; i < profiles.length; i += CHUNK_SIZE) {
-			const chunk = profiles.slice(i, i + CHUNK_SIZE);
-
-			await Promise.allSettled(
-				chunk.map(async (profile) => {
-					const userId = profile.user;
-					const prefs = await this.getPreferences(userId);
-
-					const stateMatches =
-						isStateSpecific &&
-						profile.state &&
-						scholarship.state
-							.toLowerCase()
-							.includes(profile.state.toLowerCase());
-
-					if (stateMatches && prefs.newGrantsInState) {
-						const evaluation = evaluateEligibility(profile, scholarship);
-						if (evaluation.isEligible) {
-							await this.createNotification(userId, {
-								type: "STATE_GRANT_UPDATE",
-								title: `New State Scheme for ${profile.state}: ${scholarship.title}`,
-								message: `A newly published state grant for ${profile.state} is open for applications.`,
-								priority: "medium",
-								scholarship: scholarship._id,
-								scholarshipTitle: scholarship.title,
-								deadline: scholarship.deadline,
-								amount: scholarship.amount?.value,
-								amountPeriod: scholarship.amount?.period,
-								evidence: {
-									matchScore: evaluation.matchConfidence,
-									passedRulesSummary: evaluation.passedRules.map(
-										(r) => r.condition,
-									),
-									eligibilityReason: `Matches permanent domicile in ${profile.state}`,
-									state: scholarship.state,
-									category: scholarship.category,
-								},
-								link: `/scholarships`,
-								dedupKey: `state_grant:${userId}:${scholarship._id}`,
-							});
-						}
-					}
-
-					if (prefs.instantMatch) {
-						const evaluation = evaluateEligibility(profile, scholarship);
-						const minScore = prefs.minMatchScore || 70;
-
-						if (
-							evaluation.isEligible &&
-							evaluation.readinessScore >= minScore
-						) {
-							await this.createNotification(userId, {
-								type: "INSTANT_MATCH",
-								title: `Instant Match (${evaluation.readinessScore}%): ${scholarship.title}`,
-								message: `Verified match against your ${profile.stream || "course"} criteria.`,
-								priority: evaluation.readinessScore >= 85 ? "high" : "medium",
-								scholarship: scholarship._id,
-								scholarshipTitle: scholarship.title,
-								deadline: scholarship.deadline,
-								amount: scholarship.amount?.value,
-								amountPeriod: scholarship.amount?.period,
-								evidence: {
-									matchScore: evaluation.readinessScore,
-									passedRulesSummary: evaluation.passedRules.map(
-										(r) => r.condition,
-									),
-									eligibilityReason:
-										"Fully eligible based on verified criteria",
-									state: scholarship.state,
-									category: scholarship.category,
-								},
-								link: `/scholarships`,
-								dedupKey: `instant_match:${userId}:${scholarship._id}`,
-							});
-						}
-					}
-				}),
-			);
-		}
+		if (!fits.length) return null;
+		fits.sort((a, b) => b.evaluation.readinessScore - a.evaluation.readinessScore || String(a.scheme.title).localeCompare(String(b.scheme.title)));
+		const [first] = fits, one = fits.length === 1, names = fits.slice(0, MAX_NEW_SCHEMES).map(({ scheme }) => scheme.title);
+		return this.createNotification(profile.user, {
+			type: fits.some((item) => item.matches) ? "INSTANT_MATCH" : "STATE_GRANT_UPDATE",
+			title: one ? `New for you: ${first.scheme.title}` : `${fits.length} new scholarships could fit you`,
+			message: one ? "We just added this one, and your details fit the rules we have. Check the official website before you apply."
+				: `${names.join("; ")}${fits.length > names.length ? `; and ${fits.length - names.length} more` : ""}.`,
+			priority: "medium",
+			...(one ? {
+				scholarship: first.scheme._id,
+				scholarshipTitle: first.scheme.title,
+				deadline: first.scheme.deadline,
+				amount: first.scheme.amount?.value,
+				amountPeriod: first.scheme.amount?.period,
+				evidence: {
+					matchScore: first.evaluation.readinessScore,
+					passedRulesSummary: first.evaluation.passedRules.map((rule) => rule.condition),
+					eligibilityReason: "Your details fit the rules we have",
+					state: first.scheme.state,
+					category: first.scheme.category,
+				},
+			} : {}),
+			data: {
+				schemes: fits.map(({ scheme }) => String(scheme._id)),
+				...(one ? {} : { topScholarships: fits.slice(0, MAX_NEW_SCHEMES).map(({ scheme }) => ({
+					id: scheme._id, slug: scheme.slug, title: scheme.title, organization: scheme.organization,
+					amount: scheme.amount?.value, amountPeriod: scheme.amount?.period, deadline: scheme.deadline,
+				})) }),
+			},
+			link: one ? scholarshipPath(first.scheme) : "/scholarships?sort=newest",
+			dedupKey: `new_match:${profile.user}:${fits.map(({ scheme }) => String(scheme._id)).sort()[0]}:${now.toISOString().slice(0, 10)}`,
+		}, { prefs });
 	}
 
 	async handleScholarshipChanged(scholarship, diffResult) {
@@ -290,26 +326,25 @@ class NotificationService {
 		const bookmarks = await Bookmark.find({
 			scholarship: scholarship._id,
 		}).lean();
-		const deadlineFormatted = new Date(scholarship.deadline).toLocaleDateString(
-			"en-IN",
-		);
+		if (!scholarship.deadline) return;
 		const deadlineDateStr = new Date(scholarship.deadline)
 			.toISOString()
 			.slice(0, 10);
+		const earlier = diffResult.changeType === "DEADLINE_SHORTENED", extended = diffResult.changeType === "DEADLINE_EXTENSION";
 
 		await Promise.allSettled(
 			bookmarks.map((bm) =>
 				this.createNotification(bm.user, {
 					type: "DEADLINE_CHANGED",
-					title: `Deadline Extended: ${scholarship.title}`,
-					message: `The application deadline has been officially updated to ${deadlineFormatted}.`,
+					title: `${extended ? "More time to apply" : earlier ? "Closes sooner than before" : "New last date"}: ${scholarship.title}`,
+					message: `The official website now says the last date is ${indianDate(scholarship.deadline)}.`,
 					priority: "medium",
 					scholarship: scholarship._id,
 					scholarshipTitle: scholarship.title,
 					deadline: scholarship.deadline,
 					amount: scholarship.amount?.value,
 					amountPeriod: scholarship.amount?.period,
-					link: `/scholarships`,
+					link: scholarshipPath(scholarship),
 					dedupKey: `deadline_change:${bm.user}:${scholarship._id}:${deadlineDateStr}`,
 				}),
 			),
@@ -335,80 +370,51 @@ class NotificationService {
 			return { activeScholarshipsChecked: 0, alertsGenerated: 0 };
 		}
 
-		const scholarshipIds = closingScholarships.map((s) => s._id);
-		const [allBookmarks, allProfiles] = await Promise.all([
-			Bookmark.find({ scholarship: { $in: scholarshipIds } }).lean(),
-			UserProfile.find({}).lean(),
-		]);
+		const closing = closingScholarships.map((scholarship) => {
+			const hours = (new Date(scholarship.deadline).getTime() - now.getTime()) / HOUR;
+			return { scholarship, type: hours <= 48 ? "DEADLINE_48_HOURS" : hours <= 180 ? "DEADLINE_7_DAYS" : null };
+		}).filter((item) => item.type);
 
 		let alertsGenerated = 0;
-
-		for (const scholarship of closingScholarships) {
-			const msUntilDeadline =
-				new Date(scholarship.deadline).getTime() - now.getTime();
-			const hoursUntilDeadline = msUntilDeadline / (1000 * 60 * 60);
-			const daysUntilDeadline = hoursUntilDeadline / 24;
-
-			const eligibleAlertTypes = [];
-			if (hoursUntilDeadline <= 48) {
-				eligibleAlertTypes.push("DEADLINE_48_HOURS");
-			} else if (daysUntilDeadline <= 7.5) {
-				eligibleAlertTypes.push("DEADLINE_7_DAYS");
-			}
-
-			if (!eligibleAlertTypes.length) continue;
-
-			const deadlineIso = new Date(scholarship.deadline)
-				.toISOString()
-				.slice(0, 10);
-
-			const targetUsers = new Set(
-				allBookmarks
-					.filter((b) => String(b.scholarship) === String(scholarship._id))
-					.map((b) => String(b.user)),
-			);
-
-			for (const profile of allProfiles) {
-				if (!targetUsers.has(String(profile.user))) {
-					const evaluation = evaluateEligibility(profile, scholarship);
-					if (evaluation.isEligible) {
-						targetUsers.add(String(profile.user));
-					}
-				}
-			}
-
-			for (const alertType of eligibleAlertTypes) {
-				const isUrgent = alertType === "DEADLINE_48_HOURS";
-
-				for (const userId of targetUsers) {
-					const dedupKey = `${alertType.toLowerCase()}:${userId}:${scholarship._id}:${deadlineIso}`;
-
-					const notif = await this.createNotification(userId, {
-						type: alertType,
-						title: isUrgent
-							? `Urgent: 48 Hours Left to Apply: ${scholarship.title}`
-							: `7 Days Remaining: ${scholarship.title}`,
-						message: `Application closes on ${new Date(scholarship.deadline).toLocaleDateString("en-IN")}. Complete your official portal submission.`,
-						priority: isUrgent ? "urgent" : "high",
+		const send = async (pairs) => {
+			const keyed = pairs.map(({ user, item }) => ({ user, item, dedupKey: `${item.type.toLowerCase()}:${user}:${item.scholarship._id}:${new Date(item.scholarship.deadline).toISOString().slice(0, 10)}` }));
+			const made = await this.alreadyMade(keyed.map((pair) => pair.dedupKey));
+			const fresh = keyed.filter((pair) => !made.has(pair.dedupKey));
+			if (!fresh.length) return;
+			const choices = await this.preferencesFor([...new Set(fresh.map((pair) => pair.user))]);
+			await eachLimited(fresh, SENDERS, async ({ user, item: { scholarship, type }, dedupKey }) => {
+				try {
+					const created = await this.createNotification(user, {
+						type,
+						title: `${timeLeft(scholarship.deadline, now)}: ${scholarship.title}`,
+						message: `The last date to apply is ${indianDate(scholarship.deadline)}. You apply on the official website.`,
+						priority: type === "DEADLINE_48_HOURS" ? "urgent" : "high",
 						scholarship: scholarship._id,
 						scholarshipTitle: scholarship.title,
 						deadline: scholarship.deadline,
 						amount: scholarship.amount?.value,
 						amountPeriod: scholarship.amount?.period,
 						evidence: {
-							eligibilityReason:
-								"You have bookmarked or matched the criteria for this scheme",
+							eligibilityReason: "You have bookmarked or matched the criteria for this scheme",
 							state: scholarship.state,
 							category: scholarship.category,
 						},
-						link: `/scholarships`,
+						link: scholarshipPath(scholarship),
 						dedupKey,
-					});
-
-					if (notif) alertsGenerated++;
+					}, { prefs: choices.get(user) });
+					if (created) alertsGenerated++;
+				} catch (error) {
+					// One student's problem must not cost everyone after them their reminder.
+					console.error(`[NotificationService] Deadline alert failed for ${user}:`, error.message);
 				}
-			}
-		}
+			});
+		};
+		// Saved schemes first, then everyone whose details fit. An alert made in the first pass is found and skipped in the second.
+		const byId = new Map(closing.map((item) => [String(item.scholarship._id), item]));
+		await inBatches(Bookmark, { scholarship: { $in: closing.map((item) => item.scholarship._id) } }, (bookmarks) =>
+			send(bookmarks.map((bookmark) => ({ user: String(bookmark.user), item: byId.get(String(bookmark.scholarship)) }))));
+		await inBatches(UserProfile, {}, (profiles) =>
+			send(profiles.flatMap((profile) => closing.filter((item) => evaluateEligibility(profile, item.scholarship).isEligible).map((item) => ({ user: String(profile.user), item })))));
 
 		await NotificationLog.create({
 			jobName: "DEADLINE_SCAN",
@@ -431,7 +437,7 @@ class NotificationService {
 
 	async runWeeklyDigest(force = false) {
 		const now = new Date();
-		const dayOfWeek = now.getDay();
+		const dayOfWeek = indianWeekday(now);
 
 		if (!force && dayOfWeek !== 1) {
 			console.log(
@@ -441,8 +447,9 @@ class NotificationService {
 		}
 
 		const tempDate = new Date(
-			Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()),
+			now.getTime() + 5.5 * HOUR,
 		);
+		tempDate.setUTCHours(0, 0, 0, 0);
 		tempDate.setUTCDate(
 			tempDate.getUTCDate() + 4 - (tempDate.getUTCDay() || 7),
 		);
@@ -454,96 +461,44 @@ class NotificationService {
 			"publication.state": "published",
 			deadline: { $gt: now },
 		}).lean();
-		const students = await User.find({ role: "student" }).lean();
-		if (!students.length || !activeScholarships.length) {
-			return { digestsSent: 0, weekIdentifier };
-		}
+		if (!activeScholarships.length) return { digestsSent: 0, weekIdentifier };
 
-		const studentIds = students.map((s) => s._id);
-		const [profilesList, prefsList] = await Promise.all([
-			UserProfile.find({ user: { $in: studentIds } }).lean(),
-			NotificationPreference.find({ user: { $in: studentIds } }).lean(),
-		]);
-
-		const profileMap = new Map(profilesList.map((p) => [String(p.user), p]));
-		const prefsMap = new Map(prefsList.map((p) => [String(p.user), p]));
-
-		const evalCache = new Map();
+		const pick = (scheme, readinessScore) => ({
+			id: scheme._id, slug: scheme.slug, title: scheme.title, organization: scheme.organization,
+			amount: scheme.amount?.value, amountPeriod: scheme.amount?.period, deadline: scheme.deadline, readinessScore,
+		});
+		const popular = activeScholarships.filter((scheme) => scheme.popular || scheme.verified).slice(0, 4).map((scheme) => pick(scheme, 75));
+		const keyFor = (student) => `weekly_digest:${student._id}:${weekIdentifier}`;
 		let digestsSent = 0;
-
-		const STUDENT_CHUNK = 50;
-		for (let i = 0; i < students.length; i += STUDENT_CHUNK) {
-			const chunk = students.slice(i, i + STUDENT_CHUNK);
-
-			for (const student of chunk) {
+		await inBatches(User, { role: "student" }, async (students) => {
+			const made = await this.alreadyMade(students.map(keyFor)), waiting = students.filter((student) => !made.has(keyFor(student)));
+			if (!waiting.length) return;
+			const ids = waiting.map((student) => student._id);
+			const [profiles, choices] = await Promise.all([UserProfile.find({ user: { $in: ids } }).lean(), this.preferencesFor(ids)]);
+			const profileOf = new Map(profiles.map((profile) => [String(profile.user), profile]));
+			await eachLimited(waiting, SENDERS, async (student) => {
 				try {
-					const prefs =
-						prefsMap.get(String(student._id)) ||
-						(await this.getPreferences(student._id));
-					if (!prefs.weeklyDigest) continue;
-
-					const dedupKey = `weekly_digest:${student._id}:${weekIdentifier}`;
-					const profile = profileMap.get(String(student._id));
-
-					const matched = [];
-					for (const s of activeScholarships) {
-						if (profile) {
-							const cacheKey = JSON.stringify([String(s._id), normalizeProfile(profile)]);
-							let evalResult = evalCache.get(cacheKey);
-							if (!evalResult) {
-								evalResult = evaluateEligibility(profile, s);
-								evalCache.set(cacheKey, evalResult);
-							}
-
-							if (evalResult.isEligible) {
-								matched.push({
-									id: s._id,
-									title: s.title,
-									organization: s.organization,
-									amount: s.amount?.value,
-									amountPeriod: s.amount?.period,
-									deadline: s.deadline,
-									readinessScore: evalResult.readinessScore || 80,
-								});
-							}
-						} else if (s.popular || s.verified) {
-							matched.push({
-								id: s._id,
-								title: s.title,
-								organization: s.organization,
-								amount: s.amount?.value,
-								amountPeriod: s.amount?.period,
-								deadline: s.deadline,
-								readinessScore: 75,
-							});
-						}
-					}
-
-					matched.sort((a, b) => b.readinessScore - a.readinessScore);
-					const topPicks = matched.slice(0, 4);
-
-					if (topPicks.length > 0) {
-						const dispatched = await this.createNotification(student._id, {
-							type: "WEEKLY_DIGEST",
-							title: "Your Monday Scholarship Digest",
-							message: `We found ${topPicks.length} active opportunities tailored to your profile this week.`,
-							priority: "low",
-							data: { topScholarships: topPicks, personalized: Boolean(profile), week: weekIdentifier },
-							link: "/scholarships",
-							dedupKey,
-						});
-						if (dispatched) digestsSent++;
-					}
-				} catch (err) {
-					console.error(
-						`[NotificationService] Digest error for user ${student._id}:`,
-						err.message,
-					);
+					const prefs = choices.get(String(student._id)), profile = profileOf.get(String(student._id));
+					if (!prefs.weeklyDigest) return;
+					const topPicks = profile ? activeScholarships.map((scheme) => ({ scheme, result: evaluateEligibility(profile, scheme) }))
+						.filter(({ result }) => result.isEligible).map(({ scheme, result }) => pick(scheme, result.readinessScore || 80))
+						.sort((a, b) => b.readinessScore - a.readinessScore).slice(0, 4) : popular;
+					if (!topPicks.length) return;
+					const created = await this.createNotification(student._id, {
+						type: "WEEKLY_DIGEST",
+						title: "Your Monday Scholarship Digest",
+						message: profile ? `${topPicks.length} open ${topPicks.length === 1 ? "scholarship fits" : "scholarships fit"} your details this week.` : `${topPicks.length} open ${topPicks.length === 1 ? "scholarship" : "scholarships"} to look at this week. Add your details and we’ll pick ones that fit you.`,
+						priority: "low",
+						data: { topScholarships: topPicks, personalized: Boolean(profile), week: weekIdentifier },
+						link: "/scholarships",
+						dedupKey: keyFor(student),
+					}, { prefs });
+					if (created) digestsSent++;
+				} catch (error) {
+					console.error(`[NotificationService] Digest error for user ${student._id}:`, error.message);
 				}
-			}
-
-			await new Promise((resolve) => setImmediate(resolve));
-		}
+			});
+		}, { select: "_id" });
 
 		await NotificationLog.create({
 			jobName: "WEEKLY_DIGEST",

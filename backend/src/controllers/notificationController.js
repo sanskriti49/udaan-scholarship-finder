@@ -1,12 +1,12 @@
-import mongoose from "mongoose";
+import { isObjectId } from "../utils/objectId.js";
 import Notification from "../models/Notification.js";
 import { notificationService } from "../services/notificationService.js";
 import { notificationScheduler } from "../jobs/notificationScheduler.js";
 
 export const getNotifications = async (req, res) => {
 	try {
-		const page = parseInt(req.query.page, 10) || 1;
-		const limit = parseInt(req.query.limit, 10) || 20;
+		const page = Math.min(1000, Math.max(1, parseInt(req.query.page, 10) || 1));
+		const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
 		const skip = (page - 1) * limit;
 
 		const filter = {
@@ -17,7 +17,7 @@ export const getNotifications = async (req, res) => {
 		if (req.query.unread === "true") {
 			filter.isRead = false;
 		}
-		if (req.query.type) {
+		if (typeof req.query.type === "string" && req.query.type) {
 			filter.type = req.query.type;
 		}
 
@@ -48,7 +48,6 @@ export const getNotifications = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed fetching notifications",
-			error: err.message,
 		});
 	}
 };
@@ -70,7 +69,6 @@ export const getUnreadCount = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed fetching unread count",
-			error: err.message,
 		});
 	}
 };
@@ -79,7 +77,7 @@ export const markAsRead = async (req, res) => {
 	try {
 		const { id } = req.params;
 
-		if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+		if (!id || !isObjectId(id)) {
 			return res.status(400).json({
 				success: false,
 				message: "Invalid notification ID format",
@@ -107,7 +105,6 @@ export const markAsRead = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed marking notification as read",
-			error: err.message,
 		});
 	}
 };
@@ -127,7 +124,6 @@ export const markAllAsRead = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed marking all notifications as read",
-			error: err.message,
 		});
 	}
 };
@@ -136,7 +132,7 @@ export const deleteNotification = async (req, res) => {
 	try {
 		const { id } = req.params;
 
-		if (!id || !mongoose.Types.ObjectId.isValid(id)) {
+		if (!id || !isObjectId(id)) {
 			return res.status(400).json({
 				success: false,
 				message: "Invalid notification ID format",
@@ -167,7 +163,6 @@ export const deleteNotification = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed deleting notification",
-			error: err.message,
 		});
 	}
 };
@@ -183,7 +178,6 @@ export const getPreferences = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed fetching preferences",
-			error: err.message,
 		});
 	}
 };
@@ -200,10 +194,12 @@ export const updatePreferences = async (req, res) => {
 			message: "Preferences updated successfully",
 		});
 	} catch (err) {
+		if (["ValidationError", "CastError", "TypeError"].includes(err.name) || /must be true or false/.test(err.message)) {
+			return res.status(400).json({ success: false, message: "One of these alert settings isn’t valid. Please check them and save again." });
+		}
 		return res.status(500).json({
 			success: false,
 			message: "Failed updating preferences",
-			error: err.message,
 		});
 	}
 };
@@ -222,7 +218,6 @@ export const sendTestNotification = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Failed sending test notification",
-			error: err.message,
 		});
 	}
 };
@@ -239,7 +234,6 @@ export const triggerSchedulerJob = async (req, res) => {
 		return res.status(500).json({
 			success: false,
 			message: "Job trigger failed",
-			error: err.message,
 		});
 	}
 };

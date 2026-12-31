@@ -50,7 +50,7 @@ test("actual reminder dispatch uses the current scheme data and a deterministic 
 });
 
 test("a suppressed or previously recorded notification produces no success telemetry", async () => {
-	const h = harness({ notification: null });
+	const h = harness({ notification: null, scholarship: { deadline: "2026-11-04T23:59:59.999Z" } });
 	assert.equal((await processReminderJob(job(), h.dependencies)).status, "SKIPPED");
 	assert.equal(h.calls.notification.length, 1);
 	assert.equal(h.calls.logs.length, 0);
@@ -77,4 +77,27 @@ test('matching cutoff dispatches at the window boundary and suppresses at expira
 	assert.equal((await processReminderJob(pending, h.dependencies)).status, 'COMPLETED');
 	h.dependencies.clock = () => new Date(pending.data.deadlineDate);
 	assert.equal((await processReminderJob(pending, h.dependencies)).reason, 'Deadline expired');
+});
+
+test('a reminder says how much time is really left', async () => {
+	for (const [now, window, title] of [
+		['2026-10-24T20:00:00Z', '7_days', '6 days left: Example grant'],
+		['2026-10-28T06:00:00Z', '7_days', '3 days left: Example grant'],
+		['2026-10-29T20:00:00Z', '48_hours', 'Closes tomorrow: Example grant'],
+		['2026-10-31T06:00:00Z', '48_hours', 'Closes today: Example grant'],
+	]) {
+		const h = harness({ scholarship: { slug: 'example-grant', deadline: '2026-10-31T18:29:59.999Z' } });
+		h.dependencies.clock = () => new Date(now);
+		assert.equal((await processReminderJob(job(window), h.dependencies)).status, 'COMPLETED');
+		assert.equal(h.calls.notification[0][1].title, title);
+		assert.equal(h.calls.notification[0][1].link, '/scholarships/example-grant');
+		assert.match(h.calls.notification[0][1].message, /31 October 2026/);
+	}
+});
+
+test('two reminders due at once become one, unless only the first is switched on', async () => {
+	const both = harness();
+	assert.deepEqual(await processReminderJob(job('7_days'), both.dependencies), { status: 'SKIPPED', reason: 'Covered by the 48-hour reminder' });
+	const early = harness({ prefs: { deadline48Hours: false } });
+	assert.equal((await processReminderJob(job('7_days'), early.dependencies)).status, 'COMPLETED');
 });

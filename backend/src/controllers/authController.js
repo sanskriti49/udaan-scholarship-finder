@@ -1,14 +1,16 @@
 import bcrypt from "bcryptjs";
 import { OAuth2Client } from "google-auth-library";
 import User from "../models/User.js";
-import generateToken from "../utils/generateToken.js";
+import { isProduction } from "../config/environment.js";
+import { passwordProblem, publicUser, sendEmailConfirmation } from "../services/accountService.js";
+import { startSession } from "../services/sessionService.js";
 
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const registerUser = async (req, res) => {
 	try {
-		const { name, email, password } = req.body;
+		const { name, email, password } = req.body ?? {};
 		const rawName = String(name || "").trim();
 		const rawEmail = String(email || "").trim().toLowerCase();
 		const rawPassword = String(password || "");
@@ -19,11 +21,8 @@ export const registerUser = async (req, res) => {
 		if (!EMAIL_REGEX.test(rawEmail)) {
 			return res.status(400).json({ message: "Please provide a valid email address" });
 		}
-		if (rawPassword.length < 6) {
-			return res
-				.status(400)
-				.json({ message: "Password must be at least 6 characters" });
-		}
+		const problem = passwordProblem(rawPassword, { email: rawEmail });
+		if (problem) return res.status(400).json({ message: problem });
 
 		const existingUser = await User.findOne({ email: rawEmail });
 		if (existingUser) {
@@ -35,28 +34,29 @@ export const registerUser = async (req, res) => {
 			email: rawEmail,
 			password: rawPassword,
 			authProvider: "local",
+			emailVerified: false,
 		});
+		// The account works straight away, so a slow mail server never holds up signing up.
+		sendEmailConfirmation(user).catch((error) => console.error("[Auth] Confirmation email failed:", error.message));
 
-		const token = generateToken(user._id);
+		const token = await startSession(user._id, req);
 
 		return res.status(201).json({
 			message: "User registered successfully",
 			token,
-			user: {
-				id: user._id,
-				name: user.name,
-				email: user.email,
-				role: user.role,
-			},
+			user: publicUser(user),
 		});
 	} catch (err) {
-		res.status(500).json({ message: "Server error", error: err.message });
+		// Two sign-ups at the same moment both pass the check above. The database lets only one through.
+		if (err.code === 11000) return res.status(400).json({ message: "User already exists" });
+		console.error("[Auth] Sign-up failed:", err.message);
+		return res.status(500).json({ message: "Something went wrong on our side. Please try again." });
 	}
 };
 
 export const loginUser = async (req, res) => {
 	try {
-		const { email, password } = req.body;
+		const { email, password } = req.body ?? {};
 		const rawEmail = String(email || "").trim().toLowerCase();
 		const rawPassword = String(password || "");
 
@@ -80,27 +80,21 @@ export const loginUser = async (req, res) => {
 			});
 		}
 
-		const isMatch = await bcrypt.compare(password, user.password);
+		const isMatch = await bcrypt.compare(rawPassword, user.password);
 		if (!isMatch) {
 			return res.status(401).json({ message: "Invalid email or password" });
 		}
 
-		const token = generateToken(user._id);
+		const token = await startSession(user._id, req);
 
 		return res.status(200).json({
 			message: "Login successful",
 			token,
-			user: {
-				id: user._id,
-				name: user.name,
-				email: user.email,
-				role: user.role,
-			},
+			user: publicUser(user),
 		});
 	} catch (err) {
-		return res
-			.status(500)
-			.json({ message: "Server error", error: err.message });
+		console.error("[Auth] Sign-in failed:", err.message);
+		return res.status(500).json({ message: "Something went wrong on our side. Please try again." });
 	}
 };
 
@@ -126,7 +120,7 @@ export async function verifyGoogleCredential(credential, options = {}) {
 	}
 
 	const isMockAllowed =
-		process.env.NODE_ENV !== "production" &&
+		!isProduction() &&
 		(process.env.ENABLE_MOCK_AUTH === "true" || process.env.ALLOW_MOCK_AUTH === "true");
 
 	if (
@@ -299,7 +293,7 @@ export async function verifyGoogleCredential(credential, options = {}) {
 
 export const googleLogin = async (req, res) => {
 	try {
-		const { credential } = req.body;
+		const { credential } = req.body ?? {};
 
 		const { email, sub, name } = await verifyGoogleCredential(credential);
 
@@ -319,6 +313,7 @@ export const googleLogin = async (req, res) => {
 				email,
 				googleId: sub,
 				authProvider: "google",
+				emailVerified: true,
 			});
 		} else {
 			if (user.googleId) {
@@ -327,6 +322,11 @@ export const googleLogin = async (req, res) => {
 						message: "This email is associated with a different Google account.",
 						error: { code: "GOOGLE_ACCOUNT_MISMATCH" },
 					});
+				}
+				// Google has already checked this address.
+				if (user.emailVerified === false) {
+					await User.updateOne({ _id: user._id }, { $set: { emailVerified: true } });
+					user.emailVerified = true;
 				}
 			} else {
 				return res.status(409).json({
@@ -340,17 +340,12 @@ export const googleLogin = async (req, res) => {
 			}
 		}
 
-		const token = generateToken(user._id);
+		const token = await startSession(user._id, req);
 
 		return res.status(200).json({
 			message: "Google login successful",
 			token,
-			user: {
-				id: user._id,
-				name: user.name,
-				email: user.email,
-				role: user.role,
-			},
+			user: publicUser(user),
 		});
 	} catch (error) {
 		if (error instanceof GoogleAuthError) {
@@ -377,7 +372,7 @@ export const googleLogin = async (req, res) => {
 
 export const linkGoogleAccount = async (req, res) => {
 	try {
-		const { credential, password } = req.body;
+		const { credential, password } = req.body ?? {};
 		if (!credential) {
 			return res.status(400).json({
 				message: "Google credential is required",
@@ -398,7 +393,7 @@ export const linkGoogleAccount = async (req, res) => {
 		}
 
 		if (user.password) {
-			if (!password) {
+			if (!password || typeof password !== "string") {
 				return res.status(400).json({
 					message: "Current password is required to link a Google account.",
 					error: { code: "PASSWORD_REQUIRED" },
@@ -431,18 +426,13 @@ export const linkGoogleAccount = async (req, res) => {
 		}
 
 		user.googleId = sub;
+		user.emailVerified = true;
 		await user.save();
 
 		return res.status(200).json({
 			success: true,
 			message: "Google account linked successfully.",
-			user: {
-				id: user._id,
-				name: user.name,
-				email: user.email,
-				role: user.role,
-				authProvider: user.authProvider,
-			},
+			user: publicUser(user),
 		});
 	} catch (error) {
 		if (error instanceof GoogleAuthError) {
