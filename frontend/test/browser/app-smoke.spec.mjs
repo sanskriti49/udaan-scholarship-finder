@@ -266,8 +266,12 @@ for (const width of [390, 1440]) {
     const toggle = page.getByRole("switch", { name: "Eligibility changes that affect me", exact: true });
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await toggle.click();
+    const openings = page.getByRole("switch", { name: "Saved scholarships opening", exact: true });
+    await expect(openings).toHaveAttribute("aria-checked", "true");
+    await openings.click();
     await page.getByRole("button", { name: "Save alert settings", exact: true }).click();
     await expect.poll(() => saved.length).toBe(1);
+    expect(saved[0].openingAlerts).toBe(false);
     expect(saved[0].eligibilityChanges).toBe(true);
     await page.reload();
     await expect(toggle).toHaveAttribute("aria-checked", "true");

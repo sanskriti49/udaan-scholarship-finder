@@ -116,3 +116,10 @@ test("an old tab reloads once after a deploy and never loops", () => {
 	clock += 61000; handler(event);
 	assert.equal(reloads, 2);
 });
+
+test("a closed scholarship's ready-made page says so next to the old last date", async () => {
+	const { scholarshipBody } = await import("../scripts/prerender.mjs");
+	const body = (status, deadline) => scholarshipBody({ title: "Example Grant", status, deadline });
+	assert.match(body("closed", "2025-12-31T18:29:59.999Z"), /Last date: 31 December 2025\. Applications are closed for now\./);
+	assert.doesNotMatch(body("open", "2035-12-31T18:29:59.999Z") + body("unknown", null), /closed for now/);
+});

@@ -137,6 +137,18 @@ export function renderEmail(type, data = {}, { frontendUrl = "http://localhost:5
 			return finish({ subject: `New last date${date ? ` (${dateText(data.deadline)})` : ""}: ${title}`, kicker: "From your saved list", heading: "The last date has changed.", image: "reader", preheader: note,
 				body: `${paragraph(escape(note))}${one}${button(href, "See the details")}`, lines: [note, "", ...facts] });
 		}
+		case "SCHOLARSHIP_OPENED": {
+			const several = Array.isArray(data.data?.topScholarships) ? byDeadline(data.data.topScholarships) : [];
+			if (several.length > 1) {
+				const total = Math.max(several.length, data.data.openings?.length ?? 0), link = at(data.link), more = total - several.length;
+				const note = `You asked us to tell you when these open. Going by the official dates, you can apply now.${more ? ` Here are ${several.length} of them.` : ""}`;
+				return finish({ subject: `${total} scholarships you saved are open`, kicker: "From your saved list", heading: "They’re open. Your turn.", image: "coin", preheader: several.slice(0, 2).map(item => item.title).join(", "), link,
+					body: `${paragraph(escape(note))}${cards(several)}${button(link, "See your saved list")}`, lines: [note, "", ...rows(several)] });
+			}
+			const date = dateText(data.deadline, true), note = `You saved this one, and it’s open now.${date ? ` The official dates say you can apply until ${date}.` : ""}${data.data?.renewalOnly ? " This is only for students renewing it." : ""}`;
+			return finish({ subject: `Now open: ${title}`, kicker: "From your saved list", heading: "It’s open. Your turn.", image: "coin", preheader: note,
+				body: `${paragraph(escape(note))}${one}${paragraph("Before you start, keep your marksheet, income certificate and ID close by. The official page has the exact list.")}${button(href, "See the details")}`, lines: [note, "", ...facts] });
+		}
 		case "WEEKLY_DIGEST": {
 			const items = Array.isArray(data.data?.topScholarships) ? data.data.topScholarships : [], personal = data.data?.personalized !== false, count = items.length;
 			const noun = count === 1 ? "scholarship" : "scholarships", heading = `${count || "New"} ${noun} to look at this week.`;

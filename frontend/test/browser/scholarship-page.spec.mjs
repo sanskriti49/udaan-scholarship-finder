@@ -73,3 +73,22 @@ test("cards link to the page, and lists for one group have their own title", asy
 	await page.goto("/scholarships/for/nobody");
 	await expect(page.getByRole("heading", { level: 1 })).toHaveText("We can’t find that page.");
 });
+
+for (const [status, deadline] of [["closed", "2026-01-31T18:29:59.999Z"], ["unknown", null], ["upcoming", "2035-10-31T18:29:59.999Z"]]) {
+	test(`a student can ask to hear when a scholarship that is ${status} opens`, async ({ page }) => {
+		const writes = [], item = { ...scheme, status, deadline };
+		await page.setViewportSize({ width: 360, height: 740 });
+		await serve(page, { writes, one: { json: { success: true, data: item } } });
+		await page.goto("/scholarships/example-scheme");
+		await page.getByRole("button", { name: "Tell me when it opens" }).click();
+		await expect(page.getByRole("dialog")).toContainText("Sign in and we’ll tell you when it opens");
+		expect(await page.locator("#auth-modal-title").evaluate((title) => getComputedStyle(title.parentElement).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
+		await page.evaluate(() => { localStorage.setItem("token", "synthetic"); localStorage.setItem("user", JSON.stringify({ _id: "u", name: "Test student" })); });
+		await page.goto("/scholarships/example-scheme");
+		await page.getByRole("button", { name: "Tell me when it opens" }).click();
+		await expect(page.getByRole("button", { name: "We’ll tell you when it opens" })).toHaveAttribute("aria-pressed", "true");
+		await expect(page.getByRole("link", { name: "alert settings" })).toHaveAttribute("href", "/settings?tab=notifications");
+		expect(writes).toEqual([`PUT /api/bookmarks/${scheme._id}`]);
+		expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+	});
+}

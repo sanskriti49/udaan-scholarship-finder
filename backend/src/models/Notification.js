@@ -17,6 +17,7 @@ const notificationSchema = new mongoose.Schema(
 				"STATE_GRANT_UPDATE",
 				"WEEKLY_DIGEST",
 				"DEADLINE_CHANGED",
+				"SCHOLARSHIP_OPENED",
 				"ELIGIBILITY_CHANGED",
 				"SYSTEM",
 			],

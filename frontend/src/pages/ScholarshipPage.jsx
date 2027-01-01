@@ -17,7 +17,7 @@ import { aboutText, lastDate, requirementLines, scholarshipMeta, scholarshipPath
 import { getScholarshipById, getScholarships } from "../services/scholarshipService";
 import { documentItems } from "../utils/evidencePresentation.js";
 import { listingOf } from "../utils/listing.js";
-import { deadlineInfo } from "../utils/scholarshipMeta.js";
+import { deadlineInfo, notOpenYet } from "../utils/scholarshipMeta.js";
 
 const PATIENCE_MS = 90000;
 const textLink = `font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 rounded-sm ${focusRing}`;
@@ -123,7 +123,7 @@ function Details({ scholarship, copiedAt }) {
 	const bookmark = useBookmark(id);
 	const listing = listingOf(scholarship), { action, family } = listing;
 	const requirements = requirementLines(scholarship, listing), documents = documentItems(scholarship);
-	const date = lastDate(scholarship), deadline = deadlineInfo(date ? scholarship.deadline : null, scholarship.status), closed = deadline.tone === "closed";
+	const date = lastDate(scholarship), deadline = deadlineInfo(date ? scholarship.deadline : null, scholarship.status), closed = deadline.tone === "closed", waiting = notOpenYet(scholarship);
 	const topic = topicOf(scholarship), url = `${window.location.origin}${scholarshipPath(scholarship)}`;
 
 	return (
@@ -157,14 +157,14 @@ function Details({ scholarship, copiedAt }) {
 							<p className="mt-1 text-lg font-bold">{date || "Not announced"}</p>
 							{(date || scholarship.status) && <DeadlineMeter deadline={date ? scholarship.deadline : null} status={scholarship.status} className="mt-2" />}
 							{date && !closed && <div className="mt-3"><AddToCalendarButton scholarship={scholarship} variant="pill" /></div>}
-							{closed && <p className="mt-3 text-sm leading-relaxed text-emerald-950/75">Save it, and we’ll tell you if the official website opens it again.</p>}
 						</div>
 						<div className="mt-6 grid gap-3">
 							{action && <a href={action.url} target="_blank" rel="noopener noreferrer" className={`inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border-[1.5px] border-emerald-950 bg-emerald-800 px-5 text-center text-sm font-bold text-white transition hover:bg-emerald-900 ${focusRing}`}>
 								{closed ? "Visit official site" : action.label || "Visit official site"}<ArrowUpRight size={16} aria-hidden="true" /><span className="sr-only"> (opens in a new tab)</span>
 							</a>}
 							{action?.find && <p className="text-sm leading-relaxed text-emerald-950/75">That website lists many schemes. Look for “{action.find}”.</p>}
-							{id && <SaveButton variant="pill" name={listing.title} saved={bookmark.saved} saving={bookmark.saving} onToggle={bookmark.toggle} />}
+							{id && <SaveButton variant="pill" waiting={waiting} name={listing.title} saved={bookmark.saved} saving={bookmark.saving} onToggle={bookmark.toggle} />}
+							{id && waiting && <p className="text-sm leading-relaxed text-emerald-950/75">{bookmark.saved ? <>It’s in your saved list. Choose how we tell you in <Link to="/settings?tab=notifications" className={textLink}>alert settings</Link>.</> : "We’ll add it to your saved list and tell you when the official dates show it’s open."}</p>}
 						</div>
 						<p className="mt-4 text-[13px] leading-relaxed text-emerald-950/70">You apply on the official website, not on Udaan. Applying should never cost you a fee paid to a person.</p>
 					</aside>
@@ -211,7 +211,7 @@ function Details({ scholarship, copiedAt }) {
 					</div>
 				</div>
 			</article>
-			<AuthPromptModal appearance="paper" isOpen={bookmark.needsLogin} onClose={bookmark.closeLogin} scholarshipTitle={listing.title} scholarshipId={id} />
+			<AuthPromptModal waiting={waiting} isOpen={bookmark.needsLogin} onClose={bookmark.closeLogin} scholarshipTitle={listing.title} scholarshipId={id} />
 		</main>
 	);
 }

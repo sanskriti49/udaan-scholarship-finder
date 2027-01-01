@@ -27,6 +27,7 @@ const TYPES = {
   DEADLINE_7_DAYS: { icon: Clock, label: "Deadline reminder", tone: "deadline" },
   DEADLINE_48_HOURS: { icon: Clock, label: "Final reminder", tone: "urgent" },
   DEADLINE_CHANGED: { icon: Clock, label: "Deadline changed", tone: "deadline" },
+  SCHOLARSHIP_OPENED: { icon: Bell, label: "Now open", tone: "match" },
   ELIGIBILITY_CHANGED: { icon: Sparkles, label: "Your eligibility changed", tone: "match" },
   STATE_GRANT_UPDATE: { icon: MapPin, label: "From your state", tone: "match" },
   WEEKLY_DIGEST: { icon: Calendar, label: "Your weekly roundup", tone: "quiet" },

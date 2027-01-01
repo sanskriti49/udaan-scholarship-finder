@@ -25,7 +25,7 @@ try {
 	}
 	await client.close(); client = null;
 	console.log("Navigator durability checks: isolated MongoDB 7 and Redis 7; scripted models; no application database or live provider.");
-	child = spawn(process.execPath, ["--test", ...process.argv.slice(2), "test/durable/discovery-mongo.test.mjs", "test/durable/opportunity-mongo.test.mjs", "test/durable/navigator-durable.test.mjs", "test/durable/navigator-profile.test.mjs", "test/durable/navigator-semantic.test.mjs", "test/durable/navigator-retrieval-browser.test.mjs", "test/durable/accounts-mongo.test.mjs", "test/durable/alerts-mongo.test.mjs"], {
+	child = spawn(process.execPath, ["--test", ...process.argv.slice(2), "test/durable/discovery-mongo.test.mjs", "test/durable/opportunity-mongo.test.mjs", "test/durable/navigator-durable.test.mjs", "test/durable/navigator-profile.test.mjs", "test/durable/navigator-semantic.test.mjs", "test/durable/navigator-retrieval-browser.test.mjs", "test/durable/accounts-mongo.test.mjs", "test/durable/alerts-mongo.test.mjs", "test/durable/openings-mongo.test.mjs"], {
 		stdio: "inherit", env: { ...process.env, NAVIGATOR_TEST_MONGO: uri, NAVIGATOR_TEST_REDIS: redisAddress, LANGSMITH_TRACING: "false", LANGCHAIN_TRACING: "false", LANGCHAIN_TRACING_V2: "false" },
 	});
 	process.exitCode = await new Promise((resolve, reject) => { child.on("error", reject); child.on("exit", code => resolve(code ?? 1)); });

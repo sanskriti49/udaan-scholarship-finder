@@ -6,7 +6,7 @@ import { emailService } from "../../src/services/emailService.js";
 
 const now = new Date("2026-12-28T10:00:00Z"), options = { frontendUrl: "https://udaan.example", logoSrc: "cid:udaanLogo", now };
 const deadline = "2026-12-31T18:29:59.999Z";
-const TYPES = ["INSTANT_MATCH", "STATE_GRANT_UPDATE", "DEADLINE_7_DAYS", "DEADLINE_48_HOURS", "DEADLINE_CHANGED", "WEEKLY_DIGEST", "ELIGIBILITY_CHANGED", "SYSTEM"];
+const TYPES = ["INSTANT_MATCH", "STATE_GRANT_UPDATE", "DEADLINE_7_DAYS", "DEADLINE_48_HOURS", "DEADLINE_CHANGED", "SCHOLARSHIP_OPENED", "WEEKLY_DIGEST", "ELIGIBILITY_CHANGED", "SYSTEM"];
 
 test("every email has a plain version, escapes what it shows and attaches the pictures it uses", () => {
 	const title = "<script>x</script> & Grant", data = { title, scholarshipTitle: title, message: title, deadline, evidence: { state: title, passedRulesSummary: [title] }, data: { topScholarships: [{ title, organization: title, deadline }], changes: [{ oldRequirement: title, newRequirement: title, profileValue: title }] } };
@@ -39,4 +39,11 @@ test("the weekly list opens each scheme, starts with the first to close and clai
 	assert.equal(subject, "2 scholarships to look at this week"); assert.ok(html.indexOf(">Sooner<") < html.indexOf(">Later &amp; More<"));
 	assert.match(html, /search=Later%20%26%20More/); assert.match(html, /₹50,000 a year/); assert.match(html, /Your details fit/);
 	assert.doesNotMatch(renderEmail("WEEKLY_DIGEST", { data: { topScholarships, personalized: false } }, options).html, /Your details fit/);
+});
+
+test("an opening names the last date, and several open in one message", () => {
+	const single = renderEmail("SCHOLARSHIP_OPENED", { scholarshipTitle: "Example Grant", deadline, link: "/scholarships/example", data: { openings: ["a"], renewalOnly: true } }, options);
+	assert.equal(single.subject, "Now open: Example Grant"); assert.match(single.text, /until 31 December 2026\. This is only for students renewing it\./); assert.match(single.html, /udaan\.example\/scholarships\/example/);
+	const many = renderEmail("SCHOLARSHIP_OPENED", { link: "/saved", data: { openings: ["a", "b", "c"], topScholarships: [{ title: "A", deadline }, { title: "B", deadline }] } }, options);
+	assert.equal(many.subject, "3 scholarships you saved are open"); assert.match(many.text, /Here are 2 of them/); assert.match(many.html, /udaan\.example\/saved/);
 });

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import {
 	ArrowUpRight,
+	Bell,
+	BellRing,
 	Bookmark,
 	BookmarkCheck,
 	Check,
@@ -94,6 +96,7 @@ export function SaveButton({
 	onToggle,
 	variant = "icon",
 	name = "",
+	waiting = false,
 }) {
 	const [burst, setBurst] = useState(0);
 	const click = (e) => {
@@ -106,7 +109,7 @@ export function SaveButton({
 		}
 		onToggle?.();
 	};
-	const Icon = saving ? Loader2 : saved ? BookmarkCheck : Bookmark;
+	const Icon = saving ? Loader2 : waiting && variant === "pill" ? (saved ? BellRing : Bell) : saved ? BookmarkCheck : Bookmark;
 	const label = saved
 		? `Remove ${name || "scholarship"} from saved`
 		: `Save ${name || "this scholarship"}`;
@@ -132,7 +135,7 @@ export function SaveButton({
 				size={pill ? 16 : 17}
 				className={`sk-save-icon ${saving ? "animate-spin" : ""}`}
 			/>
-			{pill && <span>{saved ? "Saved" : "Save"}</span>}
+			{pill && <span>{waiting ? (saved ? "We’ll tell you when it opens" : "Tell me when it opens") : saved ? "Saved" : "Save"}</span>}
 			{burst > 0 &&
 				SPARKS.map((c, i) => (
 					<span

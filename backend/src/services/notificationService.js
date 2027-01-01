@@ -12,7 +12,7 @@ import { deliverEligibilityNotification } from "./eligibilityDelivery.js";
 import { indianDate, indianWeekday, timeLeft } from "../utils/deadlineWording.js";
 import { scholarshipPath } from "../utils/scholarshipPath.js";
 import { canonicalState } from "../engine/eligibilityLexicon.js";
-import { computeStatus } from "../pipeline/core/status.js";
+import { acceptsApplications, computeStatus } from "../pipeline/core/status.js";
 import { eachLimited, inBatches } from "../utils/batches.js";
 
 const HOUR = 36e5, DAY = 24 * HOUR;
@@ -23,6 +23,8 @@ const NEW_SCHEME_WINDOW = 3 * DAY;
 const MAX_NEW_SCHEMES = 5;
 /** Emails sent side by side. More would trip the limits of small mail plans. */
 const SENDERS = 4;
+
+const byUser = (rows) => rows.reduce((map, row) => map.set(String(row.user), [...(map.get(String(row.user)) ?? []), row]), new Map());
 
 class NotificationService {
 	async getPreferences(userId) {
@@ -35,6 +37,7 @@ class NotificationService {
 				user: userId,
 				instantMatch: true,
 				eligibilityChanges: false,
+				openingAlerts: true,
 				deadlineAlerts: true,
 				deadline7Days: true,
 				deadline48Hours: true,
@@ -57,6 +60,7 @@ class NotificationService {
 		const allowedFields = [
 			"instantMatch",
 			"eligibilityChanges",
+			"openingAlerts",
 			"deadlineAlerts",
 			"deadline7Days",
 			"deadline48Hours",
@@ -119,6 +123,8 @@ class NotificationService {
 		)
 			return null;
 		if (payload.type === "DEADLINE_CHANGED" && !prefs.deadlineAlerts) return null;
+		// Choices saved before this alert existed have no value for it, and count as on.
+		if (payload.type === "SCHOLARSHIP_OPENED" && prefs.openingAlerts === false) return null;
 		if (payload.type === "STATE_GRANT_UPDATE" && !prefs.newGrantsInState)
 			return null;
 		if (payload.type === "WEEKLY_DIGEST" && !prefs.weeklyDigest) return null;
@@ -349,6 +355,72 @@ class NotificationService {
 				}),
 			),
 		);
+	}
+
+	/**
+	 * Tells students when a scholarship they saved starts taking applications. It compares what is open now with
+	 * who is still waiting, so an opening is caught however it came about and however late it was noticed.
+	 */
+	async runOpeningCheck(now = new Date()) {
+		const schemes = await Scholarship.find({ "publication.state": "published", legacy: { $ne: true } })
+			.select("title slug organization amount currentCycle freshness").lean();
+		const open = new Map(schemes.filter((scheme) => acceptsApplications(scheme, now)).map((scheme) => [String(scheme._id), scheme]));
+		const notOpen = schemes.filter((scheme) => !open.has(String(scheme._id))).map((scheme) => scheme._id);
+		await Bookmark.updateMany({ scholarship: { $in: notOpen }, waiting: { $ne: true } }, { $set: { waiting: true } });
+		const due = { scholarship: { $in: [...open.values()].map((scheme) => scheme._id) }, waiting: true };
+		const students = open.size ? await Bookmark.distinct("user", due) : [];
+		let alertsGenerated = 0;
+		for (let start = 0; start < students.length; start += 200) {
+			const saves = await Bookmark.find({ ...due, user: { $in: students.slice(start, start + 200) } }).lean();
+			const waiting = byUser(saves), ids = [...waiting.keys()];
+			const [earlier, choices] = await Promise.all([
+				Notification.find({ user: { $in: ids }, type: { $in: ["SCHOLARSHIP_OPENED", "DEADLINE_CHANGED"] } }).select("user type scholarship deadline createdAt data").lean(),
+				this.preferencesFor(ids),
+			]);
+			const told = byUser(earlier);
+			await eachLimited(ids, SENDERS, async (user) => {
+				try {
+					const mine = waiting.get(user), found = mine.map((save) => open.get(String(save.scholarship)));
+					if (await this.tellAboutOpenings(user, found, { prefs: choices.get(user), earlier: told.get(user) ?? [] })) alertsGenerated++;
+					// Only after the alert is stored, so a crash means another try and never a missed opening.
+					await Bookmark.updateMany({ _id: { $in: mine.map((save) => save._id) } }, { $set: { waiting: false } });
+				} catch (error) {
+					console.error(`[NotificationService] Opening alert failed for ${user}:`, error.message);
+				}
+			});
+		}
+		return { openSchemes: open.size, alertsGenerated };
+	}
+
+	/** One alert for everything that opened, however many: a whole portal often opens on the same day. */
+	async tellAboutOpenings(user, schemes, { prefs, earlier }) {
+		const keyOf = (scheme) => `${scheme._id}:${new Date(scheme.currentCycle.closesAt).toISOString().slice(0, 10)}`;
+		const told = new Set(earlier.flatMap((item) => item.data?.openings ?? []));
+		// Extending a closed scholarship opens it again, and the new last date was already sent.
+		const extended = (scheme) => earlier.some((item) => item.type === "DEADLINE_CHANGED" && String(item.scholarship) === String(scheme._id)
+			&& new Date(item.deadline).getTime() === new Date(scheme.currentCycle.closesAt).getTime() && item.createdAt >= scheme.currentCycle.opensAt);
+		const fresh = schemes.filter((scheme) => !told.has(keyOf(scheme)) && !extended(scheme))
+			.sort((a, b) => new Date(a.currentCycle.closesAt) - new Date(b.currentCycle.closesAt) || String(a._id).localeCompare(String(b._id)));
+		if (!fresh.length) return null;
+		const [first] = fresh, one = fresh.length === 1, openings = fresh.map(keyOf), names = fresh.slice(0, MAX_NEW_SCHEMES).map((scheme) => scheme.title);
+		const renewal = first.currentCycle.applicationType === "renewal" ? "This is only for students renewing it. " : "";
+		return this.createNotification(user, {
+			type: "SCHOLARSHIP_OPENED",
+			title: one ? `Now open: ${first.title}` : `${fresh.length} scholarships you saved are open`,
+			message: one ? `${renewal}The official dates say you can apply until ${indianDate(first.currentCycle.closesAt)}.`
+				: `${names.join("; ")}${fresh.length > names.length ? `; and ${fresh.length - names.length} more` : ""}.`,
+			priority: "high",
+			...(one ? { scholarship: first._id, scholarshipTitle: first.title, deadline: first.currentCycle.closesAt, amount: first.amount?.value, amountPeriod: first.amount?.period } : {}),
+			data: {
+				openings,
+				...(one ? { renewalOnly: Boolean(renewal) } : { topScholarships: fresh.slice(0, MAX_NEW_SCHEMES).map((scheme) => ({
+					id: scheme._id, slug: scheme.slug, title: scheme.title, organization: scheme.organization,
+					amount: scheme.amount?.value, amountPeriod: scheme.amount?.period, deadline: scheme.currentCycle.closesAt,
+				})) }),
+			},
+			link: one ? scholarshipPath(first) : "/saved",
+			dedupKey: `opened:${user}:${openings[0]}`,
+		}, { prefs });
 	}
 
 	async runDeadlineCheck() {

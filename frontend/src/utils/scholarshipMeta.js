@@ -31,6 +31,9 @@ export function deadlineInfo(deadline, status, now = Date.now()) {
 	};
 }
 
+/** Students can’t apply yet, or we don’t know that they can. Saving it means being told when it opens. */
+export const notOpenYet = (scholarship, now = Date.now()) => ["closed", "upcoming", "unknown"].includes(scholarship?.status) || deadlineInfo(scholarship?.deadline, scholarship?.status, now).tone === "closed";
+
 export function whyItFits(s, max = 3) {
 	const out = [];
 	const add = (t) => t && out.length < max && !out.includes(t) && out.push(t);

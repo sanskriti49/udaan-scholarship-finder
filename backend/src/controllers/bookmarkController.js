@@ -4,6 +4,7 @@ import Scholarship from "../models/Scholarship.js";
 import User from "../models/User.js";
 import { getCatalogue } from "../catalogue/index.js";
 import { withLiveStatus } from "./scholarshipController.js";
+import { acceptsApplications } from "../pipeline/core/status.js";
 
 export const getBookmarks = async (req, res) => {
 	try {
@@ -91,6 +92,7 @@ async function mutateBookmark(req, res, saveOnly) {
 			bookmark = await Bookmark.create({
 				user: req.user._id,
 				scholarship: scholarshipId,
+				waiting: !acceptsApplications(scholarship),
 			});
 		} catch (createErr) {
 			if (createErr.code === 11000) {

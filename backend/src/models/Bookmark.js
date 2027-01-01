@@ -8,6 +8,8 @@ const bookmarkSchema = new mongoose.Schema(
 			ref: "Scholarship",
 			required: true,
 		},
+		/** True while applications are not open. The student is told once when they open. */
+		waiting: { type: Boolean, default: false },
 	},
 	{ timestamps: true },
 );

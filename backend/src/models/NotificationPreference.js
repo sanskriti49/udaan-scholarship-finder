@@ -14,6 +14,7 @@ const notificationPreferenceSchema = new mongoose.Schema(
 			default: true,
 		},
 		eligibilityChanges: { type: Boolean, default: false },
+		openingAlerts: { type: Boolean, default: true },
 		deadlineAlerts: {
 			type: Boolean,
 			default: true,

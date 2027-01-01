@@ -1,4 +1,4 @@
-import { Bell, CalendarClock, LoaderCircle, Mail, MapPin, RefreshCw, Send, Sparkles } from "lucide-react";
+import { Bell, BellRing, CalendarClock, LoaderCircle, Mail, MapPin, RefreshCw, Send, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
 import "./alerts.css";
 
@@ -34,6 +34,7 @@ export default function AlertPreferences({ value, onChange, savedValue, loading,
 				<section className="nva-card">
 					<h2>What to tell you about</h2>
 					<ul className="ap-list">
+						<Row icon={BellRing} title="Saved scholarships opening" description="When you can apply for one you saved while it was closed." checked={value.openingAlerts} onChange={(next) => update("openingAlerts", next)} />
 						<Row icon={CalendarClock} title="Deadlines coming up" description="For scholarships you’ve saved or that fit your details." checked={value.deadlineAlerts} onChange={(next) => update("deadlineAlerts", next)}>
 							{value.deadlineAlerts && <>
 								<label className="nva-check"><input type="checkbox" checked={value.deadline7Days} onChange={(event) => update("deadline7Days", event.target.checked)} /> 7 days before</label>

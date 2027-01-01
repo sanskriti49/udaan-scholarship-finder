@@ -41,6 +41,7 @@ import {
 } from "../components/CategoryMotif";
 import { CouldNotLoad, StartingUp } from "../components/StartupStatus";
 import { recallList, rememberList } from "../utils/listMemory";
+import { notOpenYet } from "../utils/scholarshipMeta";
 import {
 	ConfusedDetective,
 } from "../components/AnimatedIllustrations";
@@ -1101,6 +1102,7 @@ export default function Scholarships() {
 				interactionsBlocked={authPrompt.isOpen}
 				actions={selectedScholarship && <SaveButton
 					variant="pill"
+					waiting={notOpenYet(selectedScholarship)}
 					name={selectedScholarship.title}
 					saved={saved.has(selectedScholarship._id || selectedScholarship.id)}
 					saving={savingSet.has(selectedScholarship._id || selectedScholarship.id)}
@@ -1112,6 +1114,7 @@ export default function Scholarships() {
 				appearance="paper"
 				isOpen={authPrompt.isOpen}
 				onClose={() => setAuthPrompt({ isOpen: false, scholarship: null })}
+				waiting={Boolean(authPrompt.scholarship) && notOpenYet(authPrompt.scholarship)}
 				scholarshipTitle={authPrompt.scholarship?.title}
 				scholarshipId={
 					authPrompt.scholarship?._id || authPrompt.scholarship?.id

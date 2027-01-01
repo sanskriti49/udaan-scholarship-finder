@@ -11,6 +11,7 @@ import { aboutText, lastDate, requirementLines, scholarshipMeta, scholarshipPath
 import { documentItems } from "../src/utils/evidencePresentation.js";
 import { formatGrant } from "../src/utils/formatGrant.js";
 import { listingOf } from "../src/utils/listing.js";
+import { deadlineInfo } from "../src/utils/scholarshipMeta.js";
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // "<" is written as an escape inside JSON, so text from a scholarship can never close the script tag.
@@ -44,7 +45,7 @@ export function scholarshipBody(scholarship) {
 		`<p>${link("/scholarships", "Scholarships")}</p>`,
 		`<h1>${escapeHtml(listing.title)}</h1>`,
 		listing.provider && `<p>${escapeHtml(listing.provider)}</p>`,
-		`<p>${grant.isUnpublished ? "" : `What you get: ${escapeHtml([grant.main, grant.period].filter(Boolean).join(" "))}<br>`}Last date: ${escapeHtml(date || "Not announced")}</p>`,
+		`<p>${grant.isUnpublished ? "" : `What you get: ${escapeHtml([grant.main, grant.period].filter(Boolean).join(" "))}<br>`}Last date: ${escapeHtml(date || "Not announced")}${deadlineInfo(date ? scholarship.deadline : null, scholarship.status).tone === "closed" ? ". Applications are closed for now." : ""}</p>`,
 		`<h2>About this scholarship</h2><p>${escapeHtml(aboutText(scholarship, listing))}</p>`,
 		rules.length > 0 && `<h2>Who can apply</h2>${list(rules.map((rule) => escapeHtml(`${rule.name}: ${rule.text}`)))}`,
 		papers.length > 0 && `<h2>Papers you’ll need</h2>${list(papers.map((paper) => escapeHtml(paper.name)))}`,

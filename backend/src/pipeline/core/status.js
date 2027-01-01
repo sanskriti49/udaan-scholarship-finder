@@ -49,6 +49,9 @@ export function computeStatus(record, now = new Date(), { closingSoonDays = 7 } 
 	return result("open", `Applications${ay}${renewal} are open until ${formatIstDate(new Date(closesAt))}.`);
 }
 
+/** Whether students can apply now, going by the recorded official dates. */
+export const acceptsApplications = (record, now = new Date()) => ["open", "closing_soon"].includes(computeStatus(record, now).status);
+
 export function sortDeadline(cycle) {
 	return cycle?.closesAt ? new Date(cycle.closesAt) : null;
 }

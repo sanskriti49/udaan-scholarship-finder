@@ -11,6 +11,7 @@ export default function AuthPromptModal({
 	scholarshipTitle = "",
 	scholarshipId = "",
 	appearance = "default",
+	waiting = false,
 }) {
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -88,7 +89,7 @@ export default function AuthPromptModal({
 				</div>
 
 				<h3 id="auth-modal-title" className="ud-display text-2xl font-bold leading-snug">
-					Sign in to save scholarships
+					{waiting ? "Sign in and we’ll tell you when it opens" : "Sign in to save scholarships"}
 				</h3>
 
 				<p className="mt-2 text-sm text-emerald-950/70 leading-relaxed font-medium">
@@ -98,7 +99,7 @@ export default function AuthPromptModal({
 							<strong className="text-emerald-950 font-bold">
 								&ldquo;{scholarshipTitle}&rdquo;
 							</strong>{" "}
-							and access it anytime.
+							{waiting ? "and hear from us when you can apply." : "and access it anytime."}
 						</>
 					) : (
 						"Keep your scholarship shortlist in your account and choose deadline reminders in Alert preferences."

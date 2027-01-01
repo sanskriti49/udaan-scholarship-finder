@@ -6,6 +6,7 @@ import { jobMonitor } from "../services/jobMonitor.js";
 /** Every alert job, in the order it runs. `lock` seconds are renewed while a job is still working. */
 const JOBS = [
 	{ name: "eligibility", key: "eligibility_relay", lock: 300, run: () => relayEligibilityAlerts() },
+	{ name: "openings", key: "opening_scan", lock: 600, run: () => notificationService.runOpeningCheck() },
 	{ name: "deadline", key: "deadline_scan", lock: 600, run: () => notificationService.runDeadlineCheck() },
 	{ name: "matches", key: "new_matches", lock: 600, run: () => notificationService.runNewMatchCheck() },
 	{ name: "digest", key: "weekly_digest", lock: 1200, run: (force) => notificationService.runWeeklyDigest(force) },

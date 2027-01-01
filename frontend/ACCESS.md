@@ -12,7 +12,7 @@ Account required:
   clarifications, checkpoint recovery, and generating verified research plans
   (`/navigator/plan`). Research notes and investigation states are retained privately
   for up to 7 days with atomic quota enforcement and execution lease fencing.
-- Saved scholarships and application tracking.
+- Saved scholarships, application tracking, and being told when a closed one opens.
 - Notification inbox, alert preferences, and test emails.
 - Account settings, data export and account deletion.
 Guest entry points explain sign-in and preserve the chosen destination. Backend
