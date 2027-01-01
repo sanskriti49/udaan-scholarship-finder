@@ -130,7 +130,7 @@ function LoginContent() {
 					}
 					toast.error(
 						err.response?.data?.message ||
-							"An account with this email already exists. Please sign in with your password to link your Google account.",
+							"You already have an account with this email. Sign in with your password, then connect Google in Settings.",
 					);
 				} else {
 					toast.error(

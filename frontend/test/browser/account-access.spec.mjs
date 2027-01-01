@@ -122,3 +122,65 @@ test("an administrator sees what needs attention", async ({ page }) => {
 	await expect(page.getByText("Last-date reminders failed last time: timed out")).toBeVisible();
 	await fits(page);
 });
+
+test("a student can delete their account from settings", async ({ page }) => {
+	await signIn(page);
+	const calls = await serve(page, { "DELETE /auth/me": (n) => n === 1 ? { status: 400, json: { message: "That isn’t your current password.", error: { field: "password" } } } : { json: { success: true } } });
+	await page.goto("/settings?tab=security");
+	await page.getByRole("button", { name: "Delete account" }).click();
+	await page.getByLabel("Your password").fill("wrong");
+	await page.getByRole("button", { name: "Delete my account for good" }).click();
+	await expect(page.getByRole("alert")).toHaveText("That isn’t your current password.");
+	expect(await stored(page)).toBe("old-token");
+	await fits(page);
+	await page.getByLabel("Your password").fill("right");
+	await page.getByRole("button", { name: "Delete my account for good" }).click();
+	await expect(page).toHaveURL(/4173\/$/);
+	expect(await stored(page)).toBe(null);
+	expect(calls.filter((call) => call.key === "DELETE /auth/me").at(-1).body).toEqual({ password: "right" });
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await expect(page.getByRole("banner").getByRole("link", { name: /log in|sign in/i }).first()).toBeVisible();
+	await expect(page).toHaveURL(/4173\/$/);
+});
+
+test("a student who uses Google types their email to delete their account", async ({ page }) => {
+	await signIn(page, { ...user, authProvider: "google", googleLinked: true });
+	const calls = await serve(page);
+	await page.goto("/settings?tab=security");
+	await page.getByRole("button", { name: "Delete account" }).click();
+	await page.getByLabel(`Type ${user.email} to confirm`).fill(user.email);
+	await page.getByRole("button", { name: "Delete my account for good" }).click();
+	await expect.poll(() => calls.find((call) => call.key === "DELETE /auth/me")?.body).toEqual({ email: user.email });
+});
+
+test("the data download includes saved scholarships", async ({ page }) => {
+	await signIn(page);
+	await serve(page, { "GET /bookmarks": { json: { success: true, data: [{ _id: "s", title: "Merit Award", organization: "A Trust", deadline: null, bookmarkedAt: "2026-12-30T06:00:00Z" }] } }, "GET /user/profile": { json: { success: true, data: { state: "Bihar" } } }, "GET /notifications/preferences": { json: { success: true, preferences: {} } } });
+	await page.goto("/settings?tab=security");
+	const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download my data" }).click()]);
+	const { readFile } = await import("node:fs/promises"), file = JSON.parse(await readFile(await download.path(), "utf8"));
+	expect(file.savedScholarships).toEqual([{ title: "Merit Award", organization: "A Trust", deadline: null, savedOn: "2026-12-30T06:00:00Z" }]);
+});
+
+test("on its last day a saved scholarship says it closes today, and the day before it says tomorrow", async ({ page }) => {
+	await signIn(page);
+	await serve(page, { "GET /bookmarks": { json: { success: true, data: [{ _id: "012345678901234567890123", title: "Merit Award", organization: "A Trust", status: "closing_soon", deadline: "2027-01-31T18:29:59.999Z", applicationLink: "https://example.gov.in", rules: [], requiredDocuments: [], bookmarkedAt: "2026-12-30T06:00:00Z" }] } } });
+	for (const [now, text] of [["2027-01-31T10:00:00+05:30", "Closes today"], ["2027-01-30T10:00:00+05:30", "Closes tomorrow"]]) {
+		await page.clock.setFixedTime(new Date(now));
+		await page.goto("/saved");
+		await page.getByRole("button", { name: /Merit Award/ }).first().click();
+		await expect(page.getByRole("dialog").getByText(text, { exact: true }).first()).toBeVisible();
+	}
+});
+
+test("support shows one real address, and the privacy page can be found", async ({ page }) => {
+	await serve(page);
+	await page.goto("/support");
+	const email = page.locator('main a[href^="mailto:"]').first(), address = (await email.textContent()).trim();
+	expect(await email.getAttribute("href")).toBe(`mailto:${address}`);
+	await expect(page.getByText(/udaan\.com|98765 43210|helpline/i)).toHaveCount(0);
+	await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
+	await expect(page.getByRole("heading", { level: 1 })).toHaveText("Your privacy");
+	await expect(page.locator(`main a[href="mailto:${address}"]`)).toBeVisible();
+	await fits(page);
+});

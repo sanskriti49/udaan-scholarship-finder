@@ -12,7 +12,6 @@ import {
 	Mail,
 	MapPin,
 	MessageCircle,
-	Phone,
 	Plus,
 	Search,
 	ShieldCheck,
@@ -26,6 +25,7 @@ import { ScrollToPlugin } from "gsap/ScrollToPlugin";
 import { toast } from "sonner";
 import { faqs } from "../utils/faqs";
 import { PageStyles } from "../components/PageKit";
+import { SUPPORT_EMAIL } from "../config/support";
 
 gsap.registerPlugin(ScrollToPlugin);
 
@@ -119,7 +119,6 @@ const BLANK = {
 	suggest: { org: "", name: "", website: "", notes: "" },
 };
 
-const SUPPORT_EMAIL = "support@udaan.com";
 const SUBJECTS = {
 	message: "Question for Udaan",
 	report: "Mistake on Udaan",
@@ -143,28 +142,6 @@ const scrollToId = (id) =>
 		duration: 0.8,
 		ease: "power3.out",
 	});
-
-function getSupportStatus() {
-	const parts = new Intl.DateTimeFormat("en-US", {
-		timeZone: "Asia/Kolkata",
-		weekday: "short",
-		hour: "2-digit",
-		hourCycle: "h23",
-	}).formatToParts(new Date());
-	const v = (t) => parts.find((p) => p.type === t)?.value;
-	const hour = Number(v("hour"));
-	const open = !["Sat", "Sun"].includes(v("weekday")) && hour >= 9 && hour < 18;
-	return { open };
-}
-
-function useSupportStatus() {
-	const [status, setStatus] = useState(getSupportStatus);
-	useEffect(() => {
-		const id = setInterval(() => setStatus(getSupportStatus()), 60000);
-		return () => clearInterval(id);
-	}, []);
-	return status;
-}
 
 function Highlight({ text, query }) {
 	const q = query.trim();
@@ -472,7 +449,6 @@ function CopyRow({ icon: Icon, label, value, href, copied, onCopy, extra }) {
 }
 
 function Support() {
-	const status = useSupportStatus();
 	const [copied, copy] = useCopy();
 
 	const [query, setQuery] = useState("");
@@ -571,18 +547,7 @@ function Support() {
 
 			<section className="mx-auto grid max-w-7xl items-center gap-12 px-5 pb-16 pt-12 sm:px-8 md:pb-24 md:pt-20 lg:grid-cols-12">
 				<div className="lg:col-span-7">
-					<div className="inline-flex items-center gap-2.5 rounded-2xl border-[1.5px] border-emerald-950 bg-white px-3.5 py-1.5 text-sm font-semibold">
-						<span
-							className={`h-2.5 w-2.5 rounded-full shrink-0 ${status.open ? "bg-emerald-600" : "bg-amber-500"}`}
-						/>
-						<span>
-							{status.open
-								? "Helpline is open until 6pm"
-								: "Helpline is closed now. Open Monday to Friday, 9am to 6pm"}
-						</span>
-					</div>
-
-					<h1 className="ud-display mt-6 text-4xl font-extrabold leading-[1.04] sm:text-5xl md:text-6xl">
+					<h1 className="ud-display text-4xl font-extrabold leading-[1.04] sm:text-5xl md:text-6xl">
 						How can we help?
 					</h1>
 
@@ -1001,23 +966,11 @@ function Support() {
 								icon={Mail}
 								label="Email"
 								value={SUPPORT_EMAIL}
-								href="mailto:sanskriti0409@gmail.com"
+								href={`mailto:${SUPPORT_EMAIL}`}
 								copied={copied === "email"}
 								onCopy={() =>
 									copy("email", SUPPORT_EMAIL).then(
 										(ok) => ok && toast.success("Email copied"),
-									)
-								}
-							/>
-							<CopyRow
-								icon={Phone}
-								label="Student helpline"
-								value="+91 98765 43210"
-								extra="Mon to Fri, 9am to 6pm IST"
-								copied={copied === "phone"}
-								onCopy={() =>
-									copy("phone", "+91 98765 43210").then(
-										(ok) => ok && toast.success("Number copied"),
 									)
 								}
 							/>

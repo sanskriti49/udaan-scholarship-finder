@@ -62,16 +62,20 @@ export const AuthProvider = ({ children }) => {
   const signup = async (formData) => adopt(await signupUser(formData));
   const loginWithGoogle = async (credential) => adopt(await googleAuth(credential));
 
-  const logout = async () => {
-    endThisSession(localStorage.getItem("token"));
+  /** Forgets the sign-in on this device only. */
+  const forget = useCallback(() => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setUser(null);
+  }, []);
+  const logout = async () => {
+    endThisSession(localStorage.getItem("token"));
+    forget();
   };
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, login, signup, logout, loginWithGoogle, adopt }}
+      value={{ user, loading, login, signup, logout, loginWithGoogle, adopt, forget }}
     >
       {children}
     </AuthContext.Provider>

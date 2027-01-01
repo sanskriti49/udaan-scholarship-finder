@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useAuth } from "../hooks/useAuth";
+import ConnectGoogle from "./ConnectGoogle";
 import { useResendConfirmation } from "../hooks/useResendConfirmation";
 import { changePassword, endOtherSessions, endSession, getSessions } from "../services/authService";
 
@@ -98,6 +99,7 @@ export default function AccountAccess() {
 				<p>{google ? "You sign in with Google, so there’s no Udaan password to manage." : user.googleLinked ? "You can sign in with your password or with Google." : "You sign in with your email and password."}</p>
 				{!google && (editing ? <PasswordForm onDone={() => { setEditing(false); setChanges((n) => n + 1); }} />
 					: <button type="button" className="nva-button is-small is-plain st-next" onClick={() => setEditing(true)}>Change password</button>)}
+				{!google && !user.googleLinked && <ConnectGoogle />}
 			</section>
 			<Devices reloadKey={changes} />
 		</>

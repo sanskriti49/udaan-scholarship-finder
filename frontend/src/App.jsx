@@ -30,6 +30,7 @@ const Scholarships = lazy(() => import("./pages/Scholarships"));
 const ScholarshipPage = lazy(() => import("./pages/ScholarshipPage"));
 const TopicPage = lazy(() => import("./pages/TopicPage"));
 const Scanner = lazy(() => import("./scanner/Scanner"));
+const Privacy = lazy(() => import("./pages/Privacy"));
 const ApplicationGuide = lazy(() => import("./pages/ApplicationGuide"));
 const HowToApply = lazy(() => import("./pages/HowToApply"));
 const Settings = lazy(() => import("./pages/Settings"));
@@ -128,6 +129,7 @@ const router = createBrowserRouter([{ element: <Root />, errorElement: <BrokenPa
 			{ path: "document-vault", element: withSuspense(DocumentVault) },
 			{ path: "saved", element: withAuth(SavedScholarships) },
 			{ path: "bookmarks", element: withAuth(SavedScholarships) },
+			{ path: "privacy", element: withSuspense(Privacy) },
 			{ path: "resources", element: withSuspense(Resources) },
 			{ path: "application-guide", element: withSuspense(ApplicationGuide) },
 			{ path: "how-to-apply", element: withSuspense(HowToApply) },

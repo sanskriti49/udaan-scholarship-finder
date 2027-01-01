@@ -14,7 +14,7 @@ Account required:
   for up to 7 days with atomic quota enforcement and execution lease fencing.
 - Saved scholarships and application tracking.
 - Notification inbox, alert preferences, and test emails.
-- Account settings and data export.
+- Account settings, data export and account deletion.
 Guest entry points explain sign-in and preserve the chosen destination. Backend
 bookmark, profile, notification, and navigator run endpoints remain protected.
 
@@ -42,8 +42,10 @@ Privacy, evidence and tool boundaries:
   explicitly bridges to the eligibility checker.
 - Eligibility answers are evaluated deterministically; signed-in checks update the
   user's saved profile, while guest checks do not create profiles.
-- Settings profile edits currently remain session drafts and password updates are
-  unavailable. Support forms copy drafts and explain nothing is sent to a delivery API.
+- Settings saves profile edits, changes passwords, connects Google, downloads the
+  student's data and deletes the account. Deletion removes every record held about the
+  student (`backend/src/services/accountDeletion.js`). Support forms open the student's
+  own email app, addressed to `VITE_SUPPORT_EMAIL`.
 
 Validation: `node --test test/access.test.mjs`, focused ESLint, production build,
 and browser checks for public routes, private redirects, auth form switching,

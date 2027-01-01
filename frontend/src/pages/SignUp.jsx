@@ -144,7 +144,7 @@ function SignUpContent() {
 				if (errorData.code === "ACCOUNT_LINKING_REQUIRED") {
 					toast.error(
 						err.response?.data?.message ||
-							"An account with this email already exists. Please sign in with your password to link your Google account.",
+							"You already have an account with this email. Sign in with your password, then connect Google in Settings.",
 					);
 					const targetEmail = errorData.email || "";
 					navigate(`/login${targetEmail ? `?email=${encodeURIComponent(targetEmail)}` : ""}`);
@@ -398,6 +398,9 @@ function SignUpContent() {
 								className="transition-transform group-hover:translate-x-0.5"
 							/>
 						</button>
+						<p className="text-center text-xs text-forest-950/70">
+							<Link to="/privacy" className="font-semibold underline underline-offset-2">How we look after your details</Link>
+						</p>
 					</form>
 
 					<div className="flex items-center gap-3 my-2.5 sm:my-3">

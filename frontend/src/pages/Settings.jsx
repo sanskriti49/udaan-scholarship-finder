@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Bell, Download, Shield, User } from "lucide-react";
 import { toast } from "sonner";
 import AlertPreferences from "../components/AlertPreferences";
 import AccountAccess from "../components/AccountAccess";
+import DeleteAccount from "../components/DeleteAccount";
 import ProfileForm from "../components/ProfileForm";
 import { useAuth } from "../hooks/useAuth";
-import { getUserProfile } from "../services/scholarshipService";
+import { getBookmarks, getUserProfile } from "../services/scholarshipService";
 import { getPreferences, sendTestNotification, updatePreferences } from "../services/notificationService";
 import { isHomeState } from "../utils/indianStates";
 import "../navigator/navigator-assistant.css";
@@ -139,9 +140,10 @@ export default function Settings() {
 	const exportData = async () => {
 		setExporting(true);
 		try {
-			const [profile, alerts] = await Promise.all([getUserProfile(), getPreferences()]);
+			const [profile, alerts, saved] = await Promise.all([getUserProfile(), getPreferences(), getBookmarks()]);
+			const savedScholarships = (saved?.data ?? []).map(({ title, organization, deadline, bookmarkedAt }) => ({ title, organization, deadline, savedOn: bookmarkedAt }));
 			const details = Object.fromEntries(Object.entries(profile?.data ?? {}).filter(([key]) => !["_id", "__v", "user"].includes(key)));
-			const file = new Blob([JSON.stringify({ name: user.name, email: user.email, details, alerts: alerts?.preferences ?? null, savedOn: new Date().toISOString() }, null, 2)], { type: "application/json" });
+			const file = new Blob([JSON.stringify({ name: user.name, email: user.email, details, alerts: alerts?.preferences ?? null, savedScholarships, savedOn: new Date().toISOString() }, null, 2)], { type: "application/json" });
 			const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: "my-udaan-details.json" });
 			link.click();
 			setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -176,13 +178,10 @@ export default function Settings() {
 							<div className="st-stack">
 								<AccountAccess />
 								<section className="nva-card st-group st-row">
-									<div><h2>Your data</h2><p>Download your saved details and alert settings as a file.</p></div>
+									<div><h2>Your data</h2><p>Download your saved details, alert settings and saved scholarships as a file.</p></div>
 									<button type="button" className="nva-button is-small is-plain" onClick={exportData} disabled={exporting}><Download size={16} aria-hidden="true" /> {exporting ? "Preparing…" : "Download my data"}</button>
 								</section>
-								<section className="nva-card st-group st-row">
-									<div><h2>Close your account</h2><p>Contact us and we’ll help you delete your account and everything saved in it.</p></div>
-									<Link className="nva-button is-small is-plain" to="/support">Go to support</Link>
-								</section>
+								<DeleteAccount />
 							</div>
 						)}
 				</div>

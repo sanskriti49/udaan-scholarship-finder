@@ -159,6 +159,15 @@ export async function scheduleDeadlineChangeAlert({
 	}
 }
 
+/** Takes a student's reminders out of the queue, where each one holds their email address. */
+export async function removeRemindersFor(userId) {
+	if (!isRedisAvailable()) return 0;
+	const jobs = await reminderQueue.getJobs(["delayed", "waiting", "prioritized", "paused", "failed", "completed"]);
+	const theirs = jobs.filter((job) => job && String(job.data?.userId) === String(userId));
+	await Promise.all(theirs.map((job) => job.remove()));
+	return theirs.length;
+}
+
 export async function closeReminderQueue() {
 	try {
 		await reminderQueue.close();

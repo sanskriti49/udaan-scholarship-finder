@@ -331,7 +331,7 @@ export const googleLogin = async (req, res) => {
 			} else {
 				return res.status(409).json({
 					message:
-						"An account with this email already exists. Please sign in with your password to link your Google account.",
+						"You already have an account with this email. Sign in with your password, then connect Google in Settings.",
 					error: {
 						code: "ACCOUNT_LINKING_REQUIRED",
 						email: user.email,
@@ -401,9 +401,10 @@ export const linkGoogleAccount = async (req, res) => {
 			}
 			const isMatch = await bcrypt.compare(password, user.password);
 			if (!isMatch) {
-				return res.status(401).json({
-					message: "Invalid password.",
-					error: { code: "INVALID_CREDENTIAL" },
+				// Not a 401: that would tell the browser the session is over and sign the student out.
+				return res.status(400).json({
+					message: "That isn’t your current password.",
+					error: { code: "INVALID_CREDENTIAL", field: "password" },
 				});
 			}
 		}
@@ -436,7 +437,7 @@ export const linkGoogleAccount = async (req, res) => {
 		});
 	} catch (error) {
 		if (error instanceof GoogleAuthError) {
-			return res.status(error.status).json({
+			return res.status(error.status === 401 ? 400 : error.status).json({
 				message: error.message,
 				error: { code: error.code, message: error.message },
 			});

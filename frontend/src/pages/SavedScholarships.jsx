@@ -126,38 +126,12 @@ function GhostCard({ className = "", children }) {
 	);
 }
 
-function DeadlineChip({ deadline }) {
-	const [now] = useState(Date.now);
-	if (!deadline) {
-		return (
-			<span className="inline-flex shrink-0 items-center rounded-md border-[1.5px] border-emerald-950/20 bg-white px-2.5 py-1 text-xs font-bold">
-				Check official site
-			</span>
-		);
-	}
-	const d = new Date(deadline);
-	const diffDays = Math.ceil((d.getTime() - now) / (1000 * 60 * 60 * 24));
-	const isUrgent = diffDays >= 0 && diffDays <= 7;
-
-	let text = d.toLocaleDateString("en-IN", {
-		day: "numeric",
-		month: "short",
-		year: "numeric",
-	});
-	let tone = "default";
-	if (diffDays < 0) {
-		text = `Closed ${text}`;
-		tone = "closed";
-	} else if (diffDays === 0) {
-		text = "Closes today";
-		tone = "urgent";
-	} else if (diffDays === 1) {
-		text = "Closes tomorrow";
-		tone = "urgent";
-	} else if (isUrgent) {
-		text = `${diffDays} days left`;
-		tone = "urgent";
-	}
+function DeadlineChip({ deadline, status }) {
+	const info = deadlineInfo(deadline, status);
+	const date = deadline && new Date(deadline).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+	const tone = info.tone === "closed" || info.tone === "urgent" ? info.tone : "default";
+	// `days` is missing when there is no date to trust, and the wording already says so.
+	const text = info.days === null || tone === "urgent" ? info.text : tone === "closed" ? `Closed ${date}` : date;
 
 	const tones = {
 		default: "border-emerald-950/20 bg-white text-emerald-950",
@@ -1012,6 +986,7 @@ export default function SavedScholarships() {
 													</p>
 													<DeadlineChip
 														deadline={selectedScholarship.deadline}
+														status={selectedScholarship.status}
 													/>
 												</div>
 											</div>

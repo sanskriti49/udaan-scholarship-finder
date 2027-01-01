@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import Session from "../models/Session.js";
 import User from "../models/User.js";
 import { confirmEmail, passwordProblem, publicUser, sendEmailConfirmation, sendPasswordChanged, sendPasswordReset, spendResetToken } from "../services/accountService.js";
+import { deleteAccount } from "../services/accountDeletion.js";
 import { emailService } from "../services/emailService.js";
 import { endSessions, startSession } from "../services/sessionService.js";
 
@@ -89,6 +90,22 @@ export const endOtherSessions = handle(async (req, res) => {
 	// An older sign-in has no session to keep, so it is swapped for a new one in the same step.
 	const ended = await endSessions(req.user._id, { except: req.sessionId });
 	return res.json({ success: true, ended, ...(req.sessionId ? {} : { token: await startSession(req.user._id, req) }) });
+});
+
+/** Asks for the password, or for the email address from students who sign in with Google and have no password. */
+export const closeAccount = handle(async (req, res) => {
+	const { password, email } = req.body ?? {};
+	const user = await User.findById(req.user._id).select("+password");
+	// Review decisions are recorded against administrators, and the last one must not be able to lock everyone out.
+	if (!user || user.role === "admin") return res.status(403).json({ message: "Administrator accounts can’t be deleted here." });
+	// These are 400s, because a 401 would sign the student out.
+	if (user.password && user.authProvider !== "google") {
+		if (typeof password !== "string" || !await bcrypt.compare(password, user.password))
+			return res.status(400).json({ message: "That isn’t your current password.", error: { field: "password" } });
+	} else if (String(email ?? "").trim().toLowerCase() !== user.email)
+		return res.status(400).json({ message: "That isn’t the email address of this account.", error: { field: "email" } });
+	await deleteAccount(user);
+	return res.json({ success: true });
 });
 
 export const logout = handle(async (req, res) => {
