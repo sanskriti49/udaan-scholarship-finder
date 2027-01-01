@@ -10,6 +10,10 @@ export const requestPasswordReset = (email) => send("post", "/forgot-password", 
 export const resetPassword = (token, password) => send("post", "/reset-password", { token, password });
 export const changePassword = (currentPassword, newPassword) => send("post", "/password", { currentPassword, newPassword });
 
+export const linkGoogle = (credential, password) => send("post", "/google/link", { credential, password });
+/** Takes the password, or the email address from students who sign in with Google. */
+export const deleteAccount = (proof) => send("delete", "/me", proof);
+
 export const confirmEmail = (token) => send("post", "/confirm-email", { token });
 export const resendConfirmation = () => send("post", "/confirm-email/resend");
 

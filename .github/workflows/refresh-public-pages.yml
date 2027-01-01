@@ -1,0 +1,40 @@
+# The pages Google and WhatsApp read are written when the site is built, so a last date that has passed stays on
+# them until the next build. This rebuilds the site once a day, just after midnight in India, when last dates end.
+# Needs the repository secret VERCEL_DEPLOY_HOOK_URL: Vercel > Settings > Git > Deploy Hooks, for the main branch.
+name: Refresh public pages
+on:
+  schedule:
+    # 12:23 am in India.
+    - cron: '53 18 * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: refresh-public-pages
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      BACKEND_URL: ${{ vars.BACKEND_URL || 'https://udaan-scholarship-finder.onrender.com' }}
+      DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+    steps:
+      - name: Wake the server
+        if: env.DEPLOY_HOOK != ''
+        # A build that cannot reach the server leaves every scholarship page out, so yesterday's pages are kept instead.
+        run: |
+          for attempt in $(seq 1 12); do
+            code=$(curl --silent --max-time 90 --output health.json --write-out '%{http_code}' "$BACKEND_URL/api/health" || true)
+            if [ "$code" = 200 ] && jq -e '.status == "healthy"' health.json > /dev/null 2>&1; then echo "Awake after $attempt tries."; exit 0; fi
+            echo "Try $attempt: answered $code."
+            sleep 15
+          done
+          echo "::error::The server did not become healthy, so the pages were not rebuilt."
+          exit 1
+      - name: Rebuild the site
+        run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "::warning::VERCEL_DEPLOY_HOOK_URL is not set, so the public pages were not refreshed. See DEPLOYMENT.md, Step 5."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 60 --output /dev/null --request POST "$DEPLOY_HOOK"
+          echo "Rebuild requested."

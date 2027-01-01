@@ -46,6 +46,10 @@ export const PAGES = {
 		title: named("Help and support"),
 		description: "Answers to common questions about Udaan, and how to tell us about a wrong detail or a fake scholarship.",
 	},
+	"/privacy": {
+		title: named("Your privacy"),
+		description: "What Udaan keeps about you, what it doesn’t, how long it is kept, and how to download or delete it.",
+	},
 };
 
 /** The same page under an older address. Search engines are pointed at the main one. */

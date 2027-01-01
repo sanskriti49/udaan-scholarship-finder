@@ -5,10 +5,12 @@ import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
 
 process.env.JWT_SECRET = "durable-accounts-secret-only";
-const [{ default: authRoutes }, { default: User }, { default: Session }, { default: AccountToken }, { emailService }, { closeRedisClient }] = await Promise.all([
+process.env.REDIS_URL = `redis://${process.env.NAVIGATOR_TEST_REDIS}`;
+const [{ default: authRoutes }, { default: User }, { default: Session }, { default: AccountToken }, { emailService }, { closeRedisClient, isRedisAvailable }] = await Promise.all([
 	import("../../src/routes/authRoutes.js"), import("../../src/models/User.js"), import("../../src/models/Session.js"), import("../../src/models/AccountToken.js"),
 	import("../../src/services/emailService.js"), import("../../src/config/redis.js"),
 ]);
+const { closeReminderQueue } = await import("../../src/queues/reminderQueue.js");
 
 let server, base, sent = [], visitor = 1;
 const tokenIn = (email) => email.data.link.split("#token=")[1];
@@ -30,7 +32,7 @@ before(async () => {
 	server = await new Promise((done) => { const s = app.listen(0, "127.0.0.1", () => done(s)); });
 	base = `http://127.0.0.1:${server.address().port}`;
 });
-after(async () => { server?.closeAllConnections(); server?.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await closeRedisClient(); });
+after(async () => { server?.closeAllConnections(); server?.close(); await mongoose.connection.dropDatabase(); await mongoose.disconnect(); await closeReminderQueue(); await closeRedisClient(); });
 
 test("a forgotten password is replaced once, and every earlier sign-in stops working", async () => {
 	const phone = await join("reset@example.invalid"), cafe = (await call("POST", "/login", { body: { email: "reset@example.invalid", password: "first-password-1" } })).body;
@@ -117,4 +119,58 @@ test("changing a password needs the current one, and a wrong one does not sign y
 	const right = await call("POST", "/password", { token, body: { currentPassword: "first-password-1", newPassword: "second-password-2" } });
 	assert.equal(right.status, 200);
 	assert.deepEqual([(await call("GET", "/me", { token })).status, (await call("GET", "/me", { token: right.body.token })).status], [401, 200]);
+});
+
+test("deleting an account removes everything saved about that student and nobody else", async () => {
+	const names = ["Bookmark", "EligibilityAlertDelivery", "Notification", "NotificationLog", "NotificationPreference", "UserProfile"];
+	const models = await Promise.all(names.map(async (name) => (await import(`../../src/models/${name}.js`)).default));
+	// A model that gains a student reference has to be added to the deletion, or this fails.
+	const { readdir } = await import("node:fs/promises"), folder = new URL("../../src/models/", import.meta.url);
+	for (const file of await readdir(folder)) await import(new URL(file, folder));
+	const holders = mongoose.modelNames().filter((name) => mongoose.model(name).schema.path("user")).sort();
+	assert.deepEqual(holders, [...names, "AccountToken", "Session"].sort());
+
+	const leaving = await join("leaving@example.invalid"), staying = await join("staying@example.invalid"), db = mongoose.connection.db;
+	const { reminderQueue } = await import("../../src/queues/reminderQueue.js");
+	for (let n = 0; n < 100 && !isRedisAvailable(); n++) await new Promise((done) => setTimeout(done, 50));
+	assert.ok(isRedisAvailable(), "the reminder queue is part of this check");
+	for (const { user } of [leaving, staying]) {
+		const id = new mongoose.Types.ObjectId(user.id);
+		// Written directly, because only who owns a row matters here.
+		await Promise.all(models.map((model) => model.collection.insertOne({ user: id, scholarship: new mongoose.Types.ObjectId(), version: new mongoose.Types.ObjectId(), dedupKey: user.id })));
+		await mongoose.model("NotificationLog").collection.insertOne({ recipient: user.email });
+		for (const name of ["navigator_runs", "discovery_searches"]) await db.collection(name).insertOne({ _id: `${name}-${user.id}`, ownerId: user.id });
+		await reminderQueue.add("sendDeadlineReminder", { userId: user.id, email: user.email }, { jobId: `test_${user.id}`, delay: 864e5 });
+	}
+	const left = async ({ user }) => {
+		const id = new mongoose.Types.ObjectId(user.id), counts = {};
+		for (const name of holders) counts[name] = await mongoose.model(name).collection.countDocuments({ $or: [{ user: id }, { recipient: user.email }] });
+		for (const name of ["navigator_runs", "discovery_searches"]) counts[name] = await db.collection(name).countDocuments({ ownerId: user.id });
+		counts.User = await User.countDocuments({ _id: id });
+		counts.queued = (await reminderQueue.getJobs(["delayed"])).filter((job) => job.data.userId === user.id).length;
+		return counts;
+	};
+	const before = await left(staying);
+	assert.ok(Object.values(before).every((count) => count > 0), JSON.stringify(before));
+
+	for (const body of [undefined, {}, { password: "wrong" }, { password: { $ne: null } }, { email: "leaving@example.invalid" }])
+		assert.equal((await call("DELETE", "/me", { token: leaving.token, body })).status, 400);
+	assert.equal((await call("GET", "/me", { token: leaving.token })).status, 200, "a wrong password does not sign the student out");
+	assert.equal((await call("DELETE", "/me", { token: leaving.token, body: { password: "first-password-1" } })).status, 200);
+	assert.ok(Object.values(await left(leaving)).every((count) => count === 0), JSON.stringify(await left(leaving)));
+	assert.deepEqual(await left(staying), before);
+	assert.equal((await call("GET", "/me", { token: leaving.token })).status, 401);
+	assert.ok((await join("leaving@example.invalid")).token, "the address can be used again");
+});
+
+test("students who use Google confirm with their email, and administrators cannot delete themselves", async () => {
+	const { startSession } = await import("../../src/services/sessionService.js");
+	const google = await User.create({ name: "G", email: "google-leaving@example.invalid", authProvider: "google", googleId: "sub-leaving" });
+	const token = await startSession(google._id);
+	assert.equal((await call("DELETE", "/me", { token, body: { email: "other@example.invalid" } })).body.error.field, "email");
+	assert.equal((await call("DELETE", "/me", { token, body: { email: " Google-Leaving@example.invalid " } })).status, 200);
+	const admin = await join("admin@example.invalid");
+	await User.updateOne({ _id: admin.user.id }, { $set: { role: "admin" } });
+	assert.equal((await call("DELETE", "/me", { token: admin.token, body: { password: "first-password-1" } })).status, 403);
+	assert.equal(await User.countDocuments({ _id: admin.user.id }), 1);
 });

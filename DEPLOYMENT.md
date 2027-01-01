@@ -61,6 +61,7 @@ Add the following under **Settings** > **Environment Variables**:
 - `VITE_GOOGLE_CLIENT_ID`: Your Google OAuth client ID (if enabled)
 - `VITE_TURNSTILE_SITE_KEY`: Cloudflare Turnstile site key (if enabled)
 - `VITE_SITE_URL`: Public address used in canonical links and the sitemap. Only needed if it is not `https://udaan-scholarships.vercel.app`
+- `VITE_SUPPORT_EMAIL`: Inbox that receives students' messages, shown on the support and privacy pages. Use one you own
 - `VITE_GOOGLE_SITE_VERIFICATION`: Code from Google Search Console (optional)
 
 ### Step 4: Deploy
@@ -71,7 +72,7 @@ Click **Deploy**. Vercel will build and launch your application at a `*.vercel.a
 
 1. Add the site in [Google Search Console](https://search.google.com/search-console). For the HTML tag method, put the code in `VITE_GOOGLE_SITE_VERIFICATION` and deploy again.
 2. Submit `sitemap.xml` under **Sitemaps**.
-3. New scholarships appear in the sitemap only after a deploy. Create a deploy hook in Vercel (**Settings** > **Git** > **Deploy Hooks**) and call it once a day from a scheduler.
+3. New scholarships and passed last dates reach these pages only after a deploy. Create a deploy hook for `main` in Vercel (**Settings** > **Git** > **Deploy Hooks**) and save its URL in GitHub as the repository secret `VERCEL_DEPLOY_HOOK_URL` (**Settings** > **Secrets and variables** > **Actions**). `.github/workflows/refresh-public-pages.yml` then rebuilds the site every night.
 4. After a deploy, open `/sitemap.xml` and check that it lists scholarships.
 
 ---

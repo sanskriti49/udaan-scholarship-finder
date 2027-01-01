@@ -415,6 +415,12 @@ export default function Footer() {
 						Made for students, and every dream still taking shape.
 					</span>
 					<span className="flex items-center gap-5">
+						<Link
+							to="/privacy"
+							className={`inline-flex min-h-10 items-center underline-offset-4 hover:text-[#12332a] hover:underline ${FOCUS}`}
+						>
+							Privacy
+						</Link>
 						<a
 							className={`inline-flex min-h-10 items-center gap-1.5 underline-offset-4 hover:text-[#12332a] hover:underline ${FOCUS}`}
 							href="https://github.com/sanskriti49/udaan-scholarship-finder"

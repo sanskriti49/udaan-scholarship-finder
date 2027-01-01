@@ -716,7 +716,7 @@ test("linkGoogleAccount enforces password check, email match, collision check, a
 			password: "wrong-password",
 		},
 	}, res);
-	assert.equal(res.code, 401);
+	assert.equal(res.code, 400, "a 401 would sign the student out");
 	assert.equal(res.body.error.code, "INVALID_CREDENTIAL");
 
 	const mismatchClient = {

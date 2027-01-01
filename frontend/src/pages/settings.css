@@ -47,3 +47,5 @@
 .st-devices span { display: grid; min-width: 0; color: #526858; }
 .st-devices strong { color: #193d34; }
 .st-textbutton { min-height: 32px; color: #193d34; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.nva-kit .nva-button.st-danger { background: #b3261e; }
+.nva-kit .nva-button.st-danger:hover:not(:disabled) { background: #8f1d17; }
