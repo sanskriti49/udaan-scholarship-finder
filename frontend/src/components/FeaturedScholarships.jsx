@@ -1,116 +1,313 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { getCategoryTheme } from "../utils/categoryThemes.js";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+	ArrowLeft,
+	ArrowRight,
+	Sparkles,
+} from "lucide-react";
 import { getScholarships } from "../services/scholarshipService";
-import { scholarshipPath } from "../seo/scholarship.js";
-import { formatGrant } from "../utils/formatGrant";
+import { CategoryMotifIcon } from "./CategoryMotif";
+import WaitingStudent from "./WaitingStudent";
 import { recallList, rememberList } from "../utils/listMemory";
-import { listingOf } from "../utils/listing";
-import { deadlineInfo } from "../utils/scholarshipMeta";
+import { readyList } from "../utils/readyLists";
+import { DoodleSquiggleArrow } from "./AnimatedIllustrations";
+import { ScholarshipCard, CardSkeleton, focusRing } from "./ScholarshipKit";
+import { Reveal } from "./MotionKit";
 
 const LENSES = [
-	{ id: "deadline", label: "Closing soon", params: { sort: "deadline" } },
 	{ id: "amount", label: "Biggest amounts", params: { sort: "amount_high" } },
-	{ id: "updated", label: "Just updated", params: { sort: "newest", hasChanges: "true" } },
+	{
+		id: "updated",
+		label: "Just updated",
+		params: { sort: "newest", hasChanges: "true" },
+	},
+	{ id: "deadline", label: "Closing soon", params: { sort: "deadline" } },
 ];
-const SHOWN = 6;
 
-function Row({ scholarship }) {
-	const { cardTitle, provider } = listingOf(scholarship);
-	const closes = deadlineInfo(scholarship.deadline, scholarship.status), grant = formatGrant(scholarship.amount);
-	return (
-		<li>
-			<Link className="home-row" to={scholarshipPath(scholarship)}>
-				<span className="home-row-date" data-tone={closes.tone}>
-					{closes.date && <strong>{closes.date}</strong>}
-					<span>{closes.text}</span>
-				</span>
-				<span className="home-row-name">
-					<strong>{cardTitle}</strong>
-					{provider && <span>{provider}</span>}
-				</span>
-				<span className="home-row-amount" data-plain={grant.isUnpublished || grant.isNarrative || undefined}>
-					<strong>{grant.main}</strong>
-					{grant.period && <span>{grant.period.replace("/", "a ")}</span>}
-				</span>
-			</Link>
-		</li>
-	);
+const DOORS = [
+	{ category: "Women", title: "Girls and women" },
+	{ category: "Need based", title: "Low family income" },
+	{ category: "SC / ST / OBC", title: "SC, ST or OBC" },
+	{ category: "Merit based", title: "Good marks" },
+	{ category: "Minority", title: "Minority communities" },
+	{ category: "Government", title: "From the government" },
+];
+
+function lensHref(lens) {
+	const q = new URLSearchParams(lens.params);
+	const s = q.toString();
+	return s ? `/scholarships?${s}` : "/scholarships";
 }
 
 export default function FeaturedScholarships() {
-	const tabs = useRef([]);
+	const navigate = useNavigate();
+	const railRef = useRef(null);
 	const [lens, setLens] = useState(LENSES[0]);
-	const [{ loading, error, items }, setList] = useState({ loading: true, error: false, items: [] });
+	const [state, setState] = useState({
+		loading: true,
+		error: false,
+		items: [],
+	});
+	const [canScrollLeft, setCanScrollLeft] = useState(false);
+	const [canScrollRight, setCanScrollRight] = useState(false);
+
+	const updateScrollState = useCallback(() => {
+		const el = railRef.current;
+		if (!el) return;
+		const { scrollLeft, scrollWidth, clientWidth } = el;
+		setCanScrollLeft(scrollLeft > 6);
+		setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 6);
+	}, []);
 
 	useEffect(() => {
-		const controller = new AbortController(), params = { ...lens.params, limit: SHOWN }, copy = recallList(params);
-		// The last list shows at once on a return visit and is replaced when the new one arrives.
-		const timer = copy ? setTimeout(() => setList({ loading: false, error: false, items: copy.data }), 0) : null;
+		const controller = new AbortController(), params = { ...lens.params, limit: 10 };
+		let shown = false, answered = false;
+		// A list from last time, or from when the site was built, shows at once and is replaced when the new one arrives.
+		Promise.resolve(recallList(params) ?? readyList(params, { signal: controller.signal })).then((copy) => {
+			if (!copy || answered || controller.signal.aborted) return;
+			shown = true;
+			setState({ loading: false, error: false, items: copy.data });
+		});
 		getScholarships(params, { signal: controller.signal, patienceMs: 90000 })
-			.then((result) => {
+			.then((res) => {
 				if (controller.signal.aborted) return;
-				clearTimeout(timer);
-				rememberList(params, result);
-				setList({ loading: false, error: !result.success, items: result.data || [] });
+				answered = true;
+				rememberList(params, res);
+				setState({ loading: false, error: !res.success, items: res.data || [] });
 			})
-			.catch(() => !controller.signal.aborted && !copy && setList({ loading: false, error: true, items: [] }));
-		return () => {
-			clearTimeout(timer);
-			controller.abort();
-		};
+			.catch(() => !controller.signal.aborted && !shown && setState({ loading: false, error: true, items: [] }));
+		return () => controller.abort();
 	}, [lens]);
 
-	function pick(next) {
-		if (next.id === lens.id) return;
-		setList((list) => ({ ...list, loading: true }));
-		setLens(next);
-	}
-	function step(event, index) {
-		const move = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: LENSES.length - 1 }[event.key];
-		if (move === undefined) return;
-		event.preventDefault();
-		const next = (move + LENSES.length) % LENSES.length;
-		pick(LENSES[next]);
-		tabs.current[next]?.focus();
-	}
+	useEffect(() => {
+		const el = railRef.current;
+		if (!el) return;
+
+		const timer = setTimeout(updateScrollState, 120);
+		updateScrollState();
+
+		el.addEventListener("scroll", updateScrollState, { passive: true });
+		window.addEventListener("resize", updateScrollState);
+
+		return () => {
+			clearTimeout(timer);
+			el.removeEventListener("scroll", updateScrollState);
+			window.removeEventListener("resize", updateScrollState);
+		};
+	}, [state.items, state.loading, updateScrollState]);
+
+	const pickLens = (l) => {
+		if (l.id === lens.id) return;
+		setState((st) => ({ ...st, loading: true }));
+		setLens(l);
+		railRef.current?.scrollTo({ left: 0, behavior: "smooth" });
+	};
+
+	const nudge = (dir) => {
+		const el = railRef.current;
+		if (el)
+			el.scrollBy({
+				left: dir * Math.min(el.clientWidth * 0.85, 700),
+				behavior: "smooth",
+			});
+	};
+
+	const open = (s) =>
+		navigate(
+			`/scholarships?search=${encodeURIComponent(s.listing?.family?.title || s.listing?.title || s.title)}`,
+		);
+	const { loading, error, items } = state;
 
 	return (
-		<section className="home-open" aria-labelledby="home-open-title">
-			<div className="home-wrap">
-				<div className="home-open-head">
-					<h2 id="home-open-title">Open right now</h2>
-					<div role="tablist" aria-label="Which scholarships to show" className="home-tabs">
-						{LENSES.map((item, index) => (
-							<button
-								key={item.id}
-								ref={(element) => { tabs.current[index] = element; }}
-								id={`home-tab-${item.id}`}
-								type="button"
-								role="tab"
-								aria-selected={item.id === lens.id}
-								aria-controls="home-open-list"
-								tabIndex={item.id === lens.id ? 0 : -1}
-								onClick={() => pick(item)}
-								onKeyDown={(event) => step(event, index)}
-							>
-								{item.label}
-							</button>
-						))}
+		<section className="border-b-[1.5px] border-emerald-950/15 bg-[#E9F0EA] py-14 md:py-20">
+			<div className="mx-auto max-w-7xl px-5 sm:px-8">
+				<div className="flex flex-col justify-between gap-5 md:flex-row md:items-end">
+					<div>
+						<h2 className="font-serif text-3xl leading-tight text-emerald-950 sm:text-4xl md:text-5xl">
+							What’s{" "}
+							<span className="ud-display font-extrabold underline decoration-yellow-300 decoration-4 underline-offset-4">
+								open right now
+							</span>
+						</h2>
+					</div>
+					<div className="flex items-center gap-2">
+						<div
+							role="tablist"
+							aria-label="Which scholarships to show"
+							className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-1 md:mx-0 md:px-0"
+						>
+							{LENSES.map((l) => (
+								<button
+									key={l.id}
+									type="button"
+									role="tab"
+									aria-selected={l.id === lens.id}
+									onClick={() => pickLens(l)}
+									className={`sk-chip min-h-[44px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border-[1.5px] px-4 text-sm font-bold ${focusRing} ${
+										l.id === lens.id
+											? "border-emerald-950 bg-yellow-200 text-emerald-950"
+											: "border-emerald-950/20 bg-white text-emerald-950/70 hover:border-emerald-950"
+									}`}
+								>
+									{l.label}
+								</button>
+							))}
+						</div>
+						<div className="hidden gap-1.5 md:flex">
+							{[-1, 1].map((d) => {
+								const disabled = d < 0 ? !canScrollLeft : !canScrollRight;
+								return (
+									<button
+										key={d}
+										type="button"
+										onClick={() => nudge(d)}
+										disabled={disabled}
+										aria-label={d < 0 ? "Scroll back" : "Scroll forward"}
+										className={`sk-chip flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-[1.5px] border-emerald-950 bg-white transition-all duration-150 hover:bg-yellow-200 active:scale-95 disabled:opacity-35 disabled:cursor-not-allowed disabled:hover:bg-white disabled:hover:scale-100 ${focusRing}`}
+									>
+										{d < 0 ? <ArrowLeft size={17} /> : <ArrowRight size={17} />}
+									</button>
+								);
+							})}
+						</div>
 					</div>
 				</div>
 
-				<div id="home-open-list" role="tabpanel" aria-labelledby={`home-tab-${lens.id}`} aria-busy={loading}>
-					{loading ? (
-						<ul className="home-rows">
-							{Array.from({ length: SHOWN }, (_, index) => <li key={index} className="home-row home-row-empty" aria-hidden="true"><i /><i /><i /></li>)}
-						</ul>
-					) : items.length ? (
-						<ul className="home-rows">{items.slice(0, SHOWN).map((item) => <Row key={item._id || item.slug} scholarship={item} />)}</ul>
-					) : (
-						<p className="home-none">{error ? "We couldn’t load these just now. The full list may still open." : "Nothing here right now. Try the full list."}</p>
-					)}
+				<div className="relative group/rail mt-8">
+					{/* Left fade gradient vignette */}
+					<div
+						aria-hidden="true"
+						className={`pointer-events-none absolute -left-5 sm:-left-8 top-0 bottom-4 z-10 w-10 sm:w-16 bg-gradient-to-r from-[#E9F0EA] to-transparent transition-opacity duration-300 ${
+							canScrollLeft ? "opacity-100" : "opacity-0"
+						}`}
+					/>
+
+					{/* Scrollable rail */}
+					<div
+						ref={railRef}
+						role="tabpanel"
+						aria-busy={loading}
+						aria-label={`${lens.label} scholarships`}
+						className="sk-rail -mx-5 scroll-px-5 px-5 pb-4 pt-1 sm:-mx-8 sm:scroll-px-8 sm:px-8"
+					>
+						{loading ? (
+							[1, 2, 3, 4].map((i) => (
+								<div key={i} className="w-[84vw] max-w-[340px]">
+									<CardSkeleton />
+								</div>
+							))
+						) : error || items.length === 0 ? (
+							<div className="flex w-full items-center gap-5 rounded-2xl border-[1.5px] border-dashed border-emerald-950/30 bg-white/60 p-6">
+								<WaitingStudent
+									size={96}
+									mood={error ? "worried" : "waiting"}
+								/>
+								<div>
+									<p className="ud-display text-xl font-bold">
+										{error
+											? "We couldn’t load these just now."
+											: "Nothing here right now."}
+									</p>
+									<Link
+										to="/scholarships"
+										className={`mt-2 inline-flex items-center gap-1 text-sm font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
+									>
+										See all scholarships <ArrowRight size={14} />
+									</Link>
+								</div>
+							</div>
+						) : (
+							<>
+								{items.map((s, i) => (
+									<div key={s._id || s.slug} className="w-[84vw] max-w-[340px]">
+										<ScholarshipCard s={s} index={i} onOpen={() => open(s)} />
+									</div>
+								))}
+								<Link
+									to={lensHref(lens)}
+									className={`sk-card group flex w-[60vw] max-w-[220px] flex-col items-center justify-center gap-3 rounded-2xl border-[1.5px] border-dashed border-emerald-950/40 bg-white/50 p-6 text-center font-bold ${focusRing}`}
+								>
+									<DoodleSquiggleArrow size={44} />
+									See all {lens.label.toLowerCase()}
+								</Link>
+							</>
+						)}
+					</div>
+
+					{/* Right fade gradient vignette */}
+					<div
+						aria-hidden="true"
+						className={`pointer-events-none absolute -right-5 sm:-right-8 top-0 bottom-4 z-10 w-10 sm:w-16 bg-gradient-to-l from-[#E9F0EA] to-transparent transition-opacity duration-300 ${
+							canScrollRight ? "opacity-100" : "opacity-0"
+						}`}
+					/>
 				</div>
-				<Link className="home-more" to={`/scholarships?${new URLSearchParams(lens.params)}`}>See all {lens.label.toLowerCase()}</Link>
+
+				<Reveal className="mt-14">
+					<div className="flex flex-wrap items-end justify-between gap-3">
+						<h3 className="ud-display text-2xl font-bold sm:text-3xl">
+							Find what fits you
+						</h3>
+						<p className="text-sm font-medium text-emerald-950/60">
+							Pick one that sounds like you.
+						</p>
+					</div>
+					<ul className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+						{DOORS.map((d) => {
+							const t = getCategoryTheme(d.category);
+							return (
+								<li key={d.category}>
+									<Link
+										to={`/scholarships?category=${encodeURIComponent(d.category)}`}
+										className={`sk-card group flex h-full min-h-[76px] items-center gap-3.5 rounded-2xl border-[1.5px] border-emerald-950/20 bg-white p-4 ${focusRing}`}
+									>
+										<span
+											className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-[1.5px] transition-transform duration-300 group-hover:-rotate-6 group-hover:scale-110"
+											style={{
+												background: t.colors.headerBg,
+												borderColor: t.colors.border,
+											}}
+										>
+											<CategoryMotifIcon category={d.category} size={28} />
+										</span>
+										<span className="min-w-0 flex-1">
+											<span className="block font-bold leading-snug">
+												{d.title}
+											</span>
+										</span>
+										<ArrowRight
+											size={16}
+											className="shrink-0 text-emerald-950/30 transition group-hover:translate-x-1 group-hover:text-emerald-950"
+										/>
+									</Link>
+								</li>
+							);
+						})}
+						<li className="sm:col-span-2">
+							<Link
+								to="/navigator"
+								className={`sk-card group flex h-full min-h-[76px] items-center gap-3.5 rounded-2xl border-[1.5px] border-emerald-950 bg-yellow-200 p-4 shadow-[3px_3px_0_0_#022c22] ${focusRing}`}
+							>
+								<span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border-[1.5px] border-emerald-950 bg-white transition-transform duration-300 group-hover:rotate-12">
+									<Sparkles size={22} />
+								</span>
+								<span className="min-w-0 flex-1">
+									<span className="block font-bold leading-snug">
+										Not sure where you fit? We'll help.
+									</span>
+									<span className="block text-sm font-medium text-emerald-950/75">
+										Tell us a little about yourself and we’ll show what fits.
+									</span>
+								</span>
+								<ArrowRight
+									size={18}
+									className="shrink-0 transition group-hover:translate-x-1"
+								/>
+							</Link>
+						</li>
+					</ul>
+				</Reveal>
 			</div>
 		</section>
 	);

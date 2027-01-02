@@ -21,6 +21,8 @@ for (const path of ['/scholarships', '/bookmarks']) test(`initial ${path} load r
   await page.route('**/api/**', async route => {
     const request = route.request(), url = new URL(request.url());
     if (request.method() !== 'GET') { writes.push(request.method()); return route.fulfill({ json: { success: true } }); }
+    // The early wake-up call is not the page's own read, so the clock starts after it.
+    if (url.pathname.endsWith('/health')) return route.fulfill({ status: 503, json: { status: 'degraded' } });
     readyAt ??= Date.now() + 1200;
     attempted.set(url.pathname, (attempted.get(url.pathname) || 0) + 1);
     if (Date.now() < readyAt) return route.fulfill({ status: 503, headers: { 'Retry-After': '1' },

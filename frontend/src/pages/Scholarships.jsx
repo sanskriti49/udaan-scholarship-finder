@@ -41,6 +41,7 @@ import {
 } from "../components/CategoryMotif";
 import { CouldNotLoad, StartingUp } from "../components/StartupStatus";
 import { recallList, rememberList } from "../utils/listMemory";
+import { readyList } from "../utils/readyLists";
 import {
 	ConfusedDetective,
 } from "../components/AnimatedIllustrations";
@@ -51,7 +52,8 @@ const PATIENCE_MS = 90000;
 /** "a few minutes ago", in words a student would use. */
 function agoText(savedAt, now = Date.now()) {
 	const minutes = Math.max(0, Math.round((now - savedAt) / 60000)), hours = Math.round(minutes / 60);
-	return minutes < 2 ? "a moment ago" : minutes < 60 ? `${minutes} minutes ago` : hours === 1 ? "an hour ago" : `${hours} hours ago`;
+	const days = Math.round(hours / 24);
+	return minutes < 2 ? "a moment ago" : minutes < 60 ? `${minutes} minutes ago` : hours === 1 ? "an hour ago" : hours < 24 ? `${hours} hours ago` : days === 1 ? "yesterday" : `${days} days ago`;
 }
 
 const CATEGORIES = [
@@ -329,7 +331,7 @@ export default function Scholarships() {
 			if (typeof res.recentUpdatesCount === "number") setRecentUpdatesCount(res.recentUpdatesCount);
 			setLoading(false);
 		};
-		let copyShown = false;
+		let copyShown = false, answered = false;
 		try {
 			setLoading(true);
 			setError(null);
@@ -349,18 +351,20 @@ export default function Scholarships() {
 				limit: 12,
 			};
 			const personalized = Boolean(user && useProfile);
-			const showCopy = () => {
-				const copy = copyShown ? null : recallList(params);
-				if (!copy) return;
+			const showCopy = async () => {
+				const copy = copyShown ? null : recallList(params) ?? await readyList(params, { signal: controller.signal });
+				if (!copy || copyShown || answered || controller.signal.aborted) return;
 				copyShown = true;
 				show(copy);
 				setSavedCopy({ savedAt: copy.savedAt, personalized });
 			};
-			// A return visit starts with the last list. One ordered for this student waits, unless the server is slow to start.
+			// A return visit starts with the last list, and a first one with the list saved when the site was built.
+			// One ordered for this student waits, unless the server is slow to start.
 			if (!personalized) showCopy();
 			const res = await getScholarships(params, { signal: controller.signal, personalized, patienceMs: PATIENCE_MS,
 				onWaiting: () => { if (controller.signal.aborted) return; setStarting(true); showCopy(); } });
 			if (controller.signal.aborted) return;
+			answered = true;
 			if (res.success) {
 				show(res);
 				setSavedCopy(null);

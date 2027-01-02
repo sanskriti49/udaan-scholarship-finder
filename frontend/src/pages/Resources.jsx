@@ -25,7 +25,6 @@ const ROADMAP_STEPS = [
 	{
 		step: "01",
 		title: "Find and shortlist scholarships",
-		category: "Find",
 		description:
 			"Find the ones that fit your state, category and course, and note their deadlines.",
 		path: "/how-to-apply#discovery",
@@ -39,7 +38,6 @@ const ROADMAP_STEPS = [
 	{
 		step: "02",
 		title: "Prepare your documents",
-		category: "Prepare",
 		description:
 			"Collect your certificates, marksheets and bank details. The checklist further down shows each one.",
 		target: "checklist",
@@ -53,7 +51,6 @@ const ROADMAP_STEPS = [
 	{
 		step: "03",
 		title: "Write a personal statement, if required",
-		category: "Write",
 		description:
 			"Some scholarships ask you to write about yourself. If yours does, our guide shows you how. If it doesn’t, mark this step as not needed.",
 		path: "/application-guide",
@@ -68,7 +65,6 @@ const ROADMAP_STEPS = [
 	{
 		step: "04",
 		title: "Verify and submit without errors",
-		category: "Send",
 		description:
 			"Check your files, names and bank details one last time. Then save the receipt.",
 		path: "/how-to-apply#submission",
@@ -176,6 +172,20 @@ const PORTALS = [
 		authority: "Social Welfare Department, Uttar Pradesh",
 		desc: "School and college fee refunds for students from Uttar Pradesh.",
 		url: "https://scholarship.up.gov.in/",
+		tag: "State",
+	},
+	{
+		name: "MahaDBT",
+		authority: "Government of Maharashtra",
+		desc: "State scholarships and fee support for students from Maharashtra.",
+		url: "https://mahadbt.maharashtra.gov.in",
+		tag: "State",
+	},
+	{
+		name: "Karnataka State Scholarship Portal (SSP)",
+		authority: "Government of Karnataka",
+		desc: "Post-matric scholarships for students from Karnataka.",
+		url: "https://ssp.postmatric.karnataka.gov.in",
 		tag: "State",
 	},
 ].map((p) => ({ ...p, host: new URL(p.url).hostname }));
@@ -372,7 +382,7 @@ function ApplicationFile({ docs, isReady, compact = false }) {
 				strokeLinejoin="round"
 			/>
 			{!compact && (
-				<text x="24" y="82" fontSize="11" fontWeight="700" fill="#fde047">
+				<text x="24" y="82" fontSize="11.4" fontWeight="700" fill="#fde047">
 					Application file
 				</text>
 			)}
@@ -509,6 +519,11 @@ export default function Resources() {
 		setPapers(next);
 		savePapers(next);
 	};
+	const clearReady = () => {
+		const before = papers;
+		changePapers(Object.fromEntries(Object.entries(papers).filter(([, status]) => status !== "ready")));
+		toast("Ticks cleared.", { action: { label: "Undo", onClick: () => changePapers(before) } });
+	};
 	const toggleDoc = (id) =>
 		changePapers({ ...papers, [id]: isReady(id) ? "pending" : "ready" });
 
@@ -589,7 +604,7 @@ export default function Resources() {
 	const nothingShown = docGroups.every((g) => g.items.length === 0);
 
 	return (
-		<div className="ud-root min-h-screen bg-[#E9F0EA] font-sans text-emerald-950">
+		<main className="ud-root min-h-screen bg-[#E9F0EA] font-sans text-emerald-950">
 			<PageStyles />
 			<Confetti burst={burst} />
 
@@ -608,14 +623,14 @@ export default function Resources() {
 					</p>
 					<nav
 						aria-label="On this page"
-						className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm font-semibold"
+						className="mt-6 flex flex-wrap gap-x-6 text-[15px] font-semibold"
 					>
 						{NAV.map((n) => (
 							<button
 								key={n.id}
 								type="button"
 								onClick={() => goTo(n.id)}
-								className={`cursor-pointer underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
+								className={`min-h-11 cursor-pointer underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 							>
 								{n.label}
 							</button>
@@ -646,13 +661,13 @@ export default function Resources() {
 								<span className="font-semibold text-emerald-950">
 									{stepCount} of {ROADMAP_STEPS.length}
 								</span>{" "}
-								steps done. Pink sheets take longest to get, so start with those.
+								steps done.{slowLeft > 0 && " Pink sheets take longest to get, so start with those."}
 							</p>
 							<p className="mt-4 text-sm text-emerald-950/70">Do this next</p>
 							{next.to ? (
 								<Link
 									to={next.to}
-									className={`mt-0.5 inline-flex items-center gap-2 text-[15px] font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
+									className={`inline-flex min-h-11 items-center gap-2 text-[15px] font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
 								>
 									{next.text} <ArrowRight size={16} className="shrink-0" />
 								</Link>
@@ -660,7 +675,7 @@ export default function Resources() {
 								<button
 									type="button"
 									onClick={next.go}
-									className={`mt-0.5 inline-flex cursor-pointer items-center gap-2 text-left text-[15px] font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
+									className={`inline-flex min-h-11 cursor-pointer items-center gap-2 text-left text-[15px] font-bold underline decoration-yellow-300 decoration-2 underline-offset-4 ${focusRing}`}
 								>
 									{next.text} <ArrowRight size={16} className="shrink-0" />
 								</button>
@@ -679,7 +694,7 @@ export default function Resources() {
 									type="date"
 									value={deadline}
 									onChange={(e) => setDeadline(e.target.value)}
-									className="mt-1 w-full border-b-[1.5px] border-emerald-950 bg-transparent py-0.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-950"
+									className="mt-1 w-full border-b-[1.5px] border-emerald-950 bg-transparent py-1.5 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-950"
 								/>
 							</label>
 							<p
@@ -732,14 +747,11 @@ export default function Resources() {
 											type="button"
 											onClick={() => setActive(open ? -1 : idx)}
 											aria-expanded={open}
-											className={`flex w-full cursor-pointer items-start justify-between gap-4 text-left ${focusRing}`}
+											className={`flex min-h-11 w-full cursor-pointer items-start justify-between gap-4 text-left ${focusRing}`}
 										>
 											<span>
 												<span className="block font-georgia text-2xl leading-snug">
 													<Highlight on={done}>{st.title}</Highlight>
-												</span>
-												<span className="mt-1 block text-sm text-emerald-950/60">
-													{st.category}
 												</span>
 											</span>
 											<ChevronDown
@@ -797,8 +809,11 @@ export default function Resources() {
 														"repeating-linear-gradient(to bottom, transparent 0, transparent 27px, rgba(2,44,34,0.13) 27px, rgba(2,44,34,0.13) 28px)",
 												}}
 											>
-												{st.tips.map((tip) => (
-													<li key={tip}>{tip}</li>
+												{st.tips.map((tip, n) => (
+													<li key={tip} className="relative">
+														<span aria-hidden="true" className="absolute -left-12 w-8 text-center font-georgia font-bold text-emerald-950/70">{n + 1}</span>
+														{tip}
+													</li>
 												))}
 											</ul>
 
@@ -806,14 +821,14 @@ export default function Resources() {
 												<button
 													type="button"
 													onClick={() => goTo(st.target)}
-													className={`mt-6 inline-flex cursor-pointer items-center gap-1.5 text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
+													className={`mt-4 inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 												>
 													{st.linkLabel} <ArrowRight size={14} />
 												</button>
 											) : (
 												<Link
 													to={st.path}
-													className={`mt-6 inline-flex items-center gap-1.5 text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
+													className={`mt-4 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 												>
 													{st.linkLabel} <ArrowRight size={14} />
 												</Link>
@@ -832,7 +847,7 @@ export default function Resources() {
 					tabIndex={-1}
 					className={`grid scroll-mt-28 gap-10 lg:gap-14 ${SIDE_COL}`}
 				>
-					<div className="lg:sticky lg:top-8 lg:self-start">
+					<div className="lg:sticky lg:top-28 lg:self-start">
 						<h2 className="font-georgia text-4xl leading-[1.05] sm:text-5xl">
 							Papers checklist
 						</h2>
@@ -854,20 +869,20 @@ export default function Resources() {
 							</p>
 						</div>
 
-						<div className="mt-5 flex items-center gap-5 text-sm font-semibold">
+						<div className="mt-2 flex flex-wrap items-center gap-x-5 text-sm font-semibold">
 							<button
 								type="button"
 								aria-pressed={hideReady}
 								onClick={() => setHideReady((v) => !v)}
-								className={`cursor-pointer underline underline-offset-4 ${focusRing}`}
+								className={`min-h-11 cursor-pointer underline underline-offset-4 ${focusRing}`}
 							>
 								{hideReady ? "Show papers that are ready" : "Hide papers that are ready"}
 							</button>
 							{docCount > 0 && (
 								<button
 									type="button"
-									onClick={() => changePapers({})}
-									className={`cursor-pointer text-emerald-950/60 underline underline-offset-4 hover:text-rose-700 ${focusRing}`}
+									onClick={clearReady}
+									className={`min-h-11 cursor-pointer text-emerald-950/70 underline underline-offset-4 hover:text-rose-700 ${focusRing}`}
 								>
 									Clear all ticks
 								</button>
@@ -896,7 +911,7 @@ export default function Resources() {
 												return (
 													<li
 														key={d.name}
-														className="border-b border-emerald-950/15 py-4"
+														className="border-b border-emerald-950/15 pb-2 pt-4"
 													>
 														<label className="flex cursor-pointer items-start gap-4">
 															<input
@@ -923,7 +938,7 @@ export default function Resources() {
 															onClick={() =>
 																setOpenTip(tipOpen ? null : d.name)
 															}
-															className={`ml-10 mt-1 inline-flex cursor-pointer items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline ${focusRing}`}
+															className={`ml-10 inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-semibold text-emerald-800 hover:underline ${focusRing}`}
 														>
 															How to get it
 															<ChevronDown
@@ -973,8 +988,8 @@ export default function Resources() {
 											href={p.url}
 											target="_blank"
 											rel="noopener noreferrer"
-											aria-label={`Open portal: ${p.name}`}
-											className={`inline-flex shrink-0 items-center gap-1.5 text-sm font-semibold underline decoration-emerald-950/30 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
+											aria-label={`Open portal: ${p.name} (opens in a new tab)`}
+											className={`-mt-2 inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold underline decoration-emerald-950/30 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 										>
 											Open portal <ExternalLink size={13} />
 										</a>
@@ -993,7 +1008,7 @@ export default function Resources() {
 						</ul>
 					</div>
 
-					<div id="templates" className="scroll-mt-8">
+					<div id="templates" tabIndex={-1} className="scroll-mt-28">
 						<StudentDoodles
 							scene="writing"
 							className="mb-7 max-w-sm"
@@ -1036,43 +1051,43 @@ export default function Resources() {
 			</div>
 
 			{/* Closing band with a perforated edge */}
-			<section className="relative mt-32 bg-emerald-950 text-white">
+			<section className="relative mt-32 bg-[#ffda57] text-emerald-950">
 				<div
 					aria-hidden
 					className="absolute inset-x-0 -top-3 h-3"
 					style={{
 						background:
-							"radial-gradient(circle at 10px 0, transparent 6px, #022c22 6.5px)",
+							"radial-gradient(circle at 10px 0, transparent 6px, #ffda57 6.5px)",
 						backgroundSize: "20px 12px",
 					}}
 				/>
 				<div className="mx-auto flex max-w-7xl flex-col gap-8 px-5 py-16 sm:px-8 md:flex-row md:items-end md:justify-between md:py-20">
 					<div className="max-w-2xl">
-						<h2 className="font-georgia text-4xl leading-[1.05] sm:text-5xl">
+						<h2 className="font-georgia text-4xl leading-[1.05] [text-wrap:balance] sm:text-5xl">
 							{readiness >= 60
 								? "You\u2019re nearly ready. See which scholarships fit you."
 								: "Next, see which scholarships fit you."}
 						</h2>
-						<p className="mt-4 text-base leading-relaxed text-emerald-50/80">
+						<p className="mt-4 text-base leading-relaxed text-emerald-950/80">
 							Tell us a little about yourself and we’ll check the rules for you.
 						</p>
 					</div>
 					<div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3">
 						<Link
 							to="/navigator"
-							className={`inline-flex items-center gap-2 rounded-md bg-yellow-300 px-6 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-yellow-200 active:translate-y-px ${focusRing}`}
+							className={`inline-flex items-center gap-2 rounded-md bg-emerald-950 px-6 py-3.5 text-[15px] font-semibold text-white transition hover:bg-emerald-800 active:translate-y-px ${focusRing}`}
 						>
 							Find scholarships <ArrowRight size={16} />
 						</Link>
 						<Link
 							to="/scholarships"
-							className={`text-sm font-semibold underline decoration-yellow-300 decoration-2 underline-offset-4 hover:decoration-white ${focusRing}`}
+							className={`inline-flex min-h-11 items-center text-[15px] font-semibold underline decoration-emerald-950/40 decoration-2 underline-offset-4 hover:decoration-emerald-950 ${focusRing}`}
 						>
 							Browse scholarships
 						</Link>
 					</div>
 				</div>
 			</section>
-		</div>
+		</main>
 	);
 }

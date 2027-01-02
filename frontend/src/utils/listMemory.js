@@ -3,7 +3,7 @@
  * Only the public list is kept. Results ordered by a student's own details never come here.
  */
 const KEY = "udaan-lists-v1", KEEP = 5, MAX_AGE = 24 * 60 * 60 * 1000;
-const nameOf = (params) => JSON.stringify(Object.entries(params).filter(([, value]) => value !== undefined && value !== "").sort(([a], [b]) => a.localeCompare(b)));
+export const nameOf = (params) => JSON.stringify(Object.entries(params).filter(([, value]) => value !== undefined && value !== "").sort(([a], [b]) => a.localeCompare(b)));
 const store = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
 function read() {
 	try { const saved = JSON.parse(store()?.getItem(KEY) ?? "[]"); return Array.isArray(saved) ? saved.filter((item) => item && typeof item.name === "string" && Array.isArray(item.result?.data)) : []; }

@@ -11,6 +11,7 @@ import { aboutText, lastDate, requirementLines, scholarshipMeta, scholarshipPath
 import { documentItems } from "../src/utils/evidencePresentation.js";
 import { formatGrant } from "../src/utils/formatGrant.js";
 import { listingOf } from "../src/utils/listing.js";
+import { READY, readyFile } from "../src/utils/readyLists.js";
 
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 // "<" is written as an escape inside JSON, so text from a scholarship can never close the script tag.
@@ -101,7 +102,7 @@ export async function readCatalogue(read) {
 }
 
 /** `files` maps a path inside dist to its text. Nothing is written here, so it can be tested without a build. */
-export function buildFiles(shell, { siteUrl = DEFAULT_SITE_URL, scholarships = [], topics = new Map(), savedAt = new Date().toISOString() } = {}) {
+export function buildFiles(shell, { siteUrl = DEFAULT_SITE_URL, scholarships = [], topics = new Map(), lists = [], savedAt = new Date().toISOString() } = {}) {
 	const files = new Map(), entries = [];
 	const file = (path) => path === "/" ? "index.html" : `${path.slice(1)}/index.html`;
 	const add = (path, options, changed) => { files.set(file(path), fillPage(shell, { siteUrl, ...options })); entries.push({ path, changed }); };
@@ -117,6 +118,7 @@ export function buildFiles(shell, { siteUrl = DEFAULT_SITE_URL, scholarships = [
 	for (const scholarship of scholarships) {
 		add(scholarshipPath(scholarship), { meta: scholarshipMeta(scholarship), body: scholarshipBody(scholarship), data: { savedAt, scholarship: pageCopy(scholarship) } }, scholarship.freshness?.lastChangedAt || scholarship.createdAt);
 	}
+	for (const [query, result] of lists) files.set(readyFile(query), JSON.stringify({ savedAt, result }));
 	// Every other address opens this one. It names no canonical page, so it cannot pass itself off as the home page.
 	files.set("app.html", shell);
 	files.set("sitemap.xml", sitemapXml(entries, siteUrl));
@@ -144,23 +146,25 @@ export default function prerender() {
 			if (env.VITE_GOOGLE_SITE_VERIFICATION) shell = shell.replace("</head>", () => `\t<meta name="google-site-verification" content="${escapeHtml(env.VITE_GOOGLE_SITE_VERIFICATION)}" />\n\t</head>`);
 
 			let scholarships = [];
-			const topics = new Map();
+			const topics = new Map(), lists = [];
 			if (!api) config.logger.info("No public VITE_API_URL, so only the fixed pages were written.");
 			else try {
 				const read = createReader(api);
 				scholarships = await readCatalogue(read);
 				for (const topic of TOPICS) topics.set(topic.slug, (await read({ ...topic.query, status: "active", limit: "24" })).data.filter((item) => item.slug));
+				// Four at a time, so a small server is not rushed.
+				for (let at = 0; at < READY.length; at += 4) lists.push(...(await Promise.all(READY.slice(at, at + 4).map(async (query) => [query, await read(query)]))).filter(([, result]) => result.success && result.data.length));
 			} catch (problem) {
 				// The app still works without these files, so a sleeping server must not stop a deploy.
 				config.logger.warn(`Scholarship pages were not all written: ${problem.message}. Deploy again once the server is awake.`);
 			}
-			const files = buildFiles(shell, { siteUrl, scholarships, topics });
+			const files = buildFiles(shell, { siteUrl, scholarships, topics, lists });
 			for (const [name, text] of files) {
 				const target = join(out, name);
 				await mkdir(dirname(target), { recursive: true });
 				await writeFile(target, text);
 			}
-			config.logger.info(`Wrote ${files.size} files for search engines, ${scholarships.length} of them scholarships.`);
+			config.logger.info(`Wrote ${files.size} files for search engines, ${scholarships.length} of them scholarships and ${lists.length} ready lists.`);
 		},
 	};
 }

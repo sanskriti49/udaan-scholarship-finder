@@ -1,5 +1,5 @@
-import { Link, useLocation } from "react-router-dom";
-import { ArrowRight, ArrowUp, ArrowUpRight, LockKeyhole } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, ArrowUp, ArrowUpRight } from "lucide-react";
 import Logo from "./Logo";
 import { useAuth } from "../hooks/useAuth";
 import {
@@ -7,7 +7,6 @@ import {
 	PUBLIC_GUIDES,
 	ACCOUNT_FEATURES,
 } from "../config/navigation";
-import { authDestination } from "../utils/authNavigation";
 
 const CATALOG = [
 	{ label: "All scholarships", path: "/scholarships" },
@@ -178,13 +177,11 @@ const ROW = "border-b border-[#f6f2e7]/20";
 
 export default function Footer() {
 	const { user } = useAuth();
-	// The home page already ends by asking students to start, so the card would only repeat it.
-	const onHome = useLocation().pathname === "/";
 
 	return (
 		<footer className="border-t border-[#12332a]/10 bg-[#f7f4ea] font-sans text-[#12332a]">
 			<div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:px-8 lg:px-10 lg:pt-16">
-				{!onHome && <section
+				<section
 					aria-labelledby="footer-next-chapter"
 					className="relative overflow-hidden rounded-[28px] text-[#f6f2e7]"
 					style={{
@@ -269,9 +266,9 @@ export default function Footer() {
 							</ul>
 						</div>
 					</div>
-				</section>}
+				</section>
 
-				<div className="mt-16 grid gap-12 first:mt-0 lg:grid-cols-12 lg:gap-8">
+				<div className="mt-16 grid gap-12 lg:grid-cols-12 lg:gap-8">
 					<div className="lg:col-span-4">
 						<Logo size="md" tagline="A little help for your next big step." />
 						<p className="mt-5 max-w-xs text-sm leading-relaxed text-[#4a5f54]">
@@ -282,7 +279,7 @@ export default function Footer() {
 
 					<nav
 						aria-label="Footer navigation"
-						className="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:col-span-8 lg:grid-cols-4"
+						className={`grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:col-span-8 ${user ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}
 					>
 						<FooterColumn title="Find funding">
 							<ul>
@@ -314,54 +311,15 @@ export default function Footer() {
 							</ul>
 						</FooterColumn>
 
-						<FooterColumn title="Your account">
-							{!user && (
-								<p className="-mt-1 mb-2 text-[13px] leading-relaxed text-[#4a5f54]">
-									Sign in to save your shortlist and get deadline reminders.
-								</p>
-							)}
-							<ul>
-								{ACCOUNT_FEATURES.map((item) => (
-									<FooterLink
-										key={item.path}
-										to={user ? item.path : authDestination("/login", item.path)}
-									>
-										{item.label}
-										{!user && (
-											<LockKeyhole
-												size={12}
-												className="shrink-0 text-[#12332a]/40"
-												aria-hidden="true"
-											/>
-										)}
-									</FooterLink>
-								))}
-							</ul>
-							{!user && (
-								<Link
-									to="/signup"
-									className={`
-      group mt-5 inline-flex w-max max-w-full
-      items-center justify-center gap-3
-      whitespace-nowrap rounded-full
-      bg-[#12332a] px-5 py-3
-      text-[13px] font-semibold text-[#f7f3e6]
-      shadow-sm transition-all duration-200
-      hover:-translate-y-0.5
-      hover:bg-[#1d4a39]
-      hover:shadow-md
-      ${FOCUS}
-    `}
-								>
-									<span>Create account</span>
-									<ArrowUpRight
-										size={15}
-										className="shrink-0 transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
-										aria-hidden="true"
-									/>
-								</Link>
-							)}
-						</FooterColumn>
+						{user && (
+							<FooterColumn title="Your account">
+								<ul>
+									{ACCOUNT_FEATURES.map((item) => (
+										<FooterLink key={item.path} to={item.path}>{item.label}</FooterLink>
+									))}
+								</ul>
+							</FooterColumn>
+						)}
 					</nav>
 				</div>
 

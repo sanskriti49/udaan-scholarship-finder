@@ -5,6 +5,7 @@ import { headTags } from "../src/seo/head.js";
 import { PAGES, TOPICS, metaForPath, topicWorthIndexing } from "../src/seo/pages.js";
 import { builtScholarship } from "../src/seo/saved.js";
 import { scholarshipMeta, scholarshipPath } from "../src/seo/scholarship.js";
+import { READY, readyFile } from "../src/utils/readyLists.js";
 import { deadlineInfo } from "../src/utils/scholarshipMeta.js";
 import { reloadAfterUpdate } from "../src/utils/updateReload.js";
 
@@ -73,6 +74,14 @@ test("the build writes pages, a sitemap and a plain page for every other address
 	assert.equal(topicWorthIndexing(girls, []), false);
 	assert.equal(topicWorthIndexing(bihar, [{ state: "Bihar" }]), true);
 	assert.ok(fillPage(shell, { meta: metaForPath("/"), siteUrl: site }).includes('<div id="root"></div>'));
+});
+
+test("the build saves the lists that open while the server wakes", () => {
+	const query = READY[0], files = buildFiles(shell, { siteUrl: site, lists: [[query, { success: true, data: [scheme], total: 1 }]], savedAt: "2030-01-01T00:00:00Z" });
+	const saved = JSON.parse(files.get(readyFile(query)));
+	assert.equal(saved.savedAt, "2030-01-01T00:00:00Z");
+	assert.equal(saved.result.data[0].slug, "example-scheme");
+	assert.doesNotMatch(files.get("sitemap.xml"), /lists\//);
 });
 
 test("the build waits for a sleeping server, then gives up within its time limit", async () => {

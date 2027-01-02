@@ -23,4 +23,7 @@ const api = axios.create({
 installDatabaseReadRecovery(api, { getSession: () => localStorage.getItem('token') });
 installAuthSession(api);
 
+/** A quiet hello from any page. A sleeping server starts waking now, not when the student opens the list. */
+export const wakeServer = () => { fetch(`${resolveApiBaseUrl()}/health`, { priority: "low" }).catch(() => {}); };
+
 export default api;
