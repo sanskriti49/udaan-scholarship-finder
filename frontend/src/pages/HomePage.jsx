@@ -2,16 +2,15 @@ import FAQ from "../components/FAQ";
 import FeaturedScholarships from "../components/FeaturedScholarships";
 import Hero from "../components/Hero";
 import HowItWorks from "../components/HowItWorks";
-import { PageStyles } from "../components/PageKit";
-import { MotionStyles } from "../components/MotionKit";
+import WhoItsFor from "../components/WhoItsFor";
+import "./home.css";
 
 function HomePage() {
 	return (
-		<main className="ud-root min-h-screen bg-[#E9F0EA] font-sans text-emerald-950">
-			<PageStyles />
-			<MotionStyles />
+		<main className="home">
 			<Hero />
 			<FeaturedScholarships />
+			<WhoItsFor />
 			<HowItWorks />
 			<FAQ />
 		</main>

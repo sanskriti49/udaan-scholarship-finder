@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ArrowRight, ArrowUp, ArrowUpRight, LockKeyhole } from "lucide-react";
 import Logo from "./Logo";
 import { useAuth } from "../hooks/useAuth";
@@ -178,11 +178,13 @@ const ROW = "border-b border-[#f6f2e7]/20";
 
 export default function Footer() {
 	const { user } = useAuth();
+	// The home page already ends by asking students to start, so the card would only repeat it.
+	const onHome = useLocation().pathname === "/";
 
 	return (
 		<footer className="border-t border-[#12332a]/10 bg-[#f7f4ea] font-sans text-[#12332a]">
 			<div className="mx-auto max-w-7xl px-5 pb-8 pt-12 sm:px-8 lg:px-10 lg:pt-16">
-				<section
+				{!onHome && <section
 					aria-labelledby="footer-next-chapter"
 					className="relative overflow-hidden rounded-[28px] text-[#f6f2e7]"
 					style={{
@@ -267,9 +269,9 @@ export default function Footer() {
 							</ul>
 						</div>
 					</div>
-				</section>
+				</section>}
 
-				<div className="mt-16 grid gap-12 lg:grid-cols-12 lg:gap-8">
+				<div className="mt-16 grid gap-12 first:mt-0 lg:grid-cols-12 lg:gap-8">
 					<div className="lg:col-span-4">
 						<Logo size="md" tagline="A little help for your next big step." />
 						<p className="mt-5 max-w-xs text-sm leading-relaxed text-[#4a5f54]">

@@ -1,101 +1,77 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, Search, Sparkles } from "lucide-react";
-import { ShockedStudent } from "./AnimatedIllustrations";
 import { useAuth } from "../hooks/useAuth";
 import HomeStateSelect from "../navigator/HomeStateSelect";
-import "./home-hero.css";
+import KiteSky from "./KiteSky";
 
+// Worded to finish the sentence "I'm in …".
 const LEVELS = [
-  ["Class 10", "Class 10"], ["Class 12", "Class 12"],
-  ["UG", "Undergraduate"], ["PG", "Postgraduate"], ["PhD", "PhD / research"],
+	["Class 10", "Class 10"], ["Class 12", "Class 12"],
+	["UG", "an undergraduate course"], ["PG", "a postgraduate course"], ["PhD", "a PhD"],
 ];
 
 export default function Hero() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
-  const firstName = user?.name?.trim().split(/\s+/)[0];
-  const [mode, setMode] = useState("studies");
-  const [level, setLevel] = useState("");
-  const [state, setState] = useState("");
-  const [search, setSearch] = useState("");
+	const navigate = useNavigate();
+	const { user } = useAuth();
+	const firstName = user?.name?.trim().split(/\s+/)[0];
+	const knot = useRef(null);
+	const [byName, setByName] = useState(false);
+	const [level, setLevel] = useState("");
+	const [state, setState] = useState("");
+	const [search, setSearch] = useState("");
 
-  function explore(event) {
-    event.preventDefault();
-    const params = new URLSearchParams();
-    if (mode === "name") {
-      if (search.trim()) params.set("search", search.trim());
-    } else {
-      if (level) params.set("level", level);
-      if (state) params.set("state", state);
-    }
-    navigate(`/scholarships${params.size ? `?${params}` : ""}`);
-  }
+	function find(event) {
+		event.preventDefault();
+		const params = new URLSearchParams();
+		if (byName) {
+			if (search.trim()) params.set("search", search.trim());
+		} else {
+			if (level) params.set("level", level);
+			if (state) params.set("state", state);
+		}
+		navigate(`/scholarships${params.size ? `?${params}` : ""}`);
+	}
 
-  return (
-    <section className="home-hero" aria-labelledby="home-hero-title">
-      <div className="home-hero-inner">
-        <div className="home-hero-layout">
-          <div className="home-hero-copy">
-            <p className="home-hero-kicker">{firstName ? `WELCOME BACK, ${firstName.toLocaleUpperCase("en-IN")}` : "SCHOLARSHIPS FOR STUDENTS LIKE YOU"}</p>
-            <h1 id="home-hero-title">Got big plans?<br />Let’s find the<br /><em>funding.</em></h1>
-            <p className="home-hero-intro">See which scholarships could be yours, what papers to keep ready, and how to apply before the last date sneaks up.</p>
-            <div className="home-hero-actions">
-              <Link className="home-hero-browse" to="/scholarships">Explore scholarships <ArrowUpRight size={20} aria-hidden="true" /></Link>
-              <Link className="home-hero-guide" to="/navigator"><Sparkles size={18} aria-hidden="true" /> Ask Navigator what fits me</Link>
-            </div>
-          </div>
-          <div className="home-hero-scene" aria-hidden="true">
-            <div className="home-scene-orbit" />
-            <svg className="home-scene-spark" viewBox="0 0 64 64"><path d="M32 4L36 25L58 18L40 32L58 46L36 39L32 60L27 39L6 46L24 32L6 18L27 25Z" /></svg>
-            <div className="home-scene-sheet">
-              <span className="home-scene-tape" />
-              <p className="home-scene-sheet-label">YOUR NEXT CHAPTER</p>
-              <p className="home-scene-sheet-title">What could a<br />scholarship cover?</p>
-              <div className="home-scene-lines"><span>College fees</span><span>Books<i> and supplies</i></span><span>Hostel<i> and living costs</i></span></div>
-              <span className="home-scene-sheet-footer">YOUR TURN<i> TO FIND OUT</i></span>
-            </div>
-            <div className="home-scene-sticker">Dream big.<br /><em>Apply early.</em></div>
-            <div className="home-scene-boy"><ShockedStudent size={245} showBubble={false} /></div>
-            <div className="home-scene-bubble">Wait…<br /><strong>there’s a scholarship<br />for that?</strong></div>
-            <svg className="home-scene-arrow" viewBox="0 0 120 80"><path d="M6 10C74-5 112 23 78 61M78 61L80 40M78 61L100 54" /></svg>
-          </div>
-        </div>
-          <div className="home-finder-wrap">
-            <form className="home-finder" onSubmit={explore} aria-labelledby="home-finder-title">
-              <div className="home-finder-heading"><span className="home-finder-eyebrow">30-SECOND SEARCH</span><h2 id="home-finder-title">{mode === "name" ? "Got one in mind?" : <>Tell us about <em>you.</em></>}</h2></div>
-              <div className="home-finder-controls">
-              <div className="home-finder-modes" role="group" aria-label="Find scholarships by">
-                <button type="button" aria-pressed={mode === "studies"} onClick={() => setMode("studies")}>My studies</button>
-                <button type="button" aria-pressed={mode === "name"} onClick={() => setMode("name")}>Scholarship name</button>
-              </div>
-              <div className="home-finder-fields">
-                {mode === "studies" ? <>
-                  <div className="home-finder-field">
-                  <label htmlFor="home-study-level">Your level of study</label>
-                  <select id="home-study-level" value={level} onChange={(event) => setLevel(event.target.value)}>
-                    <option value="">Any level of study</option>
-                    {LEVELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                  </div><div className="home-finder-field">
-                  <label htmlFor="home-study-state">Your home state</label>
-                  <HomeStateSelect id="home-study-state" value={state} onChange={(event) => setState(event.target.value)} placeholder="All states" />
-                  </div>
-                </> : <>
-                  <div className="home-finder-field home-finder-name">
-                  <label htmlFor="home-scholarship-search">Scholarship name</label>
-                  <div className="home-finder-search"><Search size={19} aria-hidden="true" /><input id="home-scholarship-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="e.g. Pragati or Post-Matric" /></div>
-                  </div>
-                </>}
-                <button type="submit" className="home-finder-submit">{mode === "name" ? "Find it" : "Show scholarships for me"} <ArrowRight size={19} aria-hidden="true" /></button>
-              </div>
-              </div>
-              <div className="home-finder-bottom"><p className="home-finder-footnote">No account needed. Always check the official rules before you apply.</p>
-              <div className="home-finder-eligibility"><span>Want us to check the rules for you?</span><Link to="/navigator">Add your details <ArrowUpRight size={15} aria-hidden="true" /></Link></div>
-              </div>
-            </form>
-          </div>
-      </div>
-    </section>
-  );
+	return (
+		<section className="home-hero" aria-labelledby="home-title">
+			<KiteSky knotRef={knot} />
+			<div className="home-wrap home-hero-inner">
+				<div className="home-hero-words">
+					{firstName && <p className="home-hello">Hi {firstName}, good to see you again.</p>}
+					<h1 id="home-title"><span>Scholarships look </span><span>out of reach. </span><span>Here’s the string.</span></h1>
+					<p className="home-intro">Udaan finds scholarships for students in India, reads the official rules, and tells you what to keep ready before the last date.</p>
+				</div>
+
+				<form className="home-finder" onSubmit={find} aria-label="Find scholarships">
+					<div className="home-finder-row">
+						{byName ? (
+							<p className="home-sentence">
+								<label htmlFor="home-search">I’m looking for</label>{" "}
+								<input id="home-search" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pragati, Post-Matric…" aria-label="Scholarship name" autoFocus />
+							</p>
+						) : (
+							<p className="home-sentence">
+								I’m in{" "}
+								<select aria-label="Your level of study" value={level} onChange={(event) => setLevel(event.target.value)}>
+									<option value="">any class or course</option>
+									{LEVELS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+								</select>{" "}
+								and I’m from{" "}
+								<HomeStateSelect aria-label="Your home state" value={state} onChange={(event) => setState(event.target.value)} placeholder="anywhere in India" />
+							</p>
+						)}
+						<button type="submit" className="home-button home-find">
+							<span ref={knot} className="home-knot" aria-hidden="true" />
+							Find scholarships
+						</button>
+					</div>
+					<p className="home-finder-more">
+						<button type="button" onClick={() => setByName(!byName)}>{byName ? "Search by class and state" : "Search by name instead"}</button>
+						<Link to="/navigator">Check which rules you meet</Link>
+						<span>No account needed.</span>
+					</p>
+				</form>
+			</div>
+		</section>
+	);
 }
